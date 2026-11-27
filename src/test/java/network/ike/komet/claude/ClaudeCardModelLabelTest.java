@@ -21,13 +21,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The label of the model menu beside Send. Before the Models API has named the models, the menu
- * shows the id without its {@code claude-} prefix.
+ * shows a name read from the id.
  */
 class ClaudeCardModelLabelTest {
 
     @Test
-    void anUnnamedModelShowsItsIdWithoutThePrefix() {
-        assertEquals("sonnet-5-5", ClaudeCard.shortModelLabel("claude-sonnet-5-5"));
+    void anUnnamedModelShowsANameReadFromItsId() {
+        assertEquals("Sonnet 5.5", ClaudeCard.shortModelLabel("claude-sonnet-5-5"));
+        assertEquals("Haiku 4.5", ClaudeCard.shortModelLabel("claude-haiku-4-5-20251001"));
+        assertEquals("3.5 Sonnet", ClaudeCard.shortModelLabel("claude-3-5-sonnet-latest"));
     }
 
     @Test
@@ -45,7 +47,7 @@ class ClaudeCardModelLabelTest {
 
     @Test
     void theMenuShowsTheEffortOnlyWhenOneIsAskedFor() {
-        assertEquals("sonnet-5-5 · High", ClaudeCard.modelMenuLabel("claude-sonnet-5-5", "high"));
-        assertEquals("sonnet-5-5", ClaudeCard.modelMenuLabel("claude-sonnet-5-5", ""));
+        assertEquals("Sonnet 5.5 · High", ClaudeCard.modelMenuLabel("claude-sonnet-5-5", "high"));
+        assertEquals("Sonnet 5.5", ClaudeCard.modelMenuLabel("claude-sonnet-5-5", ""));
     }
 }
