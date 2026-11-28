@@ -28,6 +28,7 @@ import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import design.knowledge.stamp.adoc.model.AnnotationKind;
 import javafx.application.Platform;
+import network.ike.komet.claude.HeadlessFx;
 import javafx.scene.layout.Region;
 import jfx.incubator.scene.control.richtext.RichTextArea;
 import jfx.incubator.scene.control.richtext.model.RichParagraph;
@@ -172,6 +173,7 @@ class PageDiagramIT {
     @BeforeAll
     void setup() {
         assertTrue(PB_STARTER_DATA.exists(), "Starter data must be present at " + PB_STARTER_DATA.getAbsolutePath());
+        HeadlessFx.select();
         try {
             Platform.startup(() -> { });
         } catch (IllegalStateException alreadyStarted) {
