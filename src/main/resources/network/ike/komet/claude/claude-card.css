@@ -87,3 +87,10 @@
     -fx-background-color: -fx-selection-bar;
     -fx-text-fill: white;
 }
+
+/* The compose surface's scroll pane: only there to cap the height, so it paints nothing of its own. */
+.claude-card .scroll-pane.claude-compose-scroll {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
