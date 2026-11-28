@@ -1401,6 +1401,42 @@ public final class ClaudeCard extends AbstractHostCard {
         network.ike.komet.claude.instructions.InstructionEditorTools.openForPerson(this, journalTopic, setId);
     }
 
+    /** The compose surface's height when empty. */
+    private static final double COMPOSE_MIN_HEIGHT = 56;
+
+    /** The height the compose surface grows to before it scrolls. */
+    private static final double COMPOSE_MAX_HEIGHT = 160;
+
+    /** Where the caret was, within the compose surface, when the scroll pane last followed it. */
+    private javafx.geometry.Bounds composeCaretBounds;
+
+    /**
+     * Scrolls the compose surface just far enough to show its caret, when the caret has moved.
+     * The control redraws the caret in place as it blinks; following that too would pull the view
+     * back to the caret whenever the person scrolls away from it.
+     */
+    private void revealComposeCaret(ScrollPane composeScroll, javafx.scene.Node caret) {
+        javafx.geometry.Bounds inInput = caret.getBoundsInLocal();
+        for (javafx.scene.Node node = caret; node != input; node = node.getParent()) {
+            inInput = node.localToParent(inInput);
+        }
+        if (inInput.equals(composeCaretBounds)) {
+            return;
+        }
+        composeCaretBounds = inInput;
+        double hidden = input.getHeight() - composeScroll.getViewportBounds().getHeight();
+        if (hidden <= 0 || inInput.isEmpty()) {
+            return;
+        }
+        double top = composeScroll.getVvalue() * hidden;
+        double bottom = top + composeScroll.getViewportBounds().getHeight();
+        if (inInput.getMinY() < top) {
+            composeScroll.setVvalue(Math.max(0, inInput.getMinY() / hidden));
+        } else if (inInput.getMaxY() > bottom) {
+            composeScroll.setVvalue(Math.min(1, (top + inInput.getMaxY() - bottom) / hidden));
+        }
+    }
+
     /** Display names of the models the key can use, as the Models API last listed them. */
     private static final Map<String, String> MODEL_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -1408,11 +1444,9 @@ public final class ClaudeCard extends AbstractHostCard {
     private static final List<String> KNOWN_MODELS = List.of(
             "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1", "claude-sonnet-4-6");
 
-    /** The configured model, by name when the Models API has named it. */
+    /** The configured model, by the Models API's name, else by a name read from its id. */
     private String currentModelLabel() {
-        String id = currentModel();
-        String name = MODEL_NAMES.get(id);
-        return name == null ? id : name;
+        return shortModelLabel(currentModel());
     }
 
     /**
@@ -1639,7 +1673,7 @@ public final class ClaudeCard extends AbstractHostCard {
         javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
         List<MenuItem> items = new ArrayList<>();
         for (String id : ids) {
-            javafx.scene.control.RadioMenuItem item = new javafx.scene.control.RadioMenuItem(modelText(id));
+            javafx.scene.control.RadioMenuItem item = new javafx.scene.control.RadioMenuItem(shortModelLabel(id));
             item.setToggleGroup(group);
             item.setSelected(id.equals(current));
             item.setOnAction(e -> {
@@ -1672,18 +1706,47 @@ public final class ClaudeCard extends AbstractHostCard {
         modelButton.setText(modelMenuLabel(current, effort));
     }
 
-    /** The configured model, briefly, for the menu beside Send: {@code "Sonnet 5.5"}, else the id. */
+    /**
+     * A model for people, briefly: {@code "Sonnet 5.5"}. The Models API's name when it has named
+     * the model, else a name read from the id.
+     */
     static String shortModelLabel(String id) {
         String name = MODEL_NAMES.get(id);
         if (name != null && !name.equals(id)) {
             return name.startsWith("Claude ") ? name.substring("Claude ".length()) : name;
         }
-        return id.startsWith("claude-") ? id.substring("claude-".length()) : id;
+        return modelNameFromId(id);
     }
 
+    /**
+     * A name read from a Claude model id: {@code "Haiku 4.5"} for {@code claude-haiku-4-5-20251001},
+     * {@code "3.5 Sonnet"} for {@code claude-3-5-sonnet-latest}. The snapshot date is left out, the
+     * version numbers are joined by dots and the words capitalized. An id that does not start with
+     * {@code claude-} is returned whole.
+     */
+    static String modelNameFromId(String id) {
+        if (!id.startsWith("claude-")) {
+            return id;
+        }
+        StringBuilder name = new StringBuilder();
+        boolean lastWasNumber = false;
+        for (String part : id.substring("claude-".length()).split("-")) {
+            if (part.isEmpty() || part.matches("\\d{8}") || part.equals("latest")) {
+                continue;
+            }
+            boolean number = part.matches("\\d+");
+            if (!name.isEmpty()) {
+                name.append(number && lastWasNumber ? '.' : ' ');
+            }
+            name.append(number ? part : Character.toUpperCase(part.charAt(0)) + part.substring(1));
+            lastWasNumber = number;
+        }
+        return name.isEmpty() ? id : name.toString();
+    }
+
+    /** A model in the Settings list: its name, then the id that tells two snapshots apart. */
     private static String modelText(String id) {
-        String name = MODEL_NAMES.get(id);
-        return name == null || name.equals(id) ? id : name + " · " + id;
+        return shortModelLabel(id) + " · " + id;
     }
 
     /** The Trash section: whether quitting empties it, and the way into it. */
@@ -1836,9 +1899,24 @@ public final class ClaudeCard extends AbstractHostCard {
         // The compose surface grows with its content up to the cap, then
         // scrolls — longer prompts stay readable while typing
         // (ike-issues#1029) instead of scrolling inside a fixed strip.
+        // At content height the control neither scrolls nor clips, so the cap is the scroll
+        // pane's around it: a max height on the control itself let long text run out of the box.
         input.setUseContentHeight(true);
-        input.setMinHeight(56);
-        input.setMaxHeight(160);
+        input.setMinHeight(COMPOSE_MIN_HEIGHT);
+        ScrollPane composeScroll = new ScrollPane(input);
+        composeScroll.setFitToWidth(true);
+        composeScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        composeScroll.setFocusTraversable(false);
+        composeScroll.setMinHeight(COMPOSE_MIN_HEIGHT);
+        composeScroll.setMaxHeight(COMPOSE_MAX_HEIGHT);
+        composeScroll.getStyleClass().add("claude-compose-scroll");
+        // The caret is the control's own node; the scroll pane follows it as it moves or the text grows.
+        input.skinProperty().subscribe(skin -> {
+            javafx.scene.Node caret = skin == null ? null : input.lookup(".caret");
+            if (caret != null) {
+                caret.boundsInLocalProperty().subscribe(() -> revealComposeCaret(composeScroll, caret));
+            }
+        });
         applyComposeFontSize();   // input prose and the compose chips share one readable size
         // Selected chips paint the token-field fill (accent pill, white label): the control's own
         // selection highlight draws behind the opaque pill, so the chip carries its own state.
@@ -1867,7 +1945,7 @@ public final class ClaudeCard extends AbstractHostCard {
         composeHint.setPadding(new Insets(4, 8, 0, 8));
         composeHint.setWrapText(paneMode);   // a sidebar is too narrow for the hint on one line
         composeModel.addListener(change -> composeHint.setVisible(composeModel.isEmpty()));
-        StackPane composeStack = new StackPane(input, composeHint);
+        StackPane composeStack = new StackPane(composeScroll, composeHint);
         StackPane.setAlignment(composeHint, Pos.TOP_LEFT);
         HBox.setHgrow(composeStack, Priority.ALWAYS);
 
