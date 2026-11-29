@@ -91,8 +91,8 @@ public final class StorageOfferTools {
                 Offer the person an action on whole documents or conversations: remove_from_knowledge_base (a document \
                 saved in a file leaves the knowledge base; its file stays), share_document (everyone who syncs the \
                 knowledge base gets it, with the documents it includes), make_document_local (a shared one is taken \
-                away from everyone else), delete_document (a shared one is deleted for everyone, or one kept only in \
-                this knowledge base), export_conversation (this conversation, to a file another knowledge base can \
+                away from everyone else), delete_document (a shared one is deleted for everyone; one kept only in this \
+                knowledge base goes to the Trash, which gives it back until it is emptied), export_conversation (this conversation, to a file another knowledge base can \
                 import) or import_from_file (a file Komet's Export wrote). Call it only when the person asked for that. \
                 You never perform these: the person sees a button above the message box and selects it, or not. \
                 Nothing has been done when this returns.""",
