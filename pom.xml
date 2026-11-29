@@ -81,7 +81,9 @@
         <!-- The unit tests' JVM options, which ike-parent's surefire argLine takes in: JavaFX logs
              through JUL, which goes to stderr unless log4j's JUL manager takes it, as it does in
              the integration tests; the core adapter honors the JUnit provider's setLevel call. -->
-        <argLine>-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager -Dlog4j.jul.LoggerAdapter=org.apache.logging.log4j.jul.CoreLoggerAdapter</argLine>
+        <!-- Lucene 10.5.1 turns its Vector API code on only up to Java 26 and warns on 27; the
+             property raises that limit, as the integration tests do. -->
+        <argLine>-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager -Dlog4j.jul.LoggerAdapter=org.apache.logging.log4j.jul.CoreLoggerAdapter -Dorg.apache.lucene.vectorization.upperJavaFeatureVersion=27</argLine>
         <!-- Main-line Komet BOM; manages komet module + tinkar versions.
              Matches ike-komet-wsr on main. -->
         <komet-bom.version>3.0.12-SNAPSHOT</komet-bom.version>
