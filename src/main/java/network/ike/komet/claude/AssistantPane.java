@@ -35,6 +35,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import network.ike.komet.document.MarkdownEditPane;
+import network.ike.komet.document.surface.MarkdownRichText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,6 +64,17 @@ public final class AssistantPane implements KlAssistantPane {
 
     /** The widest the chat and the views that replace it are drawn, however wide the pane is. */
     private static final double READING_WIDTH = 820;
+
+    /** What the Text size section's preview shows: a short exchange, as Markdown. */
+    private static final String TEXT_SIZE_SAMPLE = """
+            **You**
+
+            What are the children of Chronic lung disease?
+
+            **Komet Assistant**
+
+            Replies read at this size. Headings, lists and concept chips scale with it.
+            """;
 
     /** One settings section's row: its summary supplier and the label showing it. */
     private record SettingsRow(Supplier<String> summary, Label value) {
@@ -311,7 +324,9 @@ public final class AssistantPane implements KlAssistantPane {
         count.run();
         historySearch.textProperty().subscribe(card::paneFilterConversations);
 
-        card.addSettingsSections(this::addSettingsRow, new ClaudeCard.SettingsSurface() {
+        // Text size is the pane's own section; the rest are the card's, shown as its popup shows them.
+        addSettingsRow("Text size", () -> Math.round(card.textSize()) + " px", this::textSizeSection);
+        card.addSharedSettingsSections(this::addSettingsRow, new ClaudeCard.SettingsSurface() {
             @Override
             public void refreshSummaries() {
                 AssistantPane.this.refreshSummaries();
@@ -367,6 +382,29 @@ public final class AssistantPane implements KlAssistantPane {
         });
         settingsRows.add(new SettingsRow(summary, value));
         settingsList.getChildren().add(row);
+    }
+
+    /** The pane's Text size section: the stepper and Reset to default over a preview at the chosen size. */
+    private Node textSizeSection() {
+        return new AssistantPaneTextSize(ClaudeCard.MIN_TEXT_SIZE, ClaudeCard.MAX_TEXT_SIZE,
+                MarkdownRichText.DEFAULT_BASE,
+                card::textSize,
+                size -> {
+                    card.setTextSize(size);
+                    refreshSummaries();
+                },
+                this::textSizePreview);
+    }
+
+    /** The sample exchange, drawn as the conversation draws prose at {@code size}. */
+    private Node textSizePreview(double size) {
+        MarkdownEditPane preview =
+                new MarkdownEditPane(TEXT_SIZE_SAMPLE, false, card.proseRenderer(size)::renderMarkdown);
+        preview.setMinHeight(0);
+        preview.setPrefSize(298, 200);
+        preview.setMaxWidth(Double.MAX_VALUE);
+        preview.setMaxHeight(Double.MAX_VALUE);
+        return preview;
     }
 
     private void refreshSummaries() {

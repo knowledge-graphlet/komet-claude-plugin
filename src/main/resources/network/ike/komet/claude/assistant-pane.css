@@ -474,6 +474,126 @@
     -fx-padding: 12;
 }
 
+/* ---- Settings, Text size (AssistantPaneTextSize): a joined stepper, Reset to default, a preview ---- */
+
+/* The stepper: one hairline outline around smaller, the size, larger. */
+.assistant-pane-text-size-stepper {
+    -fx-background-color: #cfd5df, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-padding: 1;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-max-height: 28;
+}
+
+.assistant-pane-text-size-step {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-min-width: 38;
+    -fx-pref-width: 38;
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-text-fill: #1F2A44;
+    -fx-cursor: hand;
+}
+
+/* The two letters differ in size, as the text they stand for does. */
+.assistant-pane-text-size-smaller {
+    -fx-background-radius: 5 0 0 5;
+    -fx-font-size: 11px;
+}
+
+.assistant-pane-text-size-larger {
+    -fx-background-radius: 0 5 5 0;
+    -fx-font-size: 15px;
+}
+
+.assistant-pane-text-size-step:hover {
+    -fx-background-color: #F5F8FC;
+}
+
+.assistant-pane-text-size-step:armed {
+    -fx-background-color: #E8F0FE;
+}
+
+/* At an end of the range: greyed, not faded, so the outline stays whole. */
+.assistant-pane-text-size-step:disabled {
+    -fx-opacity: 1.0;
+    -fx-text-fill: #9CA3AF;
+    -fx-cursor: default;
+}
+
+.assistant-pane-text-size-value {
+    -fx-alignment: center;
+    -fx-padding: 0 10 0 10;
+    -fx-border-color: transparent #cfd5df transparent #cfd5df;
+    -fx-border-width: 0 1 0 1;
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+}
+
+/* Reset to default: a text link, as the history footer's Trash is. */
+.assistant-pane-text-size-reset {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 12px;
+    -fx-text-fill: #395C9A;
+    -fx-cursor: hand;
+}
+
+.assistant-pane-text-size-reset:hover {
+    -fx-underline: true;
+}
+
+.assistant-pane-text-size-reset:disabled {
+    -fx-opacity: 1.0;
+    -fx-text-fill: #9CA3AF;
+    -fx-cursor: default;
+}
+
+.assistant-pane-text-size-hint {
+    -fx-font-size: 11px;
+    -fx-text-fill: #6B7280;
+}
+
+.assistant-pane-text-size-caption {
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 11px;
+    -fx-text-fill: #5D6B84;
+}
+
+.assistant-pane-text-size-preview {
+    -fx-background-color: #E5E7EB, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-padding: 5;
+}
+
+/* The text inside is bare in every state: the frame draws the one outline. */
+.assistant-pane-text-size-preview .rich-text-area,
+.assistant-pane-text-size-preview .rich-text-area:focused {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+}
+
+/* The preview wraps its lines, so it never scrolls sideways. The area keeps its horizontal bar
+   showing all the same, with nothing to scroll: it takes no room here. */
+.assistant-pane-text-size-preview .rich-text-area .scroll-bar:horizontal {
+    -fx-opacity: 0;
+    -fx-min-height: 0;
+    -fx-pref-height: 0;
+    -fx-max-height: 0;
+}
+
 /* Scrollbars, as in the KL windows: a slim rounded thumb over a transparent track, with no arrow buttons.
    Covers the transcript, the conversations list, the settings and help views and the composer. */
 .assistant-pane .scroll-bar {

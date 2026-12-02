@@ -175,6 +175,9 @@ public final class ClaudeCard extends AbstractHostCard {
     /** The effort level asked of the model; blank for the model's own default. */
     public static final String PREF_EFFORT = "network.ike.komet.claude.effort";
     private static final String PREF_FONT_SIZE = "network.ike.komet.claude.fontSize";
+    /** The smallest and largest transcript font size, in px. */
+    static final double MIN_TEXT_SIZE = 9;
+    static final double MAX_TEXT_SIZE = 28;
     /** Chip-label typography (ike-issues#1050): small caps (default) vs plain text, and weight. */
     private static final String PREF_CHIP_SMALL_CAPS = "network.ike.komet.claude.chipSmallCaps";
     private static final String PREF_CHIP_BOLD = "network.ike.komet.claude.chipBold";
@@ -1188,6 +1191,17 @@ public final class ClaudeCard extends AbstractHostCard {
         sections.add("Text size",
                 () -> Math.round(baseFontSize) + " px",
                 () -> textSizeSettingsContent(settingsSurface));
+        addSharedSettingsSections(sections, settingsSurface);
+    }
+
+    /**
+     * Registers the sections every surface shows alike: all but Text size, which the card's popup
+     * and the sidebar each draw their own way.
+     *
+     * @param sections takes each section
+     * @param settingsSurface what the sections' content asks of the surface showing them
+     */
+    void addSharedSettingsSections(SettingsSections sections, SettingsSurface settingsSurface) {
         sections.add("Chip labels",
                 () -> (chipSmallCaps ? "Small caps" : "Plain") + (chipBold ? " · bold" : ""),
                 () -> chipLabelSettingsContent(settingsSurface));
@@ -2558,7 +2572,24 @@ public final class ClaudeCard extends AbstractHostCard {
 
     /** Adjusts the transcript font size by {@code delta} px (clamped), persists it, and re-renders. */
     private void adjustFont(double delta) {
-        baseFontSize = Math.max(9, Math.min(28, baseFontSize + delta));
+        setTextSize(baseFontSize + delta);
+    }
+
+    /** The transcript font size in px, for a surface with its own control of it (the sidebar). */
+    double textSize() {
+        return baseFontSize;
+    }
+
+    /** A renderer of prose as the transcript draws it at {@code size} px, with the card's view and chip labels. */
+    MarkdownRichText proseRenderer(double size) {
+        MarkdownRichText renderer = new MarkdownRichText(safeViewProperties(), size);
+        renderer.setChipTypography(chipTypography());
+        return renderer;
+    }
+
+    /** Sets the transcript font size in px (held to the range), persists it, and re-renders. */
+    void setTextSize(double size) {
+        baseFontSize = Math.max(MIN_TEXT_SIZE, Math.min(MAX_TEXT_SIZE, size));
         userPreferences().put(PREF_FONT_SIZE, Double.toString(baseFontSize));
         applyComposeFontSize();
         refreshTranscript();
