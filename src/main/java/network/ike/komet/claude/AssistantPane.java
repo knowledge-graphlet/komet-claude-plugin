@@ -66,6 +66,9 @@ public final class AssistantPane implements KlAssistantPane {
     private static final double READING_WIDTH = 820;
 
     /** What the Text size section's preview shows: a short exchange, as Markdown. */
+    /** Style class of a settings section the card built: its stock controls take the pane's look. */
+    static final String CARD_CONTROLS = "assistant-pane-controls";
+
     private static final String TEXT_SIZE_SAMPLE = """
             **You**
 
@@ -324,9 +327,9 @@ public final class AssistantPane implements KlAssistantPane {
         count.run();
         historySearch.textProperty().subscribe(card::paneFilterConversations);
 
-        // Text size is the pane's own section; the rest are the card's, shown as its popup shows them.
+        // Text size is the pane's own section; the rest are the card's, with their controls in the pane's look.
         addSettingsRow("Text size", () -> Math.round(card.textSize()) + " px", this::textSizeSection);
-        card.addSharedSettingsSections(this::addSettingsRow, new ClaudeCard.SettingsSurface() {
+        card.addSharedSettingsSections(this::addCardSettingsRow, new ClaudeCard.SettingsSurface() {
             @Override
             public void refreshSummaries() {
                 AssistantPane.this.refreshSummaries();
@@ -382,6 +385,19 @@ public final class AssistantPane implements KlAssistantPane {
         });
         settingsRows.add(new SettingsRow(summary, value));
         settingsList.getChildren().add(row);
+    }
+
+    /**
+     * Adds a section the card builds. The card makes it of stock controls, for its own popup in a
+     * Komet window; here they are marked {@value #CARD_CONTROLS}, and the pane's stylesheet draws
+     * them as the knowledge-layout windows draw theirs.
+     */
+    private void addCardSettingsRow(String title, Supplier<String> summary, Supplier<Node> content) {
+        addSettingsRow(title, summary, () -> {
+            Node built = content.get();
+            built.getStyleClass().add(CARD_CONTROLS);
+            return built;
+        });
     }
 
     /** The pane's Text size section: the stepper and Reset to default over a preview at the chosen size. */

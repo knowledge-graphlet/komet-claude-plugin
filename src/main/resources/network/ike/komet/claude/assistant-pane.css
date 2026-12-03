@@ -474,6 +474,207 @@
     -fx-padding: 12;
 }
 
+/* ---- Settings, the sections the card builds (AssistantPane.CARD_CONTROLS) ----
+   The card makes them of stock controls. Here they are drawn as the knowledge-layout windows
+   draw theirs (kl-core.css: Button, ComboBox, TextField), at this pane's 12px, and the check box
+   as kview's settings dialog draws its own. Colors are literals, as everywhere in this file:
+   #C3CDDC is -Grey-5, #9CAABF -Grey-7, #F1F3F8 -Grey-2, #FBFBFC -Grey-1, #DEEBFF -Secondary-01,
+   #8AB4F8 the focus outline of the KL text field. */
+
+.assistant-pane-controls .label {
+    -fx-text-fill: #44495E;
+}
+
+/* Button: the blue outline and blue semibold label on the pale grey plate. */
+.assistant-pane-controls .button {
+    -fx-background-color: #4A7AD2, #F1F3F8;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-padding: 4 10 4 10;
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 12px;
+    -fx-text-fill: #4A7AD2;
+    -fx-cursor: hand;
+}
+
+.assistant-pane-controls .button:hover {
+    -fx-background-color: #4A7AD2, #E3E7F0;
+}
+
+.assistant-pane-controls .button:armed {
+    -fx-background-color: #395C9A, #DEEBFF;
+    -fx-text-fill: #395C9A;
+}
+
+.assistant-pane-controls .button:focus-visible {
+    -fx-background-color: #8AB4F8, #4A7AD2, #F1F3F8;
+    -fx-background-insets: -2, 0, 1;
+    -fx-background-radius: 6, 4, 3;
+}
+
+.assistant-pane-controls .button:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* TextField (the API key): a hairline on white, the pale blue outline when it has the focus. */
+.assistant-pane-controls .text-field {
+    -fx-background-color: #C3CDDC, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-padding: 5 10 5 10;
+    -fx-min-height: 30;
+    -fx-font-size: 12px;
+    -fx-text-fill: #44495E;
+    -fx-prompt-text-fill: #9CAABF;
+}
+
+.assistant-pane-controls .text-field:focused {
+    -fx-background-color: #8AB4F8, white;
+    -fx-background-insets: 0, 2;
+}
+
+/* ComboBox: the text field's outline, with the KL chevron in blue. */
+.assistant-pane-controls .combo-box-base {
+    -fx-background-color: #C3CDDC, #FBFBFC;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-padding: 0;
+    -fx-min-height: 30;
+    -fx-cursor: hand;
+}
+
+.assistant-pane-controls .combo-box-base:hover {
+    -fx-background-color: #9CAABF, white;
+}
+
+.assistant-pane-controls .combo-box-base:focused,
+.assistant-pane-controls .combo-box-base:showing {
+    -fx-background-color: #8AB4F8, white;
+    -fx-background-insets: 0, 2;
+}
+
+.assistant-pane-controls .combo-box > .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 4 6 4 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+}
+
+.assistant-pane-controls .combo-box-base > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0 10 0 6;
+}
+
+.assistant-pane-controls .combo-box-base > .arrow-button > .arrow {
+    -fx-background-color: #5896F6;
+    -fx-background-insets: 0;
+    -fx-padding: 3 5 3 5;
+    -fx-shape: "M7.41 8.29508L6 9.70508L12 15.7051L18 9.70508L16.59 8.29508L12 12.8751L7.41 8.29508Z";
+}
+
+/* Its list: a white sheet with the same hairline, the chosen row on the pale blue plate. */
+.assistant-pane-controls .combo-box-popup > .list-view {
+    -fx-background-color: #C3CDDC, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-padding: 4 1 4 1;
+    -fx-effect: dropshadow(gaussian, rgba(31, 42, 68, 0.18), 10, 0, 0, 3);
+}
+
+.assistant-pane-controls .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell {
+    -fx-background-color: white;
+    -fx-padding: 6 10 6 10;
+    -fx-font-family: "Noto Sans";
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+}
+
+.assistant-pane-controls .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover {
+    -fx-background-color: #F1F3F8;
+    -fx-text-fill: #1F2A44;
+}
+
+.assistant-pane-controls .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.assistant-pane-controls .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected:hover {
+    -fx-background-color: #DEEBFF;
+    -fx-text-fill: #1F2A44;
+}
+
+/* CheckBox: a white box with a grey hairline; checked, the accent blue with a white tick. */
+.assistant-pane-controls .check-box {
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+    -fx-label-padding: 0 0 0 8;
+    -fx-cursor: hand;
+}
+
+.assistant-pane-controls .check-box > .box {
+    -fx-background-color: #9CAABF, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 3, 2;
+    -fx-padding: 4 3 4 3;
+}
+
+.assistant-pane-controls .check-box:hover > .box {
+    -fx-background-color: #5896F6, white;
+}
+
+.assistant-pane-controls .check-box > .box > .mark {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 4 5 4 5;
+    -fx-shape: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
+}
+
+.assistant-pane-controls .check-box:selected > .box {
+    -fx-background-color: #4A7AD2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 3;
+}
+
+.assistant-pane-controls .check-box:selected:hover > .box {
+    -fx-background-color: #5896F6;
+}
+
+.assistant-pane-controls .check-box:selected > .box > .mark {
+    -fx-background-color: white;
+}
+
+.assistant-pane-controls .check-box:focus-visible > .box {
+    -fx-background-color: #8AB4F8, #9CAABF, white;
+    -fx-background-insets: -2, 0, 1;
+    -fx-background-radius: 5, 3, 2;
+}
+
+.assistant-pane-controls .check-box:selected:focus-visible > .box {
+    -fx-background-color: #8AB4F8, #4A7AD2;
+    -fx-background-insets: -2, 0;
+    -fx-background-radius: 5, 3;
+}
+
+.assistant-pane-controls .check-box:disabled {
+    -fx-opacity: 0.45;
+}
+
+/* The read-only text of a section (a prompt, the tool contract, the skills' uses): the same
+   hairline frame, with no sideways bar, since its lines wrap. */
+.assistant-pane-controls .rich-text-area,
+.assistant-pane-controls .rich-text-area:focused {
+    -fx-background-color: #C3CDDC, white;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-border-color: transparent;
+    -fx-padding: 1;
+}
+
+.assistant-pane-controls .rich-text-area .scroll-bar:horizontal {
+    -fx-opacity: 0;
+    -fx-min-height: 0;
+    -fx-pref-height: 0;
+    -fx-max-height: 0;
+}
+
 /* ---- Settings, Text size (AssistantPaneTextSize): a joined stepper, Reset to default, a preview ---- */
 
 /* The stepper: one hairline outline around smaller, the size, larger. */
