@@ -146,7 +146,7 @@ public final class DocumentGraphTools {
     record Opened(PublicId anchor, String name, StoredDocument document, StampedDocumentCard card) { }
 
     /** The document a call names: its own, else the conversation's paired document, else the card's. */
-    private static Opened open(StampedDocumentCard card, Map<String, Object> input, Pairing pairing) {
+    static Opened open(StampedDocumentCard card, Map<String, Object> input, Pairing pairing) {
         String name = str(input, "document");
         Optional<PublicId> held = pairing.document();
         if ((name != null && !name.isBlank()) || held.isEmpty()) {

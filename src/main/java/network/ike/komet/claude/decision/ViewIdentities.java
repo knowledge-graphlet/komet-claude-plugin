@@ -79,7 +79,7 @@ public final class ViewIdentities implements Identities {
     }
 
     /** The UUIDs an identifier names: comma-joined UUIDs, one UUID, or an SCTID; none when it is none of these. */
-    static List<UUID> uuids(String identifier) {
+    public static List<UUID> uuids(String identifier) {
         List<UUID> uuids = new ArrayList<>();
         if (identifier == null || identifier.isBlank()) {
             return uuids;

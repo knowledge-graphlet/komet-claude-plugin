@@ -218,6 +218,32 @@ class InstructionEditorToolsIT {
     }
 
     @Test
+    void aDocumentInAJournalOfItsOwnIsNamedApartFromTheWindows() {
+        workspace.add(new OpenWindow("card", "Rules", "", List.of(), "network.ike.komet.claude.rules.RulesCard$Factory",
+                "journal_card_rules"));
+        workspace.add(new OpenWindow(JournalWindows.FILLS_OWN_JOURNAL, "Site inspection", "", List.of(), "", ""));
+
+        String listed = call("list_windows", Map.of());
+
+        assertTrue(listed.startsWith("The person's journal has 1 window open"),
+                "a document that fills another journal is no window of this one: " + listed);
+        assertTrue(listed.contains("\n- Rules"), listed);
+        assertTrue(listed.contains("\nIn a journal of its own, a separate window the document fills, with the person's "
+                + "journal as its partner: \"Site inspection\"."), listed);
+    }
+
+    @Test
+    void aJournalOneDocumentFillsSaysSoInPlaceOfItsWindows() {
+        workspace.add(new OpenWindow(JournalWindows.FILLS_THIS_JOURNAL, "Site inspection", "", List.of(), "", ""));
+
+        String listed = call("list_windows", Map.of());
+
+        assertTrue(listed.startsWith("The person's journal has no canvas of windows: one document fills it, "
+                + "\"Site inspection\"."), listed);
+        assertFalse(listed.contains("No window is open"), listed);
+    }
+
+    @Test
     void anOpenEditorIsListedWithTheSetOnScreenAndItsUnsavedChanges() {
         InstructionEditorCard card = openEditor();
         InstructionSet set = createSet(card.tile(), "Discharge summaries");

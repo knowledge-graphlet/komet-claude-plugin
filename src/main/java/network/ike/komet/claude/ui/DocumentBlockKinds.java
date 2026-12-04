@@ -188,6 +188,12 @@ public final class DocumentBlockKinds {
             super(DecisionTreeText.TAG, "decision tree");
         }
 
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.tree(source.content());
+        }
+
         @Override
         FenceRenderer renderer(Context context, BlockRewriter rewriter) {
             DecisionTreeBlockRenderer renderer = new DecisionTreeBlockRenderer(context.view(), context.viewProperties(), context.base(), ProfileBlocks.of(context.blocks()));
@@ -242,6 +248,12 @@ public final class DocumentBlockKinds {
     public static final class GraphletModel extends RenderedKind {
         public GraphletModel() {
             super(GraphletModelText.TAG, "graphlet model");
+        }
+
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.tree(source.content());
         }
 
         @Override
@@ -327,6 +339,12 @@ public final class DocumentBlockKinds {
             super(ComplexConceptText.TAG, "complex concept");
         }
 
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.concepts(source.content());
+        }
+
         @Override
         FenceRenderer renderer(Context context, BlockRewriter rewriter) {
             ComplexConceptBlockRenderer renderer = new ComplexConceptBlockRenderer(context.view(), context.viewProperties(), context.base(), ProfileBlocks.of(context.blocks()));
@@ -357,6 +375,12 @@ public final class DocumentBlockKinds {
     public static final class Anf extends RenderedKind {
         public Anf() {
             super("anf", "ANF statement");
+        }
+
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.anf(source.content());
         }
 
         /** A note's clinical elements, drawn in a passage's prose beneath the concept chips. */
@@ -567,6 +591,12 @@ public final class DocumentBlockKinds {
                         criterion: k:Harm[A harm, in its unit] @id=new-harm better=lower
                     """);
         }
+
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.valueTree(source.content());
+        }
     }
 
     /** {@code [effects-table]}: one row per leaf of the tree it names, each effect computed from its arms. */
@@ -600,6 +630,12 @@ public final class DocumentBlockKinds {
                       states = "What the device is for, and how it is used."
                     """);
         }
+
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.deviceRecord(source.content());
+        }
     }
 
     /** {@code [findings]}: a mock of the findings the Device Extension would hold. */
@@ -612,6 +648,12 @@ public final class DocumentBlockKinds {
                       material: k:Material[The material the finding concerns] @id=new-material
                       source = "Who reported it, and when"
                     """);
+        }
+
+        /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.findings(source.content());
         }
     }
 

@@ -774,6 +774,10 @@ public final class ClaudeCard extends AbstractHostCard {
         // with no working tree, and propose a block's new text as the assistant's own uncommitted edit.
         all.addAll(network.ike.komet.claude.documenttools.DocumentGraphTools.tools(
                 network.ike.komet.document.StampedDocumentCard::mostRecent, safeView, pairing));
+        // A document in a journal of its own (ike-issues#1351): a separate window the document fills, with
+        // this journal as its partner. Only asked for here, and only when the person asks.
+        all.addAll(new network.ike.komet.claude.documenttools.DocumentJournalTools(
+                network.ike.komet.document.StampedDocumentCard::mostRecent, pairing, journalTopic).tools());
         // Authoring hand-off (ike-issues#1292): a proposed concept written uncommitted and opened in a KL
         // window of this journal for the person to publish — never committed here.
         all.addAll(new network.ike.komet.claude.authoring.ConceptProposalTools(

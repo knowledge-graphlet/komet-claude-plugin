@@ -67,8 +67,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * "The assistant edits the document"): the document tools default to the paired document, a
  * structured block goes in with its style line, what it states is written as a version, Komet's
  * findings come back in the tool's result, the person's and the assistant's edits are one pending
- * edit, the lines of a request say what changed, and {@code create_document} makes, stores and
- * pairs a new document.
+ * edit, the lines of a request say what changed, {@code create_document} makes, stores and
+ * pairs a new document, and {@code open_document_in_own_journal} asks the assistant's journal for a
+ * journal the document fills. Where the journal would be, a subscriber on the real event bus records
+ * what was asked of it; no window is built.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PairedDocumentIT {
@@ -110,6 +112,10 @@ class PairedDocumentIT {
 
     private final Map<String, AnthropicTool> tools = new HashMap<>();
     private final List<PublicId> pairedAnchors = new ArrayList<>();
+    /** The journal the assistant is in, and what was asked of it. */
+    private final java.util.UUID journalTopic = java.util.UUID.randomUUID();
+    private final List<dev.ikm.komet.layout.body.OpenJournalBodyEvent> ownJournals = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final dev.ikm.tinkar.events.Subscriber<dev.ikm.komet.layout.body.OpenJournalBodyEvent> ownJournalSubscriber = ownJournals::add;
     private PublicId paired;
     private ViewCalculator view;
 
@@ -140,10 +146,17 @@ class PairedDocumentIT {
         for (AnthropicTool tool : DocumentGraphTools.tools(() -> null, () -> view, pairing)) {
             tools.put(tool.name(), tool);
         }
+        for (AnthropicTool tool : new DocumentJournalTools(() -> null, pairing, () -> journalTopic).tools()) {
+            tools.put(tool.name(), tool);
+        }
+        dev.ikm.tinkar.events.EvtBusFactory.getDefaultEvtBus().subscribe(journalTopic,
+                dev.ikm.komet.layout.body.OpenJournalBodyEvent.class, ownJournalSubscriber);
     }
 
     @AfterAll
     void teardown() {
+        dev.ikm.tinkar.events.EvtBusFactory.getDefaultEvtBus().unsubscribe(journalTopic,
+                dev.ikm.komet.layout.body.OpenJournalBodyEvent.class, ownJournalSubscriber);
         PrimitiveData.stop();
     }
 
@@ -281,6 +294,69 @@ class PairedDocumentIT {
         assertTrue(run("create_document", "path", "decisions/site.adoc", "title", "Again", "summary", "Again.").startsWith("Error"), "the file exists");
         assertTrue(run("create_document", "path", "../outside.adoc", "title", "Out", "summary", "Out.").startsWith("Error"), "outside the tree");
         assertFalse(Files.exists(dir.getParent().resolve("outside.adoc")));
+    }
+
+    @Test
+    void aPairedDocumentIsAskedForInAJournalOfItsOwn() throws Exception {
+        PublicId anchor = document("own-journal");
+        String before = text(anchor);
+        int versions = load(anchor).manifestVersions();
+        ownJournals.clear();
+
+        String result = run("open_document_in_own_journal");
+
+        assertTrue(result.startsWith("Opened \"Paired\" in a journal of its own, named \"Paired\""), result);
+        assertTrue(result.contains("This journal is its partner") && result.endsWith("Nothing was written."), result);
+        assertEquals(1, ownJournals.size(), "the assistant's journal is asked once, on its own topic");
+        dev.ikm.komet.layout.body.OpenJournalBodyEvent asked = ownJournals.getFirst();
+        assertEquals(network.ike.komet.document.DocumentJournalBody.Provider.class.getName(), asked.getProviderClassName(),
+                "the journal is filled by the document plugin's body");
+        assertEquals("Paired", asked.getJournalName(), "the new journal goes by the document's title");
+        assertTrue(asked.getArgument().startsWith("document:")
+                        && asked.getArgument().contains(anchor.asUuidArray()[0].toString()),
+                "the document is named by its ID, so one kept only in the knowledge base opens the same way: " + asked.getArgument());
+        assertEquals(before, text(anchor), "asking for the journal leaves the document's text as it was");
+        assertEquals(versions, load(anchor).manifestVersions(), "and writes no version of it");
+    }
+
+    @Test
+    void aDocumentIsAskedForByNameToo() throws Exception {
+        document("own-journal-named");
+        paired = null;
+        ownJournals.clear();
+
+        String result = run("open_document_in_own_journal", "document", "no such document anywhere");
+
+        assertTrue(result.startsWith("Error") && ownJournals.isEmpty(), "a name the store does not have opens nothing: " + result);
+    }
+
+    @Test
+    void withNoJournalThereIsNoPartnerSoNothingIsAsked() throws Exception {
+        document("own-journal-unattached");
+        ownJournals.clear();
+        AnthropicTool unattached = new DocumentJournalTools(() -> null, new DocumentGraphTools.Pairing() {
+            @Override
+            public Optional<PublicId> document() {
+                return Optional.ofNullable(paired);
+            }
+
+            @Override
+            public void pair(PublicId anchor) {
+            }
+        }, () -> null).tools().getFirst();
+
+        String result = unattached.execute(Map.of());
+
+        assertTrue(result.startsWith("Error: The assistant is not attached to a journal yet"), result);
+        assertTrue(ownJournals.isEmpty(), "nothing is asked of any journal");
+    }
+
+    @Test
+    void aDocumentWithNoTitleNamesItsJournalByItsFile() {
+        assertEquals("site-inspection", DocumentJournalTools.journalName("decisions/site-inspection.adoc"));
+        assertEquals("paired", DocumentJournalTools.journalName("paired.adoc"));
+        assertEquals("Document", DocumentJournalTools.journalName("  "));
+        assertEquals("Document", DocumentJournalTools.journalName((String) null));
     }
 
     private Path repository(String name) throws Exception {

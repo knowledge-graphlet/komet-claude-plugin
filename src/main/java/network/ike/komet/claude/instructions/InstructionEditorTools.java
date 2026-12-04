@@ -204,8 +204,10 @@ public final class InstructionEditorTools {
                         Editor, the Rules card, a Stamped Document, an assistant), and each concept, pattern or \
                         semantic window by the component it shows. For an open Instruction Editor it says which \
                         instruction set is on screen and whether it has unsaved changes; it also names the \
-                        Instruction Editors whose windows are closed. Call it before you answer whether a window \
-                        is open. Takes no input. It only reads; it opens and closes nothing.""",
+                        Instruction Editors whose windows are closed. It also names each document that is in a \
+                        journal of its own, a separate window the document fills, with the person's journal as \
+                        its partner. Call it before you answer whether a window is open. Takes no input. It only \
+                        reads; it opens and closes nothing.""",
                 objectSchema(Map.of(), List.of()),
                 input -> {
                     UUID topic = topic();
@@ -223,16 +225,36 @@ public final class InstructionEditorTools {
                     if (seen.windows() == null) {
                         throw new IllegalStateException(NOT_OPEN);
                     }
+                    // What fills a journal is no window on a workspace: it is said apart, after the windows.
+                    List<OpenWindow> windows = seen.windows().stream().filter(window -> !fillsJournal(window)).toList();
+                    Optional<OpenWindow> filling = seen.windows().stream()
+                            .filter(window -> JournalWindows.FILLS_THIS_JOURNAL.equals(window.kind())).findFirst();
                     StringBuilder text = new StringBuilder();
-                    text.append(seen.windows().isEmpty() ? "No window is open on the person's journal."
-                            : "The person's journal has " + count(seen.windows().size(), "window")
-                                    + " open, in the order the journal keeps them:");
-                    for (OpenWindow window : seen.windows()) {
+                    if (filling.isPresent()) {
+                        text.append("The person's journal has no canvas of windows: one document fills it, \"")
+                                .append(filling.get().title()).append("\". What is opened from the document is "
+                                        + "placed in its partner journal.");
+                        if (!windows.isEmpty()) {
+                            text.append("\nIt also has ").append(count(windows.size(), "window")).append(" open:");
+                        }
+                    } else {
+                        text.append(windows.isEmpty() ? "No window is open on the person's journal."
+                                : "The person's journal has " + count(windows.size(), "window")
+                                        + " open, in the order the journal keeps them:");
+                    }
+                    for (OpenWindow window : windows) {
                         text.append("\n- ").append(describe(window));
                         EditorState editor = seen.editors().get(window.tile());
                         if (editor != null) {
                             text.append(editorSays(editor));
                         }
+                    }
+                    List<String> ownJournals = seen.windows().stream()
+                            .filter(window -> JournalWindows.FILLS_OWN_JOURNAL.equals(window.kind()))
+                            .map(window -> "\"" + window.title() + "\"").toList();
+                    if (!ownJournals.isEmpty()) {
+                        text.append("\nIn a journal of its own, a separate window the document fills, with the "
+                                + "person's journal as its partner: ").append(String.join(", ", ownJournals)).append('.');
                     }
                     List<String> closed = seen.tiles().stream()
                             .filter(tile -> seen.windows().stream().noneMatch(window -> window.tile().equals(tile.name())))
@@ -244,6 +266,11 @@ public final class InstructionEditorTools {
                     }
                     return text.toString();
                 });
+    }
+
+    /** Whether an entry of the journal's list is what fills a journal rather than a window on a workspace. */
+    private static boolean fillsJournal(OpenWindow window) {
+        return JournalWindows.FILLS_THIS_JOURNAL.equals(window.kind()) || JournalWindows.FILLS_OWN_JOURNAL.equals(window.kind());
     }
 
     /** One open window, in words. */

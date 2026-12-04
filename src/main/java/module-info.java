@@ -199,6 +199,10 @@ module komet.claude {
     provides dev.ikm.komet.layout.trash.KlTrashProvider
             with network.ike.komet.claude.trash.PluginTrashProvider;
 
+    // The way one concept a document names is written ahead of its block: Komet's one way of writing a concept.
+    provides network.ike.komet.document.DocumentConceptWriter
+            with network.ike.komet.claude.authoring.DocumentConceptWrites;
+
     // The decision blocks as structured kinds of a stored document: a [decision-tree],
     // [complex-concept], [anf], [calculator] or [calculate] listing block draws on the stamped
     // surface through the transcript's renderers (ike-lab-documents dev-decision-document).
