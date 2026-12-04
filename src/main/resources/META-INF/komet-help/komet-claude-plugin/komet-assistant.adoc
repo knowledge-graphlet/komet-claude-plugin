@@ -91,6 +91,17 @@ An action on a whole document or conversation:: When you ask, the assistant offe
 
 See _The IKE Document card_ in the help on IKE documents.
 
+== The Komet the assistant runs in
+
+Ask the assistant which version of Komet this is, and it answers with the version and when it was built, as *About Komet* shows them.
+Ask for more, and it lists each plugin that is loaded, Java and JavaFX, the knowledge base that is open, who Komet is open as, and the model answering.
+A plugin's own version does not say which commit it was built from, so the assistant gives each plugin's file a fingerprint: two Komets that show the same fingerprint for a plugin run the same plugin.
+
+A conversation goes on after Komet is updated.
+Its earlier replies were written with the tools the earlier Komet had, so from the first message after the update the assistant is told which version became which, and which tools it gained or lost.
+Asked again for something an earlier reply said it could not do, it answers for the Komet you are running now.
+A conversation begun in a Komet that kept no such record is told only that its earlier replies may be out of date.
+
 == Settings
 
 The sliders button opens the assistant's settings:

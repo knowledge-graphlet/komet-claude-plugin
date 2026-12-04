@@ -390,6 +390,10 @@ public final class ClaudeCard extends AbstractHostCard {
         volatile PublicId pairedDocument;
         /** The paired document's blocks as the assistant last read them, by block nid; null until a request reads it. */
         Map<Long, String> documentSeen;
+        /** The Komet and the tools the latest reply was made with; null until a reply is, and for a conversation from a Komet that kept none. */
+        ToolChanges.Made madeWith;
+        /** Each change of Komet or of its tools since the conversation began, at the turn it came before. */
+        final List<ToolChanges.Change> toolChanges = new ArrayList<>();
 
         Conversation(String id, String name) {
             this.id = id;
@@ -406,7 +410,7 @@ public final class ClaudeCard extends AbstractHostCard {
      *  anchor UUID, or null for a conversation that predates (or never reached) the journal. */
     record ConversationDto(String id, String name, List<Map<String, Object>> turns,
                            String journalAnchor, Map<String, String> titles, String paired,
-                           List<String> times) {
+                           List<String> times, Map<String, Object> madeWith, List<Map<String, Object>> toolChanges) {
     }
 
     private ClaudeCard(KometPreferences preferences) {
@@ -728,7 +732,7 @@ public final class ClaudeCard extends AbstractHostCard {
         // Tools read the live card view each call via the method reference, so they always reflect the
         // journal's current coordinate (after bind).
         this.tools = assistantTools(this.documentPairing, this.offerHost, this::viewCalculator, this::safeViewCalculator, this::safeViewProperties,
-                this::getJournalTopic, this::skills);
+                this::getJournalTopic, this::skills, this::currentModel);
         this.journalStore = new JournalStore(this::safeViewCalculator);
         fxObject().getStyleClass().add("claude-card");
         URL css = ClaudeCard.class.getResource("claude-card.css");
@@ -753,7 +757,8 @@ public final class ClaudeCard extends AbstractHostCard {
             java.util.function.Supplier<java.util.UUID> journalTopic,
             java.util.function.Supplier<java.util.List<network.ike.komet.claude.instructions.AssistantSkills.Skill>> skills) {
         return assistantTools(network.ike.komet.claude.documenttools.DocumentGraphTools.Pairing.NONE,
-                network.ike.komet.claude.storage.StorageOfferTools.Host.NONE, view, safeView, viewProperties, journalTopic, skills);
+                network.ike.komet.claude.storage.StorageOfferTools.Host.NONE, view, safeView, viewProperties, journalTopic, skills,
+                () -> "");
     }
 
     /** The tools, with the document tools acting on the document a conversation is paired with. */
@@ -762,7 +767,8 @@ public final class ClaudeCard extends AbstractHostCard {
             java.util.function.Supplier<ViewCalculator> view,
             java.util.function.Supplier<ViewCalculator> safeView, java.util.function.Supplier<ViewProperties> viewProperties,
             java.util.function.Supplier<java.util.UUID> journalTopic,
-            java.util.function.Supplier<java.util.List<network.ike.komet.claude.instructions.AssistantSkills.Skill>> skills) {
+            java.util.function.Supplier<java.util.List<network.ike.komet.claude.instructions.AssistantSkills.Skill>> skills,
+            java.util.function.Supplier<String> model) {
         java.util.List<AnthropicTool> all = new java.util.ArrayList<>(new GraphTools(view).tools());
         // Opening a component: a window of this journal on what the graph tools read, writing nothing.
         all.addAll(new network.ike.komet.claude.tools.ComponentWindowTools(viewProperties, journalTopic).tools());
@@ -801,6 +807,9 @@ public final class ClaudeCard extends AbstractHostCard {
         // The journal's windows and its Instruction Editors: what is open, the instruction sets the editors
         // contain, and a set's new text proposed as tracked changes there, saved only by the person.
         all.addAll(new network.ike.komet.claude.instructions.InstructionEditorTools(journalTopic, safeView).tools());
+        // Which Komet this is: its version, the plugins loaded, the knowledge base open and who Komet is open as.
+        // The version alone is in every request's system prompt; this reads the rest when the person asks.
+        all.add(network.ike.komet.claude.about.AboutKomet.tool(viewProperties, model));
         // Storage (ike-issues#1313): removing, sharing, exporting and importing whole documents and conversations,
         // which the assistant offers and the person performs.
         all.add(network.ike.komet.claude.storage.StorageOfferTools.offerTool(offers));
@@ -2808,6 +2817,15 @@ public final class ClaudeCard extends AbstractHostCard {
 
         AnthropicClient client = new AnthropicClient(key, model, MAX_TOKENS).effort(configuredEffort());
         List<Map<String, Object>> history = List.copyOf(conv.apiMessages);
+        // What this request is made with, and what that changes for the conversation: a Komet installed since
+        // its last reply, or other tools. The assistant is told with every request from here on, since its
+        // earlier replies say what it could do then; the change is kept once a reply to it has landed.
+        ToolChanges.Made madeNow = ToolChanges.now(dev.ikm.komet.framework.KometVersion.current().version(), tools);
+        Optional<ToolChanges.Change> changeNow = ToolChanges.change(conv.madeWith, madeNow, history.size());
+        List<ToolChanges.Change> changes = new ArrayList<>(conv.toolChanges);
+        changeNow.ifPresent(changes::add);
+        String aboutThisRequest = network.ike.komet.claude.about.AboutKomet.promptSection(
+                dev.ikm.komet.framework.KometVersion.current()) + ToolChanges.section(changes, history, text);
         // why the last request stopped, so a reply with no text says why rather than reading as an answer
         java.util.concurrent.atomic.AtomicReference<String> stopped = new java.util.concurrent.atomic.AtomicReference<>("");
         AskListener listener = new AskListener() {
@@ -2842,7 +2860,7 @@ public final class ClaudeCard extends AbstractHostCard {
             // the next reply follows the draft in the transcript. Each turn is committed as it lands,
             // so a correction that fails leaves the draft standing.
             answering.set(conv);
-            String system = withPaneContext(requestSystem(conv));
+            String system = withPaneContext(requestSystem(conv)) + aboutThisRequest;
             List<Map<String, Object>> context = new ArrayList<>(history);
             String message = text;
             Instant messageSaid = asked;
@@ -2916,6 +2934,12 @@ public final class ClaudeCard extends AbstractHostCard {
                     conv.turnTimes.add(sentSaid);
                     conv.apiMessages.add(Map.of("role", "assistant", "content", answer));
                     conv.turnTimes.add(answered);
+                    // the reply was made with this Komet and these tools; the change they brought, if any, is
+                    // the conversation's from now on (once: a correcting round lands here again)
+                    if (conv.madeWith != madeNow) {
+                        changeNow.ifPresent(conv.toolChanges::add);
+                        conv.madeWith = madeNow;
+                    }
                     saveConversation(conv);
                 });
                 // findings on a block cut off mid-way would ask for the wrong correction: a cut reply stands as it is
@@ -3647,6 +3671,12 @@ public final class ClaudeCard extends AbstractHostCard {
             dto.put("name", conv.name);
             dto.put("turns", conv.apiMessages);
             dto.put("times", ConversationTimes.saved(conv.turnTimes));
+            if (conv.madeWith != null) {
+                dto.put("madeWith", ToolChanges.saved(conv.madeWith));
+            }
+            if (!conv.toolChanges.isEmpty()) {
+                dto.put("toolChanges", ToolChanges.saved(conv.toolChanges));
+            }
             if (conv.pairedDocument != null) {
                 dto.put("paired", conv.pairedDocument.asUuidArray()[0].toString());
             }
@@ -4105,6 +4135,8 @@ public final class ClaudeCard extends AbstractHostCard {
                 conv.apiMessages.addAll(dto.turns());
             }
             conv.turnTimes.addAll(ConversationTimes.read(dto.times(), conv.apiMessages.size()));
+            conv.madeWith = ToolChanges.made(dto.madeWith());
+            conv.toolChanges.addAll(ToolChanges.changes(dto.toolChanges(), conv.apiMessages.size()));
             if (dto.journalAnchor() != null && !dto.journalAnchor().isBlank()) {
                 try {
                     conv.journalAnchor = PublicIds.of(UUID.fromString(dto.journalAnchor()));

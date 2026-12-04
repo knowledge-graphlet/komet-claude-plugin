@@ -67,9 +67,12 @@ public final class DocumentJournalTools {
 
     private AnthropicTool openDocumentInOwnJournal() {
         return new DocumentGraphTools.Tool("open_document_in_own_journal",
-                "Show an IKE document in a journal of its own: a separate Komet window that the document fills, with no "
-                        + "card frame around it and no canvas of other windows. This is what the person means by the document "
-                        + "in its own window, a window of its own, a separate or independent window, or outside the journal. "
+                "Show an IKE document in a journal of its own: a separate window on the desktop that the document fills, "
+                        + "with no card frame around it and no canvas of other windows, which the person can move, resize and "
+                        + "put on another screen. Every Komet window is a journal, so this is the document in its own window: "
+                        + "a window of its own, a separate or independent window, a window outside the journal. Komet has "
+                        + "nothing more separate than it, so when the person asks whether you can open a document in an "
+                        + "independent window, the answer is yes, with this tool. "
                         + "The journal you are in becomes that journal's partner: a concept or card opened from the document "
                         + "is placed here. Use it ONLY when the person asks for it, never on your own initiative. A document "
                         + "shown on a card is moved: its card closes and the document opens in its own journal, with any "
