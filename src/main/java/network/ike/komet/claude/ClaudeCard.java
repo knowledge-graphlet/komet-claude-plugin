@@ -1908,6 +1908,8 @@ public final class ClaudeCard extends AbstractHostCard {
         documentArea.setRunningHeadSupplier(() -> active == null || active.name == null ? "" : active.name);
         documentArea.restoreSettings();
         surface = documentArea.surface();
+        // a conversation is read as one text: a selection runs from turn to turn, their headings with it
+        surface.setSelectAcrossBlocks(true);
 
         composeModel = new ConceptChipTextModel();
         input = new RichTextArea(composeModel);
