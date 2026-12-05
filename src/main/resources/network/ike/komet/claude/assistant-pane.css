@@ -315,6 +315,23 @@
     -fx-max-height: 10;
 }
 
+/* Messages written during a reply, over the compose surface: they are sent when the reply has landed. */
+.assistant-pane-queued {
+    -fx-background-color: #F4F6FA;
+    -fx-background-radius: 6;
+    -fx-padding: 6 6 6 10;
+}
+
+.assistant-pane-queued-caption {
+    -fx-font-size: 10px;
+    -fx-text-fill: #6B7280;
+}
+
+.assistant-pane-queued-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+}
+
 /* ---- Views that replace the chat: History, Settings, Help ---- */
 
 .assistant-pane-view {

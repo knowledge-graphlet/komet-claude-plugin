@@ -37,6 +37,7 @@ final class PaneIcons {
     static final String CHEVRON = "M10 6l6 6-6 6";
     static final String SEARCH = "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM20 20l-4.5-4.5";
     static final String TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
+    static final String CLOSE = "M6 6l12 12M18 6L6 18";
 
     private static final double GRID = 24;
 

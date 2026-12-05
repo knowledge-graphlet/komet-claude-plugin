@@ -51,6 +51,28 @@ class AnthropicClientTest {
     private static final long MAX_BACKOFF_MILLIS = 30_000L;
     private static final long BASE_BACKOFF_MILLIS = 500L;
 
+    // ── what the person says during a tool-use loop ──────────────────────────────
+
+    @Test
+    void whatIsSaidMeanwhileFollowsTheToolResultsAsText() {
+        Map<String, Object> result = Map.of("type", "tool_result", "tool_use_id", "t1", "content", "found");
+        List<Map<String, Object>> turn = new java.util.ArrayList<>(List.of(result));
+        AnthropicClient.addSaid(turn, java.util.Arrays.asList("name it xpto", " ", null, "under Finding"));
+        assertEquals(List.of(result,
+                        Map.of("type", "text", "text", "name it xpto"),
+                        Map.of("type", "text", "text", "under Finding")),
+                turn, "after the results, which the API wants first; blank ones left out");
+    }
+
+    @Test
+    void nothingSaidMeanwhileLeavesTheToolResultsAsTheyAre() {
+        Map<String, Object> result = Map.of("type", "tool_result", "tool_use_id", "t1", "content", "found");
+        List<Map<String, Object>> turn = new java.util.ArrayList<>(List.of(result));
+        AnthropicClient.addSaid(turn, List.of());
+        AnthropicClient.addSaid(turn, null);
+        assertEquals(List.of(result), turn);
+    }
+
     // ── retry-after: delta-seconds ───────────────────────────────────────────────
 
     @Test

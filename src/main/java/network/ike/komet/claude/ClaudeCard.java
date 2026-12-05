@@ -447,6 +447,8 @@ public final class ClaudeCard extends AbstractHostCard {
     /** A conversation of another tile to show once the body is built: the sidebar's "Open in a card". */
     private KometPreferences pendingOpenTile;
     private String pendingOpenConversation;
+    /** A sidebar's Send control and the messages queued during a reply; null on a workspace card. */
+    private AssistantPaneSendHelper paneSend;
 
     /**
      * Makes the assistant for a window's sidebar: the same card, conversations and settings as on a
@@ -1958,6 +1960,8 @@ public final class ClaudeCard extends AbstractHostCard {
             if (e.getCode() == KeyCode.ENTER) {
                 if (e.isShiftDown()) {
                     input.insertLineBreak();
+                } else if (paneSend != null) {
+                    paneSend.submit();   // in a sidebar a message written during a reply is queued
                 } else {
                     onSend();
                 }
@@ -1979,14 +1983,7 @@ public final class ClaudeCard extends AbstractHostCard {
         HBox.setHgrow(composeStack, Priority.ALWAYS);
 
         sendButton = new Button("Send");
-        // In a sidebar Send turns into the stop control while the active conversation is answering.
-        sendButton.setOnAction(e -> {
-            if (paneMode && active != null && active.busy) {
-                stopActive();
-            } else {
-                onSend();
-            }
-        });
+        sendButton.setOnAction(e -> onSend());
 
         // The model that answers the next question, switchable without opening Settings.
         modelButton = new MenuButton();
@@ -2021,7 +2018,11 @@ public final class ClaudeCard extends AbstractHostCard {
             composeHint.setText(getJournalTopic() != null
                     ? "Ask about this journal… (drop a concept to add it)"
                     : "Ask about your knowledge base… (drop a concept to add it)");
-            VBox composer = new VBox(8, composeStack, composeControls);
+            // The sidebar's Send is its own: the stop control during a reply, and Send again, queueing
+            // the message, once something is written.
+            paneSend = new AssistantPaneSendHelper(sendButton, paneChat());
+            composeModel.addListener(change -> paneSend.refresh());
+            VBox composer = new VBox(8, paneSend.queuedView(), composeStack, composeControls);
             composer.getStyleClass().add("assistant-pane-composer");
             inputBar = composer;
         } else {
@@ -2724,19 +2725,29 @@ public final class ClaudeCard extends AbstractHostCard {
      ******************************************************************************/
 
     private void onSend() {
+        if (send(active, composeMessage())) {
+            composeModel.clear();
+        }
+    }
+
+    /**
+     * Sends {@code text} as the next message of {@code conv}: what Send does with the composed message,
+     * and what a sidebar does with a message queued during a reply once that reply has landed.
+     *
+     * @return whether it was sent; {@code false} for no text, no key, or a conversation still answering
+     */
+    private boolean send(Conversation conv, String text) {
         // The skills and sets can change in an Instruction Editor at any time: each send reads them afresh.
         refreshSystemPrompt();
-        String text = composeMessage();
         if (text.isEmpty()) {
-            return;
+            return false;
         }
         String key = hasApiKey() ? apiKey() : promptForApiKey();
         if (key == null || key.isBlank()) {
-            return;
+            return false;
         }
-        Conversation conv = active;
         if (conv == null || conv.busy) {
-            return;
+            return false;
         }
 
         if (!conv.named) {
@@ -2756,8 +2767,44 @@ public final class ClaudeCard extends AbstractHostCard {
                 surface.setTurns(List.of());
             }
         }
-        composeModel.clear();
         dispatch(conv, text, key, currentModel());
+        return true;
+    }
+
+    /** The card as its sidebar's Send control sees it. */
+    private AssistantPaneSendHelper.Chat paneChat() {
+        return new AssistantPaneSendHelper.Chat() {
+            @Override
+            public Object conversation() {
+                return active;
+            }
+
+            @Override
+            public boolean busy(Object conversation) {
+                return ((Conversation) conversation).busy;
+            }
+
+            @Override
+            public String draft() {
+                return composeMessage();
+            }
+
+            @Override
+            public void clearDraft() {
+                composeModel.clear();
+                input.requestFocus();
+            }
+
+            @Override
+            public boolean send(Object conversation, String text) {
+                return ClaudeCard.this.send((Conversation) conversation, text);
+            }
+
+            @Override
+            public void stop() {
+                stopActive();
+            }
+        };
     }
 
     /**
@@ -2869,10 +2916,28 @@ public final class ClaudeCard extends AbstractHostCard {
             int rounds = 0;
             boolean askedAgain = false;
             boolean askedShorter = false;
+            // What the person sends from a sidebar while the first reply is on its way reaches the
+            // assistant with its next tool results, and joins the message the reply answers.
+            List<String> saidMeanwhile = new ArrayList<>();
+            List<String> newlySaid = new ArrayList<>();
             while (true) {
                 String reply;
+                boolean firstReply = rounds == 0;
+                java.util.function.Supplier<List<String>> said = () -> {
+                    if (!firstReply || paneSend == null) {
+                        return List.of();   // a correcting turn is Komet's own: what is said then waits
+                    }
+                    List<String> more = paneSend.take(conv);
+                    if (!more.isEmpty()) {
+                        newlySaid.addAll(more);
+                        saidMeanwhile.addAll(more);
+                        String question = withAdditions(text, saidMeanwhile);
+                        Platform.runLater(() -> showQuestion(conv, entryMark, markdownMark, question, asked));
+                    }
+                    return more;
+                };
                 try {
-                    reply = client.ask(system, tools, context, message, listener);
+                    reply = client.ask(system, tools, context, message, listener, () -> false, said);
                 } catch (Throwable t) {
                     // Catch Throwable: a non-runtime failure (e.g. class-init / ServiceConfigurationError)
                     // must still settle the status strip, not wedge the conversation busy.
@@ -2885,6 +2950,11 @@ public final class ClaudeCard extends AbstractHostCard {
                     errorMessage = (root != t && root.getMessage() != null)
                             ? msg + " (" + root.getMessage() + ")" : msg;
                     break;
+                } finally {
+                    // What reached the assistant is part of the message from here on: asked again,
+                    // committed and journaled with it.
+                    message = withAdditions(message, newlySaid);
+                    newlySaid.clear();
                 }
                 if (reply == null || reply.isBlank()) {
                     // an empty reply is no answer: a model may end its turn after a tool's result with nothing
@@ -2958,6 +3028,8 @@ public final class ClaudeCard extends AbstractHostCard {
             }
             String finalReply = lastReply;
             String finalError = errorMessage;
+            // The person's whole message: what Retry sends again, and what the exchange is titled from.
+            String question = withAdditions(text, saidMeanwhile);
             answering.remove();
             rememberDocument(conv);
             int corrections = rounds;
@@ -2979,7 +3051,7 @@ public final class ClaudeCard extends AbstractHostCard {
                             ? "■ Stopped" : "✕ " + finalError;
                     conv.stopRequested = false;
                     conv.outcomeFailed = true;
-                    conv.pendingRetryText = text;
+                    conv.pendingRetryText = question;
                 } else {
                     if (finalError != null) {
                         // A correcting turn failed or was stopped: the draft it would have replaced stands,
@@ -2998,7 +3070,7 @@ public final class ClaudeCard extends AbstractHostCard {
                     conv.stopRequested = false;
                     conv.outcomeFailed = false;
                     conv.pendingRetryText = null;
-                    requestExchangeTitle(conv, text, finalReply, key, model);
+                    requestExchangeTitle(conv, question, finalReply, key, model);
                 }
                 conversationList.refresh();
                 paneChanged.run();
@@ -3006,6 +3078,10 @@ public final class ClaudeCard extends AbstractHostCard {
                     updateInputState();
                     updateStatusArea();
                     input.requestFocus();
+                }
+                if (paneSend != null) {
+                    // A reply that landed is followed by the next message queued in the sidebar, if any.
+                    paneSend.settled(conv, !conv.outcomeFailed && !conv.outcomeStopped);
                 }
                 stopStatusTimerIfIdle();
             });
@@ -3117,6 +3193,24 @@ public final class ClaudeCard extends AbstractHostCard {
             return "";
         }
         return text.length() <= max ? text : text.substring(0, max);
+    }
+
+    /** A message with what the person said after sending it, each addition a paragraph of its own. */
+    private static String withAdditions(String message, List<String> additions) {
+        return additions.isEmpty() ? message : message + "\n\n" + String.join("\n\n", additions);
+    }
+
+    /**
+     * Draws the message a reply is on its way to again, now that the person has added to it and the
+     * addition has reached the assistant: the transcript shows what the reply answers.
+     */
+    private void showQuestion(Conversation conv, int entryMark, int markdownMark, String question, Instant asked) {
+        // Only while the message is the exchange's last entry: nothing drawn after it is taken back.
+        if (!conversations.contains(conv) || conv.entries.size() != entryMark + 1) {
+            return;
+        }
+        truncateEntries(conv, entryMark, markdownMark);
+        renderUser(conv, question, asked);
     }
 
     /** Pops entries/markdown back to a mark — removes a failed turn's optimistic user bubble. */
@@ -3231,7 +3325,7 @@ public final class ClaudeCard extends AbstractHostCard {
     }
 
     private void setStopVisible(boolean visible) {
-        // In a sidebar the stop control is the Send button itself (updateInputState).
+        // In a sidebar the stop control is the Send button itself (AssistantPaneSendHelper).
         stopButton.setVisible(visible && !paneMode);
         stopButton.setManaged(visible && !paneMode);
     }
@@ -3276,33 +3370,14 @@ public final class ClaudeCard extends AbstractHostCard {
      */
     private void updateInputState() {
         boolean busy = active != null && active.busy;
-        input.setDisable(busy);
-        if (paneMode) {
-            showPaneStop(busy);
+        if (paneSend != null) {
+            // A sidebar's compose surface stays open during a reply: what is written then is queued.
+            paneSend.refresh();
             return;
         }
+        input.setDisable(busy);
         sendButton.setDisable(busy);
         sendButton.setText(busy ? "Working…" : "Send");
-    }
-
-    /** In a sidebar, shows Send as the stop control (a white square on the blue plate) while {@code busy}. */
-    private void showPaneStop(boolean busy) {
-        if (busy == sendButton.getStyleClass().contains("assistant-pane-stop")) {
-            return;
-        }
-        if (busy) {
-            Region square = new Region();
-            square.getStyleClass().add("assistant-pane-stop-glyph");
-            sendButton.setGraphic(square);
-            sendButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-            sendButton.setTooltip(new Tooltip("Stop generating"));
-            sendButton.getStyleClass().add("assistant-pane-stop");
-        } else {
-            sendButton.setGraphic(null);
-            sendButton.setContentDisplay(ContentDisplay.TEXT_ONLY);
-            sendButton.setTooltip(null);
-            sendButton.getStyleClass().remove("assistant-pane-stop");
-        }
     }
 
     /*******************************************************************************

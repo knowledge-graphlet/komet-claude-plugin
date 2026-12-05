@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -280,8 +281,36 @@ public final class AnthropicClient {
     public String ask(String system, List<AnthropicTool> tools,
                       List<Map<String, Object>> priorMessages, String userMessage,
                       AskListener listener, BooleanSupplier earlyStop) {
+        return ask(system, tools, priorMessages, userMessage, listener, earlyStop, List::of);
+    }
+
+    /**
+     * Runs a complete tool-use exchange in which the person may say more while it runs.
+     *
+     * <p>After each turn's tools run, and when another request follows, {@code saidMeanwhile} is
+     * polled: what it returns goes to the model with the tools' results, as text after them, so
+     * the model reads it before its next step. Nothing is polled once the model has answered
+     * without calling a tool: what the person says then is the caller's to send as a new message.
+     *
+     * @param system        the system prompt (cached); may be null/blank
+     * @param tools         the tools Claude may call
+     * @param priorMessages prior clean turns; may be empty
+     * @param userMessage   the new user message text
+     * @param listener      the progress observer; {@link AskListener#NOOP} when none
+     * @param earlyStop     polled after each turn's tools execute; {@code true} ends
+     *                      the loop early without a further request
+     * @param saidMeanwhile polled on the calling thread for what the person has said since the last
+     *                      poll, oldest first; what it returns is taken as delivered
+     * @return the concatenated text of Claude's final answer
+     * @throws AnthropicException if the API call fails after retries or is interrupted
+     */
+    public String ask(String system, List<AnthropicTool> tools,
+                      List<Map<String, Object>> priorMessages, String userMessage,
+                      AskListener listener, BooleanSupplier earlyStop,
+                      Supplier<List<String>> saidMeanwhile) {
         AskListener obs = (listener == null) ? AskListener.NOOP : listener;
         BooleanSupplier stop = (earlyStop == null) ? () -> false : earlyStop;
+        Supplier<List<String>> said = (saidMeanwhile == null) ? List::of : saidMeanwhile;
         Map<String, AnthropicTool> byName = new HashMap<>();
         if (tools != null) {
             for (AnthropicTool t : tools) {
@@ -312,11 +341,14 @@ public final class AnthropicClient {
                     obs.onDone(resp.stop_reason(), turn + 1, millisSince(start));
                     return textOf(resp.content());
                 }
-                messages.add(Map.of("role", "user",
-                        "content", toolResults(resp.content(), byName, turn, obs)));
+                List<Map<String, Object>> results = toolResults(resp.content(), byName, turn, obs);
+                messages.add(Map.of("role", "user", "content", results));
                 if (stop.getAsBoolean()) {
                     obs.onDone("tool_complete", turn + 1, millisSince(start));
                     return textOf(resp.content());
+                }
+                if (turn + 1 < maxTurns) {
+                    addSaid(results, said.get());
                 }
             }
             obs.onDone("max_turns", maxTurns, millisSince(start));
@@ -324,6 +356,24 @@ public final class AnthropicClient {
         } catch (RuntimeException e) {
             obs.onError(e, turn, millisSince(start));
             throw e;
+        }
+    }
+
+    /**
+     * Adds what the person said while the tools ran to the user turn carrying the tools' results:
+     * a text block each, after the results, which the Messages API requires to come first.
+     *
+     * @param results the turn's {@code tool_result} blocks, added to
+     * @param said    what the person said, oldest first; blank entries are left out
+     */
+    static void addSaid(List<Map<String, Object>> results, List<String> said) {
+        if (said == null) {
+            return;
+        }
+        for (String text : said) {
+            if (text != null && !text.isBlank()) {
+                results.add(Map.of("type", "text", "text", text));
+            }
         }
     }
 
