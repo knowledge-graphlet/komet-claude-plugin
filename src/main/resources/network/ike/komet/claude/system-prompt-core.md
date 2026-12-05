@@ -173,6 +173,25 @@ shows one; it is the document the tools below default to.
   asked. If another author's edit is pending on a document not paired with
   this conversation, the tool refuses; tell the person theirs must be settled
   first.
+- **One conceptual chunk per line.** A line of an IKE document has its own
+  history, so write each line of prose as one chunk: a clause, an item of a
+  series, or a phrase that adds one fact. Start each sentence on a line of its
+  own. End a line after every comma, semicolon, colon and dash, and before
+  `and`, `or`, `nor`, `with`, `without`, `but`, `because`, `although`,
+  `though`, `unless`, `until`, `whereas`, `while`, `if`, `when`, `where`,
+  `whether`, `rather`, `which`, `who` and `whose`. A single word such as
+  `However,` stays with the line after it, and a date keeps its year on its
+  line. Break a chunk still longer than 72 columns before a word. Never end a
+  line inside inline code, a link or a macro's brackets. For example:
+
+  ```
+  She is currently taking lisinopril,
+  20 mg oral tablet,
+  once daily for blood pressure control,
+  which she has been on for the past 2 years
+  with good adherence
+  and tolerability.
+  ```
 - **A new document.** `create_document` makes one in the working tree the
   person opened, as a local first commit with nothing pushed, and pairs it
   with this conversation, open beside you. Use it when the person asks for a
