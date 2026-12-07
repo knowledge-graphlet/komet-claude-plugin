@@ -144,6 +144,25 @@
     -fx-text-fill: #1F2A44;
 }
 
+/* The field that stands in a title's place while its conversation is renamed: above, and in a history row. */
+.assistant-pane-title-field,
+.assistant-pane-conversations .conversation-rename-field {
+    -fx-font-size: 12px;
+    -fx-text-fill: #1F2A44;
+    -fx-background-color: #FFFFFF;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-border-color: #4A7AD2;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-padding: 2 5 2 5;
+    -fx-effect: null;
+}
+
+.assistant-pane-title-field {
+    -fx-font-family: "Noto Sans SemiBold";
+}
+
 /* Small inline actions: the title's rename pencil, a history row's rename and Trash. */
 .assistant-pane-row-action {
     -fx-background-color: transparent;

@@ -86,6 +86,8 @@ public final class AssistantPane implements KlAssistantPane {
     private final ClaudeCard card;
     private final BorderPane root = new BorderPane();
     private final Label conversationTitle = new Label();
+    /** Stands in the title's place while the conversation on screen is renamed. */
+    private final TextField titleField = new TextField();
     private final HBox titleRow;
 
     private final ToggleGroup views = new ToggleGroup();
@@ -175,7 +177,24 @@ public final class AssistantPane implements KlAssistantPane {
         rename.getStyleClass().add("assistant-pane-row-action");
         rename.setTooltip(new Tooltip("Rename this conversation"));
         rename.setFocusTraversable(false);
-        rename.setOnAction(e -> card.paneRenameConversation());
+        rename.setOnAction(e -> startTitleRename());
+        titleField.setId("assistantPaneTitleField");
+        titleField.getStyleClass().add("assistant-pane-title-field");
+        HBox.setHgrow(titleField, Priority.ALWAYS);
+        // The field's text sits where the title's did, and the row keeps its height.
+        HBox.setMargin(titleField, new javafx.geometry.Insets(-3, 0, -3, -6));
+        titleField.setOnAction(e -> finishTitleRename(true));
+        titleField.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                finishTitleRename(false);
+                e.consume();
+            }
+        });
+        titleField.focusedProperty().subscribe(() -> {
+            if (!titleField.isFocused()) {
+                finishTitleRename(true);
+            }
+        });
         titleRow = new HBox(6, conversationTitle, rename);
         titleRow.getStyleClass().add("assistant-pane-title-row");
         titleRow.setAlignment(Pos.CENTER_LEFT);
@@ -358,6 +377,28 @@ public final class AssistantPane implements KlAssistantPane {
 
     private void refreshTitle() {
         conversationTitle.setText(card.getPaneConversationTitle());
+    }
+
+    /** Puts a field holding the title where the title is, for the person to type a new one. */
+    private void startTitleRename() {
+        if (titleField.getParent() != null) {
+            return;
+        }
+        titleField.setText(conversationTitle.getText());
+        titleRow.getChildren().set(0, titleField);
+        titleField.requestFocus();
+        titleField.selectAll();
+    }
+
+    /** Shows the title again in place of the field: the typed one when {@code commit}. */
+    private void finishTitleRename(boolean commit) {
+        if (titleField.getParent() == null) {
+            return;
+        }
+        titleRow.getChildren().set(0, conversationTitle);
+        if (commit) {
+            card.paneRenameConversation(titleField.getText());
+        }
     }
 
     /*******************************************************************************

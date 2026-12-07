@@ -77,6 +77,7 @@ import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import dev.ikm.komet.framework.dnd.KometClipboard;
 import dev.ikm.tinkar.common.id.PublicId;
@@ -440,6 +441,10 @@ public final class ClaudeCard extends AbstractHostCard {
     private Runnable paneReady = () -> { };
     /** Runs when the conversation on screen, or its title, changes. */
     private Runnable paneChanged = () -> { };
+    /** The conversation whose row shows the rename field in place of its title; {@code null} when none does. */
+    private Conversation renaming;
+    /** The field a conversation's row shows in place of its title while the conversation is renamed. */
+    private final TextField renameField = new TextField();
     /** Names the window the pane is in, for the request's system prompt. */
     private java.util.function.Supplier<String> paneHostName = () -> "";
     /** The card's coordinate popup, which the pane's More menu opens; made with the card toolbar. */
@@ -592,6 +597,8 @@ public final class ClaudeCard extends AbstractHostCard {
             activate(conversation);
             renameActive();
         });
+        // The click stays in the row: the history view would otherwise take it as choosing the conversation.
+        rename.setOnMouseClicked(MouseEvent::consume);
         Button trash = new Button();
         trash.setGraphic(PaneIcons.line(PaneIcons.TRASH, 13));
         trash.setTooltip(new Tooltip("Move to Trash"));
@@ -639,9 +646,15 @@ public final class ClaudeCard extends AbstractHostCard {
         newConversation();
     }
 
-    /** Renames the conversation on screen, as a double-click in the rail does. */
-    void paneRenameConversation() {
-        renameActive();
+    /**
+     * Renames the conversation on screen.
+     *
+     * @param name what the person typed in the pane's title field
+     */
+    void paneRenameConversation(String name) {
+        if (active != null) {
+            renameConversation(active, name);
+        }
     }
 
     /**
@@ -2116,6 +2129,22 @@ public final class ClaudeCard extends AbstractHostCard {
                 renameActive();
             }
         });
+        renameField.getStyleClass().add("conversation-rename-field");
+        HBox.setHgrow(renameField, Priority.ALWAYS);
+        renameField.setOnAction(e -> finishRename(true));
+        renameField.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                finishRename(false);
+                e.consume();
+            }
+        });
+        // A click in the field edits the name; it neither chooses the row nor starts the rename again.
+        renameField.setOnMouseClicked(MouseEvent::consume);
+        renameField.focusedProperty().subscribe(() -> {
+            if (!renameField.isFocused()) {
+                finishRename(true);
+            }
+        });
         // Per-conversation "thinking" spinner so parallel conversations are visible.
         conversationList.setCellFactory(lv -> new ListCell<>() {
             private final ProgressIndicator spinner = new ProgressIndicator();
@@ -2168,12 +2197,23 @@ public final class ClaudeCard extends AbstractHostCard {
                         ? generated : c.name;
                 ordinalLabel.setText(ordinal + " ·");
                 titleLabel.setText(label);
-                row.getChildren().setAll(ordinalLabel, titleLabel);
+                // While the conversation is renamed, the field stands where its title was.
+                boolean editing = c == renaming;
+                if (editing && renameField.getParent() == row) {
+                    // The field stays put, so it keeps the focus and what was typed.
+                    row.getChildren().remove(2, row.getChildren().size());
+                } else {
+                    row.getChildren().setAll(ordinalLabel, editing ? renameField : titleLabel);
+                }
                 if (c.busy) {
                     row.getChildren().add(spinner);
                 }
-                if (paneMode) {
+                if (paneMode && !editing) {
                     row.getChildren().add(paneRowActions(this, c));
+                }
+                if (editing && !renameField.isFocused()) {
+                    // Once the row is on screen.
+                    Platform.runLater(renameField::requestFocus);
                 }
                 setText(null);
                 setGraphic(row);
@@ -3462,26 +3502,64 @@ public final class ClaudeCard extends AbstractHostCard {
         activate(conv);
     }
 
-    /** Renames the active conversation (double-click on the rail). */
+    /**
+     * Renames the active conversation (double-click on the rail): in a dialog in the card, in its row of the
+     * list in the pane.
+     */
     private void renameActive() {
-        if (active == null) {
+        if (active == null || renaming == active) {
             return;
         }
-        TextInputDialog dialog = new TextInputDialog(active.name);
-        dialog.setTitle("Rename conversation");
-        dialog.setHeaderText(null);
-        dialog.setContentText("Name:");
-        dialog.initOwner(ownerWindow());
-        dialog.showAndWait().ifPresent(name -> {
-            if (!name.isBlank()) {
-                active.name = name.trim();
-                active.named = true;
-                active.userNamed = true;
-                conversationList.refresh();
-                paneChanged.run();
-                saveConversation(active);
-            }
-        });
+        if (!paneMode) {
+            TextInputDialog dialog = new TextInputDialog(active.name);
+            dialog.setTitle("Rename conversation");
+            dialog.setHeaderText(null);
+            dialog.setContentText("Name:");
+            dialog.initOwner(ownerWindow());
+            dialog.showAndWait().ifPresent(name -> {
+                if (!name.isBlank()) {
+                    active.name = name.trim();
+                    active.named = true;
+                    active.userNamed = true;
+                    conversationList.refresh();
+                    paneChanged.run();
+                    saveConversation(active);
+                }
+            });
+            return;
+        }
+        finishRename(true);
+        renaming = active;
+        renameField.setText(railLabel(active));
+        renameField.selectAll();
+        conversationList.refresh();
+    }
+
+    /** Ends the rename in the list: the row shows its title again, the typed one when {@code commit}. */
+    private void finishRename(boolean commit) {
+        if (renaming == null) {
+            return;
+        }
+        Conversation conversation = renaming;
+        renaming = null;
+        if (commit) {
+            renameConversation(conversation, renameField.getText());
+        }
+        conversationList.refresh();
+    }
+
+    /** Gives a conversation the name the person typed; a blank or unchanged name leaves it as it was. */
+    private void renameConversation(Conversation conversation, String name) {
+        String trimmed = name.trim();
+        if (trimmed.isEmpty() || trimmed.equals(railLabel(conversation))) {
+            return;
+        }
+        conversation.name = trimmed;
+        conversation.named = true;
+        conversation.userNamed = true;
+        conversationList.refresh();
+        paneChanged.run();
+        saveConversation(conversation);
     }
 
     /**
