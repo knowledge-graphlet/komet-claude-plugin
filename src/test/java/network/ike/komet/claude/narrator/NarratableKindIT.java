@@ -17,7 +17,7 @@ package network.ike.komet.claude.narrator;
 
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.entity.boundary.EntityBoundaries;
-import dev.ikm.tinkar.entity.boundary.ModuleKinds;
+import dev.ikm.tinkar.entity.boundary.ModuleResidence;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.terms.KernelConcept;
@@ -57,7 +57,7 @@ class NarratableKindIT {
 
     @AfterAll
     void teardown() {
-        ModuleKinds.clear();
+        ModuleResidence.clear();
         EntityBoundaries.clear();
         PrimitiveData.stop();
     }

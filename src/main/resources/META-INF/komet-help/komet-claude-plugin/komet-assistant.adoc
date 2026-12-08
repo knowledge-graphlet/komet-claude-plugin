@@ -69,7 +69,7 @@ Each assistant card keeps its own conversations, and reopens on the last one, wh
 The list at the top of the rail shows the other assistant cards in the journal; choose one to read its conversations, and send in one to carry it over to this card.
 
 Each exchange is also recorded in the knowledge base, as a conversation journal: local data, which never syncs and which this knowledge base alone contains.
-See _Kinds of data_ in the help on IKE documents.
+See _Reach of data_ in the help on IKE documents.
 
 *Export…*, above the transcript, in a conversation's context menu and in the sidebar's *More* menu, writes a conversation to one file, with its journal.
 In another knowledge base, *File › Import Dataset…* reads that file, and the conversation appears in the assistant's list, where it can go on.

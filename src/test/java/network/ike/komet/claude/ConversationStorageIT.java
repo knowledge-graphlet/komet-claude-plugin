@@ -24,9 +24,9 @@ import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.entity.boundary.CommitBoundary;
-import dev.ikm.tinkar.entity.boundary.DataKind;
+import dev.ikm.tinkar.entity.boundary.Residence;
 import dev.ikm.tinkar.entity.boundary.EntityBoundaries;
-import dev.ikm.tinkar.entity.boundary.ModuleKinds;
+import dev.ikm.tinkar.entity.boundary.ModuleResidence;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.scope.DataInventory;
 import dev.ikm.tinkar.entity.scope.ScopeOperations;
@@ -85,7 +85,7 @@ class ConversationStorageIT {
     void teardownDatabase() {
         System.clearProperty(VertexMaterializer.MODEL_PROPERTY);
         System.clearProperty(CommitBoundary.MODE_PROPERTY);
-        ModuleKinds.clear();
+        ModuleResidence.clear();
         EntityBoundaries.clear();
         PrimitiveData.stop();
     }
@@ -100,7 +100,7 @@ class ConversationStorageIT {
         KometActionResult exported = export(anchor, file);
         assertTrue(exported.completed(), exported.message());
         ScopeOperations.Manifest manifest = ScopeOperations.manifest(file.toFile());
-        assertEquals(DataKind.LOCAL, manifest.kind());
+        assertEquals(Residence.LOCAL, manifest.residence());
         assertEquals(List.of(IkeConcept.CONVERSATION_JOURNAL_MODULE.publicId()), manifest.modules());
         assertEquals(said, store.load(anchor).orElseThrow(), "nothing in the knowledge base changed");
 
@@ -125,10 +125,10 @@ class ConversationStorageIT {
 
     @Test
     void whatIsNotExportedSaysWhy() {
-        KometActionResult knowledge = new ExportToFile().perform(ExportToFile.input(IkeConcept.KOMET_ASSISTANT.publicId(),
+        KometActionResult ubiquitous = new ExportToFile().perform(ExportToFile.input(IkeConcept.KOMET_ASSISTANT.publicId(),
                 folder.resolve("k.zip")), Calculators.View.Default(), Coordinates.Edit.Default());
-        assertEquals(KometConcept.ACTION_REFUSED, knowledge.outcome());
-        assertTrue(knowledge.message().startsWith("It is knowledge."), knowledge.message());
+        assertEquals(KometConcept.ACTION_REFUSED, ubiquitous.outcome());
+        assertTrue(ubiquitous.message().startsWith("It is in every copy of this knowledge base."), ubiquitous.message());
         assertFalse(Files.exists(folder.resolve("k.zip")));
         KometActionResult absent = new ExportToFile().perform(ExportToFile.input(dev.ikm.tinkar.common.id.PublicIds.newRandom(),
                 folder.resolve("a.zip")), Calculators.View.Default(), Coordinates.Edit.Default());

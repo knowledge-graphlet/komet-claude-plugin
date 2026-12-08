@@ -71,7 +71,7 @@ class TrashPurgeIT {
     void teardownDatabase() {
         System.clearProperty(VertexMaterializer.MODEL_PROPERTY);
         System.clearProperty(CommitBoundary.MODE_PROPERTY);
-        dev.ikm.tinkar.entity.boundary.ModuleKinds.clear();
+        dev.ikm.tinkar.entity.boundary.ModuleResidence.clear();
         dev.ikm.tinkar.entity.boundary.EntityBoundaries.clear();
         PrimitiveData.stop();
     }

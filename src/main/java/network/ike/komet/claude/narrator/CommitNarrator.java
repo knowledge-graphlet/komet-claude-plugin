@@ -34,7 +34,7 @@ import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.EntityVersion;
 import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.entity.StampEntityVersion;
-import dev.ikm.tinkar.entity.boundary.DataKind;
+import dev.ikm.tinkar.entity.boundary.Reach;
 import dev.ikm.tinkar.entity.boundary.EntityBoundaries;
 import dev.ikm.tinkar.events.CommitEvent;
 import dev.ikm.tinkar.events.EvtBus;
@@ -72,8 +72,8 @@ import java.util.function.Consumer;
  * recognizes and skips it (by author/module) <em>before</em> any work is scheduled, so the
  * synchronous bus cannot recurse.
  * <p>
- * Store commits are narrated only when knowledge. A commit under an ephemeral module, such as a
- * stamped document rebuilt from git, is not narrated from the store at all: a rebuild is transparent
+ * Store commits are narrated only when ubiquitous. A commit under a module of data saved in a file,
+ * such as a stamped document rebuilt from git, is not narrated from the store at all: a rebuild is transparent
  * (IKE-Network/ike-issues#1355). A stamped document a person commits to git through Komet is narrated
  * from that commit instead ({@link DocumentCommits}): the narration is written to the document's git
  * repository as a comment on the commit's STAMP, and comes into the store, under the document's module,
@@ -194,15 +194,15 @@ public final class CommitNarrator {
         if (allNarratorAuthored) {
             return false; // our own comment commit
         }
-        boolean anyKnowledge = false;
+        boolean anyUbiquitous = false;
         for (long stampNid : stampNids) {
             if (narratable(stampNid)) {
-                anyKnowledge = true;
+                anyUbiquitous = true;
                 break;
             }
         }
-        if (!anyKnowledge) {
-            return false; // ephemeral or instance only: its narration is not a knowledge comment (#1355)
+        if (!anyUbiquitous) {
+            return false; // local data only, saved in a file or not: its narration is not a ubiquitous comment (#1355)
         }
         long[] componentNids = evt.componentNids();
         return componentNids != null && componentNids.length > 0;
@@ -383,29 +383,29 @@ public final class CommitNarrator {
     }
 
     /**
-     * Whether a commit's STAMP may carry a knowledge comment: its module is knowledge
+     * Whether a commit's STAMP may carry a ubiquitous comment: its module is ubiquitous
      * (IKE-Network/ike-issues#1355).
      *
      * @param stampNid the STAMP
-     * @return {@code true} for a knowledge STAMP
+     * @return {@code true} for a ubiquitous STAMP
      */
     static boolean narratable(long stampNid) {
-        return EntityBoundaries.stampKind(stampNid).kind() == DataKind.KNOWLEDGE;
+        return EntityBoundaries.stampResidence(stampNid).reach() == Reach.UBIQUITOUS;
     }
 
     /**
-     * Whether a component's change is narrated: a knowledge STAMP on a component born knowledge. A
-     * narration is knowledge, and knowledge never refers to other data, so a component born local or in
-     * a file, such as a document's own module written under itself, is not narrated even by a knowledge
-     * STAMP; asking for it would spend a request on a comment the commit boundary refuses
-     * (IKE-Network/ike-issues#1313).
+     * Whether a component's change is narrated: a ubiquitous STAMP on a component born ubiquitous. A
+     * narration is ubiquitous, and ubiquitous data never refers to data of a narrower reach, so a
+     * component born local or in a file, such as a document's own module written under itself, is not
+     * narrated even by a ubiquitous STAMP; asking for it would spend a request on a comment the commit
+     * boundary refuses (IKE-Network/ike-issues#1313).
      *
      * @param stampNid     the STAMP of the component's latest version
      * @param componentNid the component
      * @return whether to narrate it
      */
     static boolean narratable(long stampNid, long componentNid) {
-        return narratable(stampNid) && EntityBoundaries.kindOf(componentNid) == DataKind.KNOWLEDGE;
+        return narratable(stampNid) && EntityBoundaries.reachOf(componentNid) == Reach.UBIQUITOUS;
     }
 
     private static String componentContext(long nid, List<EntityVersion> versionsNewestFirst, ViewCalculator view) {

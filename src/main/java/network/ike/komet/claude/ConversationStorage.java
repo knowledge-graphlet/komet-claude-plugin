@@ -31,7 +31,7 @@ import dev.ikm.tinkar.entity.ConceptEntity;
 import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.PatternEntity;
-import dev.ikm.tinkar.entity.boundary.DataKind;
+import dev.ikm.tinkar.entity.boundary.Residence;
 import dev.ikm.tinkar.entity.scope.Scope;
 import dev.ikm.tinkar.entity.scope.ScopeOperations;
 import javafx.application.Platform;
@@ -126,14 +126,14 @@ public final class ConversationStorage implements KlStorageProvider {
                             done.run();
                         }));
             }
-            groups.add(new KlStoredGroup(this, KlStorage.rootOf(conversation.anchor()), DataKind.LOCAL, conversation.title(),
+            groups.add(new KlStoredGroup(this, KlStorage.rootOf(conversation.anchor()), Residence.LOCAL, conversation.title(),
                     conversation.trashed() ? "In the Trash" : conversation.place(), true, offers));
         }
         for (Waiting conversation : waiting()) {
             ClaudeCard.ConversationDto dto = Json.parse(conversation.json(), ClaudeCard.ConversationDto.class);
             PublicId anchor = PublicIds.of(UUID.fromString(dto.journalAnchor()));
             if (PrimitiveData.get().hasPublicId(anchor) && EntityHandle.get(PrimitiveData.nid(anchor)).entity().isPresent()) {
-                groups.add(new KlStoredGroup(this, KlStorage.rootOf(anchor), DataKind.LOCAL, conversation.title(),
+                groups.add(new KlStoredGroup(this, KlStorage.rootOf(anchor), Residence.LOCAL, conversation.title(),
                         "Imported; the next assistant card opened lists it", true, List.of(export(anchor, conversation.title()))));
             }
         }
@@ -167,7 +167,7 @@ public final class ConversationStorage implements KlStorageProvider {
                         done.run();
                     }));
         }
-        return Optional.of(new KlStoredGroup(this, PrimitiveData.publicId(root), leftover.kind(), title,
+        return Optional.of(new KlStoredGroup(this, PrimitiveData.publicId(root), leftover.residence(), title,
                 trashed ? "In the Trash" : "A conversation's journal; no assistant card has the conversation", false, offers));
     }
 
