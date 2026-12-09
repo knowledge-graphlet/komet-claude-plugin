@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.authoring;
 
+import dev.ikm.komet.layout.PatternDefinitionSeeder;
+import dev.ikm.komet.layout.PatternDefinitionTerms;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.service.ServiceKeys;
 import dev.ikm.tinkar.common.service.ServiceProperties;
@@ -166,6 +168,49 @@ class PatternProposalWriterIT {
                 "the names are rolled back with it"));
         assertEquals(Status.DISCARDED, onFx(written::status));
         assertFalse(onFx(() -> PatternProposalWriter.discard(written)), "a second discard finds nothing to withdraw");
+    }
+
+    /**
+     * A pattern proposal cannot be corrected in place, so the Assistant corrects one by discarding
+     * it and proposing the pattern again. The discarded pattern keeps its record, which the store
+     * reads with no versions. Komet reads every pattern when a journal opens and when a concept or
+     * pattern window opens ({@link PatternDefinitionSeeder#ensureSeeded}); that read failed on the
+     * discarded pattern with {@code No versions for: PatternRecord}, so after one correction no
+     * window opened, and after a restart no journal did (IKE-Network/ike-issues#1444).
+     */
+    @Test
+    void aDiscardedProposalDoesNotStopTheReadOfEveryPatternThatAWindowOpensWith() {
+        Field text = new Field(KernelConcept.TEXT_FOR_DESCRIPTION, KernelConcept.LANGUAGE, KernelConcept.STRING);
+        Field type = new Field(KernelConcept.DESCRIPTION_TYPE, KernelConcept.LANGUAGE, KernelConcept.COMPONENT_FIELD);
+        Draft first = onFx(() -> PatternProposalWriter.write(view, KernelConcept.USER, KernelConcept.PRIMORDIAL_MODULE,
+                KernelConcept.DEVELOPMENT_PATH, "Corrected record (pattern)", KernelConcept.LANGUAGE,
+                KernelConcept.ENGLISH_LANGUAGE, List.of(text), List.of(), null));
+        long discarded = first.pattern().nid();
+        // The proposed pattern's window is opened from Unpublished Changes.
+        onFx(() -> {
+            PatternDefinitionSeeder.ensureSeeded(view);
+            return null;
+        });
+        assertEquals(1, semantics(discarded, PatternDefinitionTerms.FIELDS_PATTERN.nid()).size(),
+                "the window shows the proposed pattern's field through its projected definition");
+
+        assertTrue(onFx(() -> PatternProposalWriter.discard(first)));
+        Draft second = onFx(() -> PatternProposalWriter.write(view, KernelConcept.USER, KernelConcept.PRIMORDIAL_MODULE,
+                KernelConcept.DEVELOPMENT_PATH, "Corrected record (pattern)", KernelConcept.LANGUAGE,
+                KernelConcept.ENGLISH_LANGUAGE, List.of(text, type), List.of(), null));
+        long corrected = second.pattern().nid();
+        assertTrue(entity(discarded).versions().isEmpty(), "the discarded pattern's record reads with no versions");
+
+        // Any concept or pattern window is opened, or a journal is.
+        onFx(() -> {
+            PatternDefinitionSeeder.ensureSeeded(view);
+            return null;
+        });
+
+        assertEquals(2, semantics(corrected, PatternDefinitionTerms.FIELDS_PATTERN.nid()).size(),
+                "the corrected pattern's two fields are projected for its window");
+        assertFalse(view.latest(discarded).isPresent(), "the discarded pattern has no latest version");
+        assertTrue(onFx(() -> PatternProposalWriter.discard(second)));
     }
 
     private static File tempDirectory() {
