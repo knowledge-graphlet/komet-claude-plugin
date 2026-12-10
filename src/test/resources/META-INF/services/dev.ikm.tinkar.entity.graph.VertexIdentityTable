@@ -1,5 +1,6 @@
-# Test-classpath registration of the ANF, complex concept and decision tree identity tables, which the module
-# declaration provides for the module run (IKE-Network/ike-issues#1312).
+# Test-classpath registration of the ANF, complex concept, decision tree and concept set specification identity
+# tables, which the module declaration provides for the module run (IKE-Network/ike-issues#1312).
 network.ike.komet.claude.anf.model.AnfIdentityTable
 network.ike.komet.claude.complexconcept.model.ComplexConceptIdentityTable
 network.ike.komet.claude.decision.DecisionTreeIdentityTable
+network.ike.komet.claude.conceptset.model.ConceptSetSpecificationIdentityTable

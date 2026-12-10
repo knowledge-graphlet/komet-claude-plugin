@@ -93,6 +93,12 @@
         <komet-grpc-plugin.version>6-SNAPSHOT</komet-grpc-plugin.version>
         <!-- The IKE starter set the tests load, from starter-data-ws, which builds after this repository. -->
         <ike-starter-set.version>1-SNAPSHOT</ike-starter-set.version>
+        <!-- The knowledge bases the evaluation of a concept set specification is tested on
+             (IKE-Network/ike-issues#1445). The reasoner test knowledge base is on ike-public, where
+             tinkar-core's own tests take it from. The pizza knowledge base is not, so the tests on
+             it are tagged "external" and -Pexternal copies it. -->
+        <reasoner-test-kb.version>1-SNAPSHOT</reasoner-test-kb.version>
+        <pizza-kb.version>20250627.1-SNAPSHOT</pizza-kb.version>
         <java.version>27</java.version>
         <!-- The nid build check (tinkar-core nid-check, IKE-Network/ike-issues#1244): how it
              reports (error, or warning for a census), which classes may narrow a nid, and
@@ -155,6 +161,20 @@
         <dependency>
             <groupId>dev.ikm.tinkar</groupId>
             <artifactId>executor-provider</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The reasoner, for the tests of the concept set specification's evaluation: a case of the
+             reasoner test knowledge base is classified in the test, so that a refinement reads
+             inferred definitions the reasoner wrote (IKE-Network/ike-issues#1445). The ELK reasoner
+             is found through ServiceLoader. -->
+        <dependency>
+            <groupId>dev.ikm.tinkar</groupId>
+            <artifactId>reasoner-service</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.ikm.tinkar</groupId>
+            <artifactId>reasoner-elk-snomed</artifactId>
             <scope>test</scope>
         </dependency>
 
@@ -367,6 +387,18 @@
                                     <outputDirectory>${project.build.directory}/data</outputDirectory>
                                     <destFileName>ike-starter-set-reasoned-pb.zip</destFileName>
                                 </artifactItem>
+                                <!-- The reasoner test knowledge base, as tinkar-core's reasoner-test-kb-it
+                                     copies it: unclassified, with the hierarchy each case expects. -->
+                                <artifactItem>
+                                    <groupId>network.ike.data</groupId>
+                                    <artifactId>reasoner-test-kb</artifactId>
+                                    <version>${reasoner-test-kb.version}</version>
+                                    <classifier>unreasoned-pb</classifier>
+                                    <type>zip</type>
+                                    <overWrite>false</overWrite>
+                                    <outputDirectory>${project.build.directory}/data</outputDirectory>
+                                    <destFileName>reasoner-test-kb-unreasoned-pb.zip</destFileName>
+                                </artifactItem>
                             </artifactItems>
                             <stripVersion>true</stripVersion>
                             <outputDirectory>${project.build.directory}/data</outputDirectory>
@@ -434,6 +466,42 @@
             <properties>
                 <test.excludedGroups/>
             </properties>
+            <build>
+                <plugins>
+                    <!-- The pizza knowledge base, classified, for the tests tagged "external" that
+                         evaluate concept set specifications on it. It is published where a build has to
+                         sign in, so only this profile asks for it. -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>copy-pizza-kb</id>
+                                <phase>process-test-resources</phase>
+                                <goals>
+                                    <goal>copy</goal>
+                                </goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>network.ike.data</groupId>
+                                            <artifactId>pizza-kb</artifactId>
+                                            <version>${pizza-kb.version}</version>
+                                            <classifier>reasoned-pb</classifier>
+                                            <type>zip</type>
+                                            <destFileName>pizza-kb-reasoned-pb.zip</destFileName>
+                                        </artifactItem>
+                                    </artifactItems>
+                                    <outputDirectory>${project.build.directory}/data</outputDirectory>
+                                    <overWriteReleases>false</overWriteReleases>
+                                    <overWriteSnapshots>false</overWriteSnapshots>
+                                    <overWriteIfNewer>true</overWriteIfNewer>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

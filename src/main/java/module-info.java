@@ -117,6 +117,20 @@ module komet.claude {
     exports network.ike.komet.claude.complexconcept.model;
     // The complex concept editor, a control hosts embed (the document surface, a card, a tool).
     exports network.ike.komet.claude.complexconcept.editor;
+    // The concept set specification's adaptor layer (IKE-Network/ike-issues#1445, a member of the
+    // family of #1312): the tree that says which concepts are in the set a concept names. Free of
+    // JavaFX.
+    exports network.ike.komet.claude.conceptset.model;
+    // The concept set specification as an expression constraint of SNOMED CT's Expression
+    // Constraint Language, version 2.3: a reader and a writer over the adaptor layer. Free of JavaFX.
+    exports network.ike.komet.claude.conceptset.text;
+    // The concept set specification evaluated: a specification and a view give a set of concepts.
+    // Free of JavaFX.
+    exports network.ike.komet.claude.conceptset.evaluation;
+    // The concept set specification editor (IKE-Network/ike-issues#1445): a control hosts embed, its
+    // tool area, and the field that edits a specification where its semantic is shown. Exported for
+    // the reflective Factory instantiation the layout engine uses, as the other areas' are.
+    exports network.ike.komet.claude.conceptset.editor;
     // The Semantic Lift area lives here; exported for the same reflective Factory instantiation
     // the layout engine's SupplementalAreaRenderer uses (as for network.ike.komet.claude.anf).
     exports network.ike.komet.claude.semantic;
@@ -150,19 +164,27 @@ module komet.claude {
             with network.ike.komet.claude.ClaudeCheckArea.Factory,
                  network.ike.komet.claude.ChatArea.Factory,
                  network.ike.komet.claude.anf.AnfArea.Factory,
-                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory;
+                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory,
+                 network.ike.komet.claude.conceptset.editor.ConceptSetSpecificationArea.Factory;
     // Placeable supplemental areas surfaced in the knowledge-layout editor's "Controls" palette.
     provides dev.ikm.komet.layout.area.KlSupplementalArea.Factory
             with network.ike.komet.claude.ClaudeCheckArea.Factory,
                  network.ike.komet.claude.ChatArea.Factory,
                  network.ike.komet.claude.anf.AnfArea.Factory,
-                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory;
+                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory,
+                 network.ike.komet.claude.conceptset.editor.ConceptSetSpecificationArea.Factory;
     // Standalone tool areas summoned from the Journal "+" (add) menu, with NO entity focus:
-    // the ANF narrative lift. Hosted in a generic ToolCard — no entity badge, no
-    // "No concept in focus" chrome.
+    // the ANF narrative lift and the concept set specification editor. Hosted in a generic ToolCard —
+    // no entity badge, no "No concept in focus" chrome.
     provides dev.ikm.komet.layout.area.KlToolArea.Factory
             with network.ike.komet.claude.anf.AnfArea.Factory,
-                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory;
+                 network.ike.komet.claude.semantic.SemanticLiftArea.Factory,
+                 network.ike.komet.claude.conceptset.editor.ConceptSetSpecificationArea.Factory;
+    // The editor of a concept set specification's tree wherever its semantic is shown: found by
+    // pattern, where the field helper once tested for the stated definition alone
+    // (IKE-Network/ike-issues#1445).
+    provides dev.ikm.komet.kview.klfields.KlDiTreeEditorFieldFactory
+            with network.ike.komet.claude.conceptset.editor.ConceptSetSpecificationFieldFactory;
 
     // Plugin-contributed Evrete rules (discovered by EvreteRulesService via the
     // RuleProvider SPI): a "Post state + history to Zulip" component-focus rule.
@@ -175,7 +197,11 @@ module komet.claude {
     provides dev.ikm.komet.actions.KometAction
             with network.ike.komet.claude.anf.AddAnfStatement,
                  network.ike.komet.claude.anf.EditAnfStatement,
-                 network.ike.komet.claude.complexconcept.PromoteToComplexConcept;
+                 network.ike.komet.claude.complexconcept.PromoteToComplexConcept,
+                 network.ike.komet.claude.conceptset.AddConceptSet,
+                 network.ike.komet.claude.conceptset.AddConceptSetName,
+                 network.ike.komet.claude.conceptset.AddConceptSetSpecification,
+                 network.ike.komet.claude.conceptset.EditConceptSetSpecification;
 
     // The plugin's help book (AsciiDoc in this jar, under META-INF/komet-help) and the viewer that
     // renders help in a card's help drawer, found by the card through PluggableService.
@@ -229,7 +255,8 @@ module komet.claude {
     provides dev.ikm.tinkar.entity.graph.VertexIdentityTable
             with network.ike.komet.claude.anf.model.AnfIdentityTable,
                  network.ike.komet.claude.complexconcept.model.ComplexConceptIdentityTable,
-                 network.ike.komet.claude.decision.DecisionTreeIdentityTable;
+                 network.ike.komet.claude.decision.DecisionTreeIdentityTable,
+                 network.ike.komet.claude.conceptset.model.ConceptSetSpecificationIdentityTable;
 
     // Evrete accesses the rule class via MethodHandles. Like komet/rules (an
     // `open module`), the rule package must be opened UNQUALIFIED — a qualified

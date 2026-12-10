@@ -27,6 +27,7 @@ import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
+import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.PatternFacade;
 import dev.ikm.tinkar.terms.State;
 import network.ike.komet.claude.authoring.ConceptProposalWriter.Synonym;
@@ -167,6 +168,23 @@ public final class BlockConcepts {
             semantic.save();
             return ConceptProposalWriter.versionIn(composer(),
                     (SemanticEntity<?>) EntityHandle.get(semantic.getEntity().nid()).expectEntity()).stamp();
+        });
+    }
+
+    /**
+     * Writes a further regular name of a concept, acceptable in US English and not case
+     * sensitive, in the concepts' transaction. The names the concept has stay as they are.
+     *
+     * @param concept the concept the name is of
+     * @param text    the name
+     * @return the stamp of the description written
+     */
+    public StampEntity<?> regularName(EntityFacade concept, String text) {
+        return ConceptProposalTools.onFxThread(() -> {
+            ConceptProposalWriter.Described written = ConceptProposalWriter.description(composer(), view, concept, text,
+                    false, KernelConcept.REGULAR_NAME_DESCRIPTION_TYPE, false);
+            return ConceptProposalWriter.versionIn(composer(),
+                    (SemanticEntity<?>) EntityHandle.get(written.description()).expectEntity()).stamp();
         });
     }
 

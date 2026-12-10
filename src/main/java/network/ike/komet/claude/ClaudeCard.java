@@ -812,6 +812,10 @@ public final class ClaudeCard extends AbstractHostCard {
         // Semantic proposals (komet-desktop#210): an instance of a pattern on a concept, a pattern or a
         // semantic, written uncommitted with every field valued, for the person to publish from Unpublished Changes.
         all.addAll(new network.ike.komet.claude.authoring.SemanticProposalTools(viewProperties).tools());
+        // Concept set specifications (ike-issues#1445): the set a concept names, read as ECL text with the
+        // concepts it selects, and a specification written from ECL text through the Add and Edit actions,
+        // uncommitted under the assistant's own author, for the person to publish from Unpublished Changes.
+        all.addAll(new network.ike.komet.claude.conceptset.ConceptSetSpecificationTools(viewProperties).tools());
         // Composition (ike-issues#1304): what the open knowledge base is made of, read from the records
         // its build wrote into it — the Knowledge Base Composition card's text, without the card open.
         all.addAll(network.ike.komet.claude.composition.KnowledgeBaseCompositionTools.tools(safeView));

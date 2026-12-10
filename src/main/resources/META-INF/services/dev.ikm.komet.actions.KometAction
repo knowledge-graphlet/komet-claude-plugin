@@ -1,3 +1,7 @@
 network.ike.komet.claude.anf.AddAnfStatement
 network.ike.komet.claude.anf.EditAnfStatement
 network.ike.komet.claude.complexconcept.PromoteToComplexConcept
+network.ike.komet.claude.conceptset.AddConceptSet
+network.ike.komet.claude.conceptset.AddConceptSetName
+network.ike.komet.claude.conceptset.AddConceptSetSpecification
+network.ike.komet.claude.conceptset.EditConceptSetSpecification

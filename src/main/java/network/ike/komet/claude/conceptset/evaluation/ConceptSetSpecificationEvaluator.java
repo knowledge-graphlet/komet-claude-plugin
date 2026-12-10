@@ -1,0 +1,659 @@
+/*
+ * Copyright © 2026 Knowledge Graphlet / IKE Network
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package network.ike.komet.claude.conceptset.evaluation;
+
+import dev.ikm.tinkar.common.id.LongIdCollection;
+import dev.ikm.tinkar.coordinate.logic.PremiseType;
+import dev.ikm.tinkar.coordinate.stamp.StateSet;
+import dev.ikm.tinkar.coordinate.stamp.calculator.Latest;
+import dev.ikm.tinkar.coordinate.view.ViewCoordinateRecord;
+import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
+import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculatorWithCache;
+import dev.ikm.tinkar.entity.ConceptEntity;
+import dev.ikm.tinkar.entity.EntityHandle;
+import dev.ikm.tinkar.entity.EntityService;
+import dev.ikm.tinkar.entity.EntityVersion;
+import dev.ikm.tinkar.entity.PatternEntityVersion;
+import dev.ikm.tinkar.entity.SemanticEntity;
+import dev.ikm.tinkar.entity.SemanticEntityVersion;
+import dev.ikm.tinkar.entity.StampEntity;
+import dev.ikm.tinkar.entity.graph.DiTreeEntity;
+import dev.ikm.tinkar.terms.ConceptFacade;
+import network.ike.foundation.ike.bindings.IkeConcept;
+import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
+import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
+import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationExpression;
+import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationRefusal;
+import org.eclipse.collections.api.factory.primitive.LongSets;
+import org.eclipse.collections.api.set.primitive.LongSet;
+import org.eclipse.collections.api.set.primitive.MutableLongSet;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongPredicate;
+import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
+import java.util.stream.Gatherers;
+import java.util.stream.Stream;
+
+/**
+ * Evaluates a concept set specification: a specification and a view give a set of concepts
+ * (IKE-Network/ike-issues#1445). No JavaFX; a run can be cancelled.
+ *
+ * <p>Every vertex yields a concept set, so the evaluation is one walk of the tree.
+ * <ul>
+ * <li>A hierarchy operator, and Top of and Bottom of, ask the view's navigation.</li>
+ * <li>Member of reference set reads the membership semantics of the reference sets its operand
+ *     names; Reference set containing any of reads them the other way. A reference set is a
+ *     pattern whose purpose is Set membership, and the concept that names it is the pattern's
+ *     meaning. Both are streams with a gatherer of {@link ConceptSetGatherers}.</li>
+ * <li>An attribute refinement, a count over one and an attribute group test a concept's inferred
+ *     definition ({@link ConceptDefinition}). In a Set AND they test the concepts its other
+ *     operands yield, and not every concept; standing alone they test every concept the view
+ *     sees. The definitions are read on virtual threads, a limited number at once.</li>
+ * <li>A status filter stands in place of the view's statuses: what it filters is evaluated with
+ *     every status allowed, and the concepts whose latest version has an allowed status are kept.
+ *     A module filter and a path filter keep the concepts whose latest version under the view is
+ *     in an allowed module or on an allowed path. With no path filter the view decides, which is
+ *     its path and every path that one inherits from.</li>
+ * <li>A time filter compares the time of the latest version under the view: by the day in UTC
+ *     when the filter's time is a date, as ECL's effective time is, and by the instant
+ *     otherwise.</li>
+ * </ul>
+ *
+ * <p>A history extension is refused by name: it reads historical associations, and no knowledge
+ * base here records any yet.
+ */
+public final class ConceptSetSpecificationEvaluator {
+
+    /** How many definitions are read at once. */
+    private static final int READERS = Math.max(2, Runtime.getRuntime().availableProcessors());
+    private static final StateSet EVERY_STATUS = StateSet.ACTIVE_INACTIVE_AND_WITHDRAWN;
+
+    private final ViewCalculator view;
+
+    /**
+     * @param view the view every version is read under: of a concept, a definition, a membership
+     *             and the hierarchy
+     */
+    public ConceptSetSpecificationEvaluator(ViewCalculator view) {
+        if (view == null) {
+            throw new IllegalArgumentException("A concept set specification is evaluated under a view");
+        }
+        this.view = view;
+    }
+
+    /**
+     * Evaluates a specification to its end.
+     *
+     * @param tree the specification
+     * @return the concepts it yields under the view
+     * @throws ConceptSetSpecificationRefusal when the tree is not a complete concept set specification,
+     *                                     or has a part that is not evaluated
+     */
+    public ConceptSetSpecificationResult evaluate(DiTreeEntity tree) {
+        return evaluate(tree, () -> false);
+    }
+
+    /**
+     * Evaluates a specification, stopping when the run is cancelled.
+     *
+     * @param tree      the specification
+     * @param cancelled asked throughout the run; once it answers true the run ends
+     * @return the concepts it yields under the view
+     * @throws ConceptSetSpecificationRefusal when the tree is not a complete concept set specification,
+     *                                     or has a part that is not evaluated
+     * @throws CancellationException       when the run was cancelled; there is no partial result
+     */
+    public ConceptSetSpecificationResult evaluate(DiTreeEntity tree, BooleanSupplier cancelled) {
+        if (tree == null || cancelled == null) {
+            throw new IllegalArgumentException("An evaluation takes a specification and a way to ask whether it is"
+                    + " cancelled");
+        }
+        List<String> broken = ConceptSetSpecificationBuilder.wellFormedness(tree);
+        if (!broken.isEmpty()) {
+            throw new ConceptSetSpecificationRefusal("Not a concept set specification: " + String.join("; ", broken));
+        }
+        List<String> needed = new ConceptSetSpecificationBuilder(tree).completeness();
+        if (!needed.isEmpty()) {
+            throw new ConceptSetSpecificationRefusal("A specification that is not complete is not evaluated. It still"
+                    + " needs " + String.join("; ", needed));
+        }
+        Run run = new Run(cancelled);
+        ConceptSetSpecification.Root root = ConceptSetSpecificationExpression.from(tree).root();
+        LongSet concepts = run.concepts(root, new Scope(view, false, run));
+        run.check();
+        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.ofAll(concepts));
+    }
+
+    // ── The view a part of the tree is evaluated under ───────────────────────
+
+    /**
+     * A view and what was read under it once: every concept it sees, and its reference sets. A
+     * status filter evaluates what it filters under a scope of its own, with every status allowed.
+     */
+    private static final class Scope {
+        private final ViewCalculator view;
+        private final boolean everyStatus;
+        private final Run run;
+        private final Map<Long, OptionalLong> referenceSetOfPattern = new ConcurrentHashMap<>();
+        private LongSet all;
+        private Scope open;
+        private boolean patternsRead;
+
+        Scope(ViewCalculator view, boolean everyStatus, Run run) {
+            this.view = view;
+            this.everyStatus = everyStatus;
+            this.run = run;
+        }
+
+        /** This scope with every status allowed, for what a status filter filters. */
+        Scope withEveryStatus() {
+            if (everyStatus) {
+                return this;
+            }
+            if (open == null) {
+                ViewCoordinateRecord coordinate = view.viewCoordinateRecord();
+                open = new Scope(ViewCalculatorWithCache.getCalculator(coordinate
+                        .withStampCoordinate(coordinate.stampCoordinate().withAllowedStates(EVERY_STATUS))
+                        .withNavigationCoordinate(coordinate.navigationCoordinate().withVertexStates(EVERY_STATUS))),
+                        true, run);
+            }
+            return open;
+        }
+
+        /**
+         * Whether a nid is a concept with a version this view sees. A concept that was written and
+         * discarded has no version left, since a discarded version is withdrawn, and is not seen.
+         */
+        boolean sees(long nid) {
+            return EntityHandle.get(nid).entity().orElse(null) instanceof ConceptEntity<?> concept
+                    && !concept.versions().isEmpty()
+                    && view.latest(nid).isPresent();
+        }
+
+        /** The latest version of a concept under this view, when it sees one. */
+        Optional<StampEntity<?>> latestStamp(long nid) {
+            if (!sees(nid)) {
+                return Optional.empty();
+            }
+            Latest<EntityVersion> latest = view.latest(nid);
+            return latest.isPresent() ? Optional.of(latest.get().stamp()) : Optional.empty();
+        }
+
+        /** Every concept this view sees: what Any concept yields. */
+        LongSet all() {
+            if (all == null) {
+                Set<Long> seen = ConcurrentHashMap.newKeySet();
+                EntityService.get().forEachConceptEntity(concept -> {
+                    if (!run.cancelled.getAsBoolean() && !concept.versions().isEmpty()
+                            && view.latest(concept.nid()).isPresent()) {
+                        seen.add(concept.nid());
+                    }
+                });
+                run.check();
+                MutableLongSet every = LongSets.mutable.empty();
+                seen.forEach(every::add);
+                all = every;
+            }
+            return all;
+        }
+
+        /**
+         * The concept that names the reference set a pattern is: the pattern's meaning, when its
+         * purpose under this view is Set membership, or the term that one replaced.
+         */
+        OptionalLong referenceSetOf(long patternNid) {
+            return referenceSetOfPattern.computeIfAbsent(patternNid, nid -> {
+                Latest<PatternEntityVersion> pattern = view.latestPatternEntityVersion(nid);
+                if (pattern.isPresent()
+                        && (pattern.get().semanticPurposeNid() == IkeConcept.SET_MEMBERSHIP.nid()
+                        || pattern.get().semanticPurposeNid() == IkeConcept.MEMBERSHIP_SEMANTIC.nid())) {
+                    return OptionalLong.of(pattern.get().semanticMeaningNid());
+                }
+                return OptionalLong.empty();
+            });
+        }
+
+        /** The patterns that are the reference sets some concepts name; every reference set for null. */
+        List<Long> referenceSetPatterns(LongSet names) {
+            if (!patternsRead) {
+                EntityService.get().forEachPatternEntity(pattern -> referenceSetOf(pattern.nid()));
+                patternsRead = true;
+            }
+            List<Long> patterns = new ArrayList<>();
+            referenceSetOfPattern.forEach((pattern, name) -> {
+                if (name.isPresent() && (names == null || names.contains(name.getAsLong()))) {
+                    patterns.add(pattern);
+                }
+            });
+            patterns.sort(null);
+            return patterns;
+        }
+    }
+
+    // ── One run ──────────────────────────────────────────────────────────────
+
+    private static final class Run {
+        private final BooleanSupplier cancelled;
+
+        Run(BooleanSupplier cancelled) {
+            this.cancelled = cancelled;
+        }
+
+        void check() {
+            if (cancelled.getAsBoolean()) {
+                throw new CancellationException("The evaluation of the concept set specification was cancelled");
+            }
+        }
+
+        /** The concepts a vertex yields. The set is not changed by its caller. */
+        LongSet concepts(ConceptSetSpecification vertex, Scope scope) {
+            check();
+            if (isTest(vertex)) {
+                return filter(scope.all(), definitionTest(vertex, scope), scope);
+            }
+            return switch (vertex) {
+                case ConceptSetSpecification.Root root -> concepts(child(root.expression(), root), scope);
+                case ConceptSetSpecification.ConceptReference reference -> {
+                    long nid = reference.concept().orElseThrow(() -> incomplete(reference)).nid();
+                    yield scope.sees(nid) ? LongSets.immutable.of(nid) : LongSets.immutable.empty();
+                }
+                case ConceptSetSpecification.AnyConcept _ -> scope.all();
+                case ConceptSetSpecification.Hierarchy hierarchy -> hierarchy(hierarchy, scope);
+                case ConceptSetSpecification.Extreme extreme -> extreme(extreme, scope);
+                case ConceptSetSpecification.Membership membership -> membership.yieldsReferenceSets()
+                        ? referenceSetsContaining(membership, scope)
+                        : members(membership, scope);
+                case ConceptSetSpecification.SetOperation set -> set.and() ? conjunction(set, scope) : union(set, scope);
+                case ConceptSetSpecification.Difference difference -> {
+                    LongSet from = concepts(child(difference.from(), difference), scope);
+                    LongPredicate without = membership(child(difference.without(), difference), scope);
+                    yield from.reject(without::test);
+                }
+                case ConceptSetSpecification.Projection projection -> projection(projection, scope);
+                case ConceptSetSpecification.HistoryExtension history -> throw new ConceptSetSpecificationRefusal(
+                        history.semantic().describe() + " is not evaluated yet: it reads historical associations,"
+                                + " and no knowledge base here records any");
+                case ConceptSetSpecification.ValueFilter filter -> valueFilter(filter, scope);
+                case ConceptSetSpecification.TimeFilter filter -> timeFilter(filter, scope);
+                default -> throw new IllegalStateException("No evaluation for " + vertex.semantic().describe());
+            };
+        }
+
+        /**
+         * Whether a concept is among those a vertex yields, without listing them where that can be
+         * avoided: Any concept, and a set less another, are asked and not counted out.
+         */
+        LongPredicate membership(ConceptSetSpecification vertex, Scope scope) {
+            return switch (vertex) {
+                case ConceptSetSpecification.AnyConcept _ -> _ -> true;
+                case ConceptSetSpecification.Difference difference -> {
+                    LongPredicate from = membership(child(difference.from(), difference), scope);
+                    LongPredicate without = membership(child(difference.without(), difference), scope);
+                    yield nid -> from.test(nid) && !without.test(nid);
+                }
+                case ConceptSetSpecification.SetOperation set when !isTest(set) -> {
+                    List<LongPredicate> operands = new ArrayList<>();
+                    for (ConceptSetSpecification operand : set.operands()) {
+                        operands.add(membership(operand, scope));
+                    }
+                    yield set.and()
+                            ? nid -> operands.stream().allMatch(operand -> operand.test(nid))
+                            : nid -> operands.stream().anyMatch(operand -> operand.test(nid));
+                }
+                default -> concepts(vertex, scope)::contains;
+            };
+        }
+
+        // ── Hierarchy ────────────────────────────────────────────────────────
+
+        private LongSet hierarchy(ConceptSetSpecification.Hierarchy operator, Scope scope) {
+            ConceptSetSpecification operand = child(operator.operand(), operator);
+            if (operand instanceof ConceptSetSpecification.AnyConcept) {
+                // Below any concept is every concept with a parent; above any is every concept with a child.
+                LongSet all = scope.all();
+                if (operator.orSelf()) {
+                    return all;
+                }
+                return all.select(nid -> {
+                    check();
+                    return (operator.upward() ? scope.view.childrenOf(nid) : scope.view.parentsOf(nid)).size() > 0;
+                });
+            }
+            MutableLongSet reached = LongSets.mutable.empty();
+            concepts(operand, scope).forEach(nid -> {
+                check();
+                LongIdCollection from = operator.upward()
+                        ? (operator.oneLevel() ? scope.view.parentsOf(nid) : scope.view.ancestorsOf(nid))
+                        : (operator.oneLevel() ? scope.view.childrenOf(nid) : scope.view.descendentsOf(nid));
+                reached.addAll(from.toArray());
+                if (operator.orSelf()) {
+                    reached.add(nid);
+                }
+            });
+            return reached;
+        }
+
+        /** Top of: the members with no other member above them. Bottom of: with none below. */
+        private LongSet extreme(ConceptSetSpecification.Extreme extreme, Scope scope) {
+            LongSet of = concepts(child(extreme.operand(), extreme), scope);
+            return of.select(nid -> {
+                check();
+                LongIdCollection others = extreme.top() ? scope.view.ancestorsOf(nid) : scope.view.descendentsOf(nid);
+                for (long other : others.toArray()) {
+                    if (other != nid && of.contains(other)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        }
+
+        // ── Reference sets ───────────────────────────────────────────────────
+
+        private LongSet members(ConceptSetSpecification.Membership membership, Scope scope) {
+            ConceptSetSpecification operand = child(membership.operand(), membership);
+            List<Long> patterns = scope.referenceSetPatterns(
+                    operand instanceof ConceptSetSpecification.AnyConcept ? null : concepts(operand, scope));
+            MutableLongSet members = LongSets.mutable.empty();
+            for (long pattern : patterns) {
+                try (Stream<SemanticEntity<SemanticEntityVersion>> semantics =
+                             EntityService.get().semanticsOfPattern(pattern)) {
+                    semantics.sequential()
+                            .gather(ConceptSetGatherers.members(scope.view, cancelled))
+                            .filter(scope::sees)
+                            .forEach(members::add);
+                }
+                check();
+            }
+            return members;
+        }
+
+        private LongSet referenceSetsContaining(ConceptSetSpecification.Membership membership, Scope scope) {
+            LongSet of = concepts(child(membership.operand(), membership), scope);
+            MutableLongSet referenceSets = LongSets.mutable.empty();
+            Arrays.stream(of.toArray()).boxed()
+                    .gather(ConceptSetGatherers.referenceSetsContaining(scope.view, scope::referenceSetOf, cancelled))
+                    .filter(scope::sees)
+                    .forEach(referenceSets::add);
+            check();
+            return referenceSets;
+        }
+
+        // ── Sets ─────────────────────────────────────────────────────────────
+
+        /**
+         * Set AND: the concepts every operand yields. The operands that test attributes are asked of
+         * the concepts the others yield, so a refinement reads the definitions of its focus alone.
+         */
+        private LongSet conjunction(ConceptSetSpecification.SetOperation and, Scope scope) {
+            List<Predicate<ConceptDefinition>> tests = new ArrayList<>();
+            LongSet yielded = null;
+            for (ConceptSetSpecification operand : and.operands()) {
+                if (isTest(operand)) {
+                    tests.add(definitionTest(operand, scope));
+                } else if (!(operand instanceof ConceptSetSpecification.AnyConcept)) {
+                    LongSet next = concepts(operand, scope);
+                    yielded = yielded == null ? next : intersection(yielded, next);
+                }
+            }
+            if (yielded == null) {
+                yielded = scope.all();
+            }
+            if (tests.isEmpty()) {
+                return yielded;
+            }
+            return filter(yielded, definition -> tests.stream().allMatch(test -> test.test(definition)), scope);
+        }
+
+        private static LongSet intersection(LongSet one, LongSet other) {
+            LongSet smaller = one.size() <= other.size() ? one : other;
+            LongSet larger = smaller == one ? other : one;
+            return smaller.select(larger::contains);
+        }
+
+        private LongSet union(ConceptSetSpecification.SetOperation or, Scope scope) {
+            MutableLongSet union = LongSets.mutable.empty();
+            for (ConceptSetSpecification operand : or.operands()) {
+                union.addAll(concepts(operand, scope));
+            }
+            return union;
+        }
+
+        /** The values of an attribute on the concepts of a set. */
+        private LongSet projection(ConceptSetSpecification.Projection projection, Scope scope) {
+            LongSet sources = concepts(child(projection.source(), projection), scope);
+            LongPredicate attribute = membership(child(projection.attribute(), projection), scope);
+            MutableLongSet values = LongSets.mutable.empty();
+            Arrays.stream(sources.toArray()).boxed()
+                    .gather(ConceptSetGatherers.untilCancelled(cancelled))
+                    .gather(Gatherers.mapConcurrent(READERS, nid -> definition(nid, scope)))
+                    .forEach(definition -> {
+                        for (ConceptDefinition.Attribute stated : definition.all()) {
+                            if (!stated.concrete() && attribute.test(stated.typeNid())) {
+                                stated.values().forEach(values::add);
+                            }
+                        }
+                    });
+            check();
+            return values;
+        }
+
+        // ── Attribute tests ──────────────────────────────────────────────────
+
+        /**
+         * Whether a vertex tests a concept's attributes: an attribute refinement, a count over one,
+         * an attribute group, or a Set AND or Set OR of nothing but those.
+         */
+        private static boolean isTest(ConceptSetSpecification vertex) {
+            if (vertex instanceof ConceptSetSpecification.SetOperation set) {
+                return set.operands().notEmpty() && set.operands().allSatisfy(Run::isTest);
+            }
+            return vertex.semantic().isAttributeTest();
+        }
+
+        /** The concepts of a set whose definition passes a test, each definition read once. */
+        private LongSet filter(LongSet candidates, Predicate<ConceptDefinition> test, Scope scope) {
+            MutableLongSet kept = LongSets.mutable.empty();
+            Arrays.stream(candidates.toArray()).boxed()
+                    .gather(ConceptSetGatherers.untilCancelled(cancelled))
+                    .gather(Gatherers.mapConcurrent(READERS,
+                            nid -> test.test(definition(nid, scope)) ? Optional.of(nid) : Optional.<Long>empty()))
+                    .flatMap(Optional::stream)
+                    .forEach(kept::add);
+            check();
+            return kept;
+        }
+
+        private static ConceptDefinition definition(long nid, Scope scope) {
+            Latest<DiTreeEntity> tree = scope.view.getAxiomTreeForEntity(nid, PremiseType.INFERRED);
+            return tree.isPresent() ? ConceptDefinition.read(tree.get()) : ConceptDefinition.NONE;
+        }
+
+        /** A test of a whole definition: every attribute for a refinement, each group for a group. */
+        private Predicate<ConceptDefinition> definitionTest(ConceptSetSpecification vertex, Scope scope) {
+            switch (vertex) {
+                case ConceptSetSpecification.AttributeGroup group -> {
+                    Predicate<List<ConceptDefinition.Attribute>> inGroup =
+                            attributeTest(child(group.operand(), group), scope);
+                    return definition -> definition.groups().stream().anyMatch(inGroup);
+                }
+                case ConceptSetSpecification.SetOperation set -> {
+                    List<Predicate<ConceptDefinition>> operands = new ArrayList<>();
+                    for (ConceptSetSpecification operand : set.operands()) {
+                        operands.add(definitionTest(operand, scope));
+                    }
+                    return set.and()
+                            ? definition -> operands.stream().allMatch(operand -> operand.test(definition))
+                            : definition -> operands.stream().anyMatch(operand -> operand.test(definition));
+                }
+                default -> {
+                    Predicate<List<ConceptDefinition.Attribute>> anywhere = attributeTest(vertex, scope);
+                    return definition -> anywhere.test(definition.all());
+                }
+            }
+        }
+
+        /** A test of some attributes together: those of one group, or all of a definition's. */
+        private Predicate<List<ConceptDefinition.Attribute>> attributeTest(ConceptSetSpecification vertex, Scope scope) {
+            switch (vertex) {
+                case ConceptSetSpecification.AttributeRefinement refinement -> {
+                    Predicate<ConceptDefinition.Attribute> matches = matcher(refinement, scope);
+                    return attributes -> attributes.stream().anyMatch(matches);
+                }
+                case ConceptSetSpecification.AttributeCount count -> {
+                    if (!(child(count.operand(), count) instanceof ConceptSetSpecification.AttributeRefinement refinement)) {
+                        throw new IllegalStateException(count.semantic().describe() + " counts an attribute refinement");
+                    }
+                    Predicate<ConceptDefinition.Attribute> matches = matcher(refinement, scope);
+                    int least = count.least().orElseThrow(() -> incomplete(count));
+                    return attributes -> {
+                        long found = attributes.stream().filter(matches).count();
+                        return found >= least && (count.greatest().isEmpty() || found <= count.greatest().getAsInt());
+                    };
+                }
+                case ConceptSetSpecification.SetOperation set -> {
+                    List<Predicate<List<ConceptDefinition.Attribute>>> operands = new ArrayList<>();
+                    for (ConceptSetSpecification operand : set.operands()) {
+                        operands.add(attributeTest(operand, scope));
+                    }
+                    return set.and()
+                            ? attributes -> operands.stream().allMatch(operand -> operand.test(attributes))
+                            : attributes -> operands.stream().anyMatch(operand -> operand.test(attributes));
+                }
+                default -> throw new IllegalStateException(vertex.semantic().describe() + " does not test attributes");
+            }
+        }
+
+        /** Whether one attribute of a definition is the one a refinement asks for. */
+        private Predicate<ConceptDefinition.Attribute> matcher(ConceptSetSpecification.AttributeRefinement refinement,
+                                                               Scope scope) {
+            LongPredicate name = membership(child(refinement.attribute(), refinement), scope);
+            if (refinement.literal().isPresent()) {
+                Object asked = refinement.literal().get();
+                ConceptFacade comparison = refinement.comparison().orElseThrow(() -> incomplete(refinement));
+                return stated -> stated.concrete() && name.test(stated.typeNid())
+                        && compares(stated.literal(), comparison, asked);
+            }
+            LongPredicate value = membership(child(refinement.value(), refinement), scope);
+            return stated -> !stated.concrete() && name.test(stated.typeNid())
+                    && stated.values().stream().anyMatch(value::test);
+        }
+
+        private static boolean compares(Object stated, ConceptFacade comparison, Object asked) {
+            if (stated instanceof Number statedNumber && asked instanceof Number askedNumber) {
+                return isTrue(new BigDecimal(statedNumber.toString()).compareTo(new BigDecimal(askedNumber.toString())),
+                        comparison);
+            }
+            if (stated instanceof String || stated instanceof Boolean) {
+                // Text and true or false compare by equal to only; the builder refuses another comparison.
+                return comparison.nid() == IkeConcept.EQUAL_TO.nid() && stated.equals(asked);
+            }
+            return false;
+        }
+
+        /** Whether a comparison is true, given how what was found compares with what was asked for. */
+        private static boolean isTrue(int order, ConceptFacade comparison) {
+            long nid = comparison.nid();
+            if (nid == IkeConcept.EQUAL_TO.nid()) {
+                return order == 0;
+            } else if (nid == IkeConcept.LESS_THAN.nid()) {
+                return order < 0;
+            } else if (nid == IkeConcept.LESS_THAN_OR_EQUAL_TO.nid()) {
+                return order <= 0;
+            } else if (nid == IkeConcept.GREATER_THAN.nid()) {
+                return order > 0;
+            } else if (nid == IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid()) {
+                return order >= 0;
+            }
+            throw new ConceptSetSpecificationRefusal(comparison.description() + " is not a comparison an expression"
+                    + " specification is evaluated with");
+        }
+
+        // ── Filters on the version the view sees ─────────────────────────────
+
+        private LongSet valueFilter(ConceptSetSpecification.ValueFilter filter, Scope scope) {
+            ConceptSetSpecification filtered = child(filter.filtered(), filter);
+            ConceptSetSpecification allowed = child(filter.allowed(), filter);
+            return switch (filter.semantic()) {
+                case STATUS_FILTER -> {
+                    // The filter stands in place of the view's statuses.
+                    Scope open = scope.withEveryStatus();
+                    LongSet every = concepts(filtered, open);
+                    if (allowed instanceof ConceptSetSpecification.AnyConcept) {
+                        yield every;
+                    }
+                    yield keep(every, open, membership(allowed, scope), StampEntity::stateNid);
+                }
+                case MODULE_FILTER -> keep(concepts(filtered, scope), scope, membership(allowed, scope),
+                        StampEntity::moduleNid);
+                case PATH_FILTER -> keep(concepts(filtered, scope), scope, membership(allowed, scope),
+                        StampEntity::pathNid);
+                default -> throw new IllegalStateException("No evaluation for " + filter.semantic().describe());
+            };
+        }
+
+        private LongSet keep(LongSet concepts, Scope scope, LongPredicate allowed, ToLongFunction<StampEntity<?>> part) {
+            return concepts.select(nid -> {
+                check();
+                return scope.latestStamp(nid).map(stamp -> allowed.test(part.applyAsLong(stamp))).orElse(false);
+            });
+        }
+
+        private LongSet timeFilter(ConceptSetSpecification.TimeFilter filter, Scope scope) {
+            Instant asked = filter.time().orElseThrow(() -> incomplete(filter));
+            ConceptFacade comparison = filter.comparison().orElseThrow(() -> incomplete(filter));
+            // ECL's effective time is a date: a time that is one is compared by the day.
+            boolean byDay = asked.truncatedTo(ChronoUnit.DAYS).equals(asked);
+            LocalDate askedDay = LocalDate.ofInstant(asked, ZoneOffset.UTC);
+            return concepts(child(filter.operand(), filter), scope).select(nid -> {
+                check();
+                return scope.latestStamp(nid).map(stamp -> {
+                    Instant versioned = Instant.ofEpochMilli(stamp.time());
+                    int order = byDay
+                            ? LocalDate.ofInstant(versioned, ZoneOffset.UTC).compareTo(askedDay)
+                            : versioned.compareTo(asked);
+                    return isTrue(order, comparison);
+                }).orElse(false);
+            });
+        }
+
+        // ── A tree that was checked and is not what the check said ───────────
+
+        private static ConceptSetSpecification child(Optional<ConceptSetSpecification> child, ConceptSetSpecification parent) {
+            return child.orElseThrow(() -> incomplete(parent));
+        }
+
+        private static IllegalStateException incomplete(ConceptSetSpecification vertex) {
+            return new IllegalStateException(vertex.semantic().describe() + " is not complete, though the specification"
+                    + " was checked before its evaluation");
+        }
+    }
+}

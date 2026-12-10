@@ -1,0 +1,453 @@
+# Example expression constraints in the brief syntax, one file of the source for each "== path ==" line below.
+#
+# Source: https://github.com/IHTSDO/snomed-expression-constraint-language, folder examples/, branch main at
+# commit b0e07105ae of 2026-01-21 (the release of ECL 2.3), read 2026-12-09. Every file of the folder is here, with
+# its text unchanged apart from white space at the ends of lines and of files.
+#
+# Copyright SNOMED International. Licensed under the Apache License, Version 2.0; a copy of the licence is at
+# https://www.apache.org/licenses/LICENSE-2.0 and in the source repository's LICENSE.md.
+#
+# An example begins after its "== path ==" line and ends at the next such line or at the end of the file.
+
+== examples/1_simple/1.1_Self.txt ==
+404684003 |clinical finding|
+
+== examples/1_simple/1.2_DescendantOf.txt ==
+< 404684003 |clinical finding|
+
+== examples/1_simple/1.3_DescendantOrSelfOf.txt ==
+<< 73211009 |diabetes mellitus|
+
+== examples/1_simple/1.4_AncestorOf.txt ==
+> 40541001 |acute pulmonary edema|
+
+== examples/1_simple/1.5_AncestorOrSelfOf.txt ==
+>> 40541001|acute pulmonary edema|
+
+== examples/1_simple/1.6_MemberOf.txt ==
+^ 700043003 |example problem list concepts reference set |
+
+== examples/1_simple/1.7_Any.txt ==
+*
+
+== examples/1_simple/1.8_ChildOf.txt ==
+<! 404684003 |clinical finding|
+
+== examples/1_simple/1.9_ParentOf.txt ==
+>! 40541001 |acute pulmonary edema|
+
+== examples/1_simple/1.10_AlternateIdentifier.txt ==
+<< LOINC#54486-6
+
+== examples/2_refinement/2.1_Attribute.txt ==
+< 19829001 |disorder of lung|:
+    116676008 |associated morphology| = 79654002 |edema|
+
+== examples/2_refinement/2.2_Attribute.txt ==
+< 19829001 |disorder of lung|:
+    116676008 |associated morphology| = << 79654002 |edema|
+
+== examples/2_refinement/2.3_Attribute.txt ==
+< 404684003 |clinical finding|:
+    363698007 |finding site| = << 39057004 |pulmonary valve structure|,
+    116676008 |associated morphology| = << 415582006 |stenosis|
+
+== examples/2_refinement/2.4_Attribute.txt ==
+* :
+    246075003 |causative agent| = 387517004 |paracetamol|
+
+== examples/2_refinement/2.5_AttributeGroup.txt ==
+< 404684003 |clinical finding|:
+    { 363698007 |finding site| = << 39057004 |pulmonary valve structure|,
+      116676008 |associated morphology| = << 415582006 |stenosis| },
+    { 363698007 |finding site| = << 53085002 |right ventricular structure|,
+      116676008 |associated morphology| = << 56246009 |hypertrophy| }
+
+== examples/2_refinement/2.7_AttributeConstraintOperator.txt ==
+<< 404684003 |clinical finding|:
+    << 47429007 |associated with| = << 267038008 |edema|
+
+== examples/2_refinement/2.7_AttributeConstraintOperator_2.txt ==
+<< 404684003 |clinical finding|:
+    >> 246075003 |causative agent| = << 267038008 |edema|
+
+== examples/2_refinement/2.8_ConcreteValues.txt ==
+< 27658006 |amoxicillin |:
+    411116001 |has dose form| = << 385049006 |capsule|,
+    { 111115 |has basis of strength| =
+        ( 111115 |amoxicillin only|:
+            111115 |strength magnitude| >= #500,
+            111115 |strength unit| = 258684004 |mg| ) }
+
+== examples/2_refinement/2.9_ConcreteValues.txt ==
+< 27658006 |amoxicillin |:
+    411116001 |has dose form| = << 385049006 |capsule|,
+    { 111115 |has basis of strength| =
+        ( 111115 |amoxicillin only|:
+            111115 |strength magnitude| >= #500,
+            111115 |strength magnitude| <= #800,
+            111115 |strength unit| = 258684004 |mg| ) }
+
+== examples/2_refinement/2.10_ConcreteValues.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    111115 |trade name| = "PANADOL"
+
+== examples/2_refinement/2.11_ConcreteValues.txt ==
+< 373873005 |Pharmaceutical / biologic product|:
+    859999999102 |Is in national benefit scheme| = TRUE
+
+== examples/2_refinement/2.12_AnyAttributeNameValue.txt ==
+< 404684003 |clinical finding|:
+    * = 79654002 |edema|
+
+== examples/2_refinement/2.13_AnyAttributeNameValue.txt ==
+< 404684003 |clinical finding|:
+    116676008 |associated morphology| = *
+
+== examples/2_refinement/2.14_ReverseAttributes.txt ==
+< 105590001 |substance|:
+    R 127489000 |has active ingredient| = 111115 |TRIPHASIL tablet|
+
+== examples/2_refinement/2.15_DottedAttributes.txt ==
+< 91723000 |Anatomical structure| AND ( < 125605004 |Fracture of bone| . 363698007 |Finding site| )
+
+== examples/2_refinement/2.16_DottedAttributes.txt ==
+< 125605004 |Fracture of bone| . 363698007 |Finding site|
+
+== examples/2_refinement/2.17_DottedAttributes.txt ==
+< 105590001 |Substance| AND ( 249999999101 |TRIPHASIL tablet| . 127489000 |Has active ingredient| )
+
+== examples/2_refinement/2.18_DottedAttributes.txt ==
+249999999101 |TRIPHASIL tablet| . 127489000 |Has active ingredient|
+
+== examples/2_refinement/2.19_DottedAttributes.txt ==
+< 19829001 |Disorder of lung| . < 47429007 |Associated with| . 363698007 |Finding site|
+
+== examples/2_refinement/2.20_DottedAttributes.txt ==
+( ( < 19829001 |Disorder of lung| ) . < 47429007 |Associated with| ) . 363698007 |Finding site|
+
+== examples/3_cardinality/3.1_AttributeCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [0..1] 127489000 |has active ingredient| = < 105590001 |substance|
+
+== examples/3_cardinality/3.2_AttributeCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..1] 127489000 |has active ingredient| = < 105590001 |substance|
+
+== examples/3_cardinality/3.3_AttributeGroupCardinality.txt ==
+< 404684003 |clinical finding|:
+    [0..0] { [2..*] 363698007 |finding site| = < 91723000 |anatomical structure| }
+
+== examples/3_cardinality/3.4_AttributeGroupCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..3] { [1..*] 127489000 |has active ingredient| = < 105590001 |substance| }
+
+== examples/3_cardinality/3.5_AttributeCardinality.txt ==
+< 404684003 |clinical finding|:
+    [1..1] 363698007 |finding site| = < 91723000 |anatomical structure|
+
+== examples/3_cardinality/3.6_AttributeCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..*] 127489000 |has active ingredient| = < 105590001 |substance|
+
+== examples/3_cardinality/3.7_AttributeCardinality.txt ==
+< 404684003 |clinical finding|:
+    { [2..*] 363698007 |finding site| = < 91723000 |anatomical structure| }
+
+== examples/3_cardinality/3.8_AttributeGroupCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..*] { 127489000 |has active ingredient| = < 105590001 |substance| }
+
+== examples/3_cardinality/3.9_AttributeGroupCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [0..1] { 127489000 |has active ingredient| = < 105590001 |substance| }
+
+== examples/3_cardinality/3.10_AttributeCardinality.txt ==
+< 404684003 |clinical finding|:
+    [2..*] 363698007 |finding site| = < 91723000 |anatomical structure|
+
+== examples/3_cardinality/3.11_AttributeCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..3] 127489000 |has active ingredient| = < 105590001 |substance|
+
+== examples/3_cardinality/3.12_AttributeGroupCardinality.txt ==
+< 404684003 |clinical finding|:
+    [1..1] { 363698007 |finding site| = < 91723000 |anatomical structure| }
+
+== examples/3_cardinality/3.13_AttributeGroupCardinality.txt ==
+< 373873005 |pharmaceutical / biologic product|:
+    [1..*] { [1..*] 127489000 |has active ingredient| = < 105590001 |substance| }
+
+== examples/3_cardinality/3.14_ReverseCardinalities.txt ==
+< 105590001 |Substance| : [3..3] R 127489000 |Has active ingredient| = *
+
+== examples/4_conjunction_and_disjunction/4.1_CompoundExpressionConstraints.txt ==
+< 19829001 |disorder of lung| AND < 301867009 |edema of trunk|
+
+== examples/4_conjunction_and_disjunction/4.2_CompoundExpressionConstraints.txt ==
+< 19829001 |disorder of lung| OR < 301867009 |edema of trunk|
+
+== examples/4_conjunction_and_disjunction/4.3_CompoundExpressionConstraints.txt ==
+< 19829001|disorder of lung| AND ^ 700043003 |example problem list concepts reference set|
+
+== examples/4_conjunction_and_disjunction/4.4_CompoundExpressionConstraints.txt ==
+(< 19829001 |disorder of lung| AND < 301867009 |edema of trunk|) AND
+^ 700043003 |example problem list concepts reference set|
+
+== examples/4_conjunction_and_disjunction/4.5_CompoundExpressionConstraints.txt ==
+(< 19829001 |disorder of lung| AND < 301867009 |edema of trunk|) OR
+^ 700043003 |example problem list concepts reference set|
+
+== examples/4_conjunction_and_disjunction/4.6_AttributeConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    363698007 |finding site| = << 39057004 |pulmonary valve structure| AND
+    116676008 |associated morphology| = << 415582006 |stenosis|
+
+== examples/4_conjunction_and_disjunction/4.7_AttributeConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    116676008 |associated morphology| = << 55641003 |infarct| OR
+    42752001 |due to| = << 22298006 |myocardial infarction|
+
+== examples/4_conjunction_and_disjunction/4.8_AttributeConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    ( 363698007 |finding site| = << 39057004 |pulmonary valve structure| AND
+      116676008 |associated morphology| = << 415582006 |stenosis| ) AND
+    42752001 |due to| = << 445238008|malignant carcinoid tumor|
+
+== examples/4_conjunction_and_disjunction/4.9_AttributeConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    ( 363698007 |finding site| = << 39057004 |pulmonary valve structure| AND
+      116676008 |associated morphology| = << 415582006 |stenosis|) OR
+    42752001 |due to| = << 445238008|malignant carcinoid tumor|
+
+== examples/4_conjunction_and_disjunction/4.10_AttributeGroupConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    { 363698007 |finding site| = << 39057004 |pulmonary valve structure|,
+      116676008 |associated morphology| = << 415582006 |stenosis|} OR
+    { 363698007 |finding site| = << 53085002 |right ventricular structure|,
+      116676008 |associated morphology| = << 56246009 |hypertrophy|}
+
+== examples/4_conjunction_and_disjunction/4.11_AttributeValueConjunctionDisjunction.txt ==
+^ 450990004 |adverse drug reactions reference set for GP/FP health issue|:
+    246075003 |causative agent| =
+      ( < 373873005 |pharmaceutical / biologic product| OR < 105590001 |substance| )
+
+== examples/4_conjunction_and_disjunction/4.12_AttributeValueConjunctionDisjunction.txt ==
+< 404684003 |clinical finding|:
+    116676008 |associated morphology| = ( << 56208002|ulcer| AND << 50960005|hemorrhage| )
+
+== examples/5_exclusion_and_not_equals/5.1_ExclusionSimpleExpressions.txt ==
+<< 19829001 |disorder of lung| MINUS << 301867009 |edema of trunk|
+
+== examples/5_exclusion_and_not_equals/5.2_ExclusionSimpleExpressions.txt ==
+<< 19829001 |disorder of lung| MINUS ^ 700043003 |example problem list concepts reference set|
+
+== examples/5_exclusion_and_not_equals/5.3_ExclusionAttributeValues.txt ==
+< 404684003 |clinical finding|:
+    116676008 |associated morphology| =
+    ( ( << 56208002 |ulcer| AND << 50960005 |hemorrhage| ) MINUS << 26036001 |obstruction| )
+
+== examples/5_exclusion_and_not_equals/5.4_NotEqualToAttributeValue.txt ==
+< 404684003 |clinical finding|:
+    116676008 |associated morphology| != << 26036001 |obstruction|
+
+== examples/5_exclusion_and_not_equals/5.5_NotEqualToAttributeValue.txt ==
+< 404684003 |clinical finding|:
+    [0..0] 116676008 |associated morphology| = << 26036001 |obstruction|
+
+== examples/5_exclusion_and_not_equals/5.6_NotEqualToAttributeValue.txt ==
+< 404684003 |clinical finding|:
+    [0..0] 116676008 |associated morphology| != << 26036001 |obstruction|
+
+== examples/5_exclusion_and_not_equals/5.7_NotEqualToAttributeValue.txt ==
+< 404684003 |clinical finding|:
+    [0..0] 116676008 |associated morphology| != << 26036001 |obstruction| and
+    [1..*] 116676008 |associated morphology| = << 26036001 |obstruction|
+
+== examples/6_constraint_comments/6.1_Comment.txt ==
+/* Disorders of lung with edema */
+< 19829001 |Disorder of lung| : /* Descendants of disorder of lung */
+    116676008 |Associated morphology| = << 79654002 |Edema|
+    /* Where the associated morphology is edema or a subtype */
+
+== examples/7_nested_expression_constraints/7.1_NestedConstraintOperators.txt ==
+<< (^ 700043003 |Example problem list concepts reference set| )
+
+== examples/7_nested_expression_constraints/7.2_NestedMemberOfFunction.txt ==
+^ ( < 450973005 |GP/FP health issue reference set| )
+
+== examples/7_nested_expression_constraints/7.3_NestedCompoundExpressionConstraints.txt ==
+( < 404684003 |Clinical finding| :
+    363698007 |Finding site| = << 39057004 |Pulmonary valve structure| )
+AND ^ 700043003 |Example problem list concepts reference set|
+
+== examples/7_nested_expression_constraints/7.4_NestedCompoundExpressionConstraints.txt ==
+( < 404684003 |Clinical finding| :
+    363698007 |Finding site| = << 39057004 |Pulmonary valve structure| )
+AND ( < 64572001 |Disease| :
+    116676008 |Associated morphology| = << 415582006 |Stenosis| )
+
+== examples/7_nested_expression_constraints/7.5_NestedDottedAttributes.txt ==
+( << 17636008 |Specimen collection| :
+    424226004 |Using device| = << 19923001 |Catheter| ) . 363701004 |Direct substance|
+
+== examples/7_nested_expression_constraints/7.6_NestedRefinement.txt ==
+( << 404684003 |Clinical finding (finding)| OR << 272379006 |Event (event)| ):
+    255234002 |After| = << 71388002 |Procedure (procedure)|
+
+== examples/7_nested_expression_constraints/7.7_NestedAttributeName.txt ==
+<< 125605004 |Fracture of bone| :
+    [0..0] ( ( << 410662002 |Concept model attribute| MINUS 363698007 |Finding site| ) MINUS 116676008 |Associated morphology| ) = *
+
+== examples/7_nested_expression_constraints/7.8_NestedAttributeName.txt ==
+< 404684003 |Clinical finding| :
+    47429007 |Associated with| =
+        ( < 404684003 |Clinical finding| :
+            116676008 |Associated morphology| = << 55641003 |Infarct| )
+
+== examples/8_description_filters/8.1.0_TermFilter.txt ==
+* {{ D term = "heart att" }}
+
+== examples/8_description_filters/8.1.1_TermFilter.txt ==
+< 64572001 |Disease| {{ term = "heart att" }}
+
+== examples/8_description_filters/8.1.2_TermFilter.txt ==
+< 64572001 |Disease| {{ term = "heart", term = "att" }}
+
+== examples/8_description_filters/8.1.3_TermFilter.txt ==
+< 64572001 |Disease| {{ term = match:"heart att" }}
+
+== examples/8_description_filters/8.1.4_TermFilter.txt ==
+< 64572001 |Disease| {{ term = "att heart" }}
+
+== examples/8_description_filters/8.1.5_TermFilter.txt ==
+< 64572001 |Disease| {{ term = ("heart" "card") }}
+
+== examples/8_description_filters/8.1.6_TermFilter.txt ==
+< 64572001 |Disease| {{ term = wild:"cardi*opathy" }}
+
+== examples/8_description_filters/8.1.7_TermFilter.txt ==
+< 64572001 |Disease| {{ term = (match:"gas" wild:"*itis") }}
+
+== examples/8_description_filters/8.1.8_TermFilter.txt ==
+< 64572001 |Disease| {{ term = "eye" }} {{ term = wild:"*itis" }}
+
+== examples/8_description_filters/8.2.1_LanguageFilter.txt ==
+< 64572001 |Disease| {{ term = "hjärt", language = sv }}
+
+== examples/8_description_filters/8.2.2_LanguageFilter.txt ==
+< 64572001 |Disease| {{ term = "hjärt", language = sv }} {{ term = "heart", language = en }}
+
+== examples/8_description_filters/8.3.1_TypeFilter.txt ==
+< 56265001 |Heart disease| {{ term = "heart", type = fsn }}
+
+== examples/8_description_filters/8.3.2_TypeFilter.txt ==
+< 56265001 |Heart disease| {{ term = "hjärt", language = SV, type = syn }}
+
+== examples/8_description_filters/8.3.3_TypeFilter.txt ==
+< 56265001 |Heart disease| {{ term = "hjärta", language = sv, typeId = 900000000000013009 |synonym| }}
+
+== examples/8_description_filters/8.3.4_TypeFilter.txt ==
+< 56265001 |Heart disease| {{ term = "heart", type = (syn fsn) }}
+
+== examples/8_description_filters/8.3.5_TypeFilter.txt ==
+< 56265001 |Heart disease| {{ term = "heart", typeId = ( 900000000000013009 |Synonym| 900000000000003001 |Fully specified name| ) }}
+
+== examples/8_description_filters/8.4.1_DialectFilter.txt ==
+< 64572001 |Disease| {{ dialect = en-au }}
+
+== examples/8_description_filters/8.4.2_DialectFilter.txt ==
+< 64572001 |Disease| {{ dialectId = 32570271000036106 |Australian English language reference set| }}
+
+== examples/8_description_filters/8.4.3_DialectFilter.txt ==
+< 64572001 |Disease| {{ term = "cardio", dialect = en-nz }}
+
+== examples/8_description_filters/8.4.4_DialectFilter.txt ==
+< 64572001 |Disease| {{ term = "card", dialect = ( en-nhs-clinical en-nhs-pharmacy ) }}
+
+== examples/8_description_filters/8.5.1_IdFilter.txt ==
+< 131148009 |Bleeding| {{ D id = 670169018 }}
+
+== examples/9_concept_filters/9.1.1_DefinitionStatusFilter.txt ==
+< 56265001 |Heart disease| {{ C definitionStatus = primitive }}
+
+== examples/9_concept_filters/9.1.2_DefinitionStatusFilter.txt ==
+< 56265001 |Heart disease| {{ C definitionStatusId = 900000000000074008 |Primitive| }}
+
+== examples/9_concept_filters/9.1.3_DefinitionStatusFilter.txt ==
+< 56265001 |Heart disease| {{ C definitionStatus = defined }}
+
+== examples/9_concept_filters/9.1.4_DefinitionStatusFilter.txt ==
+< 56265001 |Heart disease| {{ C definitionStatusId = 900000000000073002 |Defined| }}
+
+== examples/9_concept_filters/9.1.5_DefinitionStatusFilter.txt ==
+< 64572001 |Disease| {{ C definitionStatus = primitive }} {{ D term = "heart"}}
+
+== examples/9_concept_filters/9.2.1_ModuleFilter.txt ==
+< 195967001 |Asthma| {{ C moduleId = 731000124108 |US National Library of Medicine maintained module| }}
+
+== examples/9_concept_filters/9.2.2_ModuleFilter.txt ==
+< 195967001 |Asthma| {{ C definitionStatus = primitive, moduleId = 900000000000207008 |SNOMED CT core module| }}
+
+== examples/9_concept_filters/9.3.1_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime = "20210131" }}
+
+== examples/9_concept_filters/9.3.2_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime != "20210131" }}
+
+== examples/9_concept_filters/9.3.3_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime >= "20190731" }}
+
+== examples/9_concept_filters/9.3.4_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime <= "20190731" }}
+
+== examples/9_concept_filters/9.3.5_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime = ("20190131" "20190731" "20200131" "20200731") }}
+
+== examples/9_concept_filters/9.3.6_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime != ("20190131" "20190731" "20200131" "20200731") }}
+
+== examples/9_concept_filters/9.3.7_EffectiveTimeFilter.txt ==
+< 125605004 |Fracture of bone| {{ C effectiveTime = "" }}
+
+== examples/9_concept_filters/9.4.1_ActiveFilter.txt ==
+^ 816080008 |International Patient Summary| {{ C active = 1 }}
+
+== examples/9_concept_filters/9.4.2_ActiveFilter.txt ==
+^ 816080008 |International Patient Summary| {{ C active = true }}
+
+== examples/9_concept_filters/9.4.3_ActiveFilter.txt ==
+^ 816080008 |International Patient Summary| {{ C active = 0 }}
+
+== examples/9_concept_filters/9.4.4_ActiveFilter.txt ==
+^ 816080008 |International Patient Summary| {{ C active = false }}
+
+== examples/10_member_filters/10.1.1_MemberFilter.txt ==
+^ 447562003 |ICD-10 complex map reference set| {{ M mapTarget = "J45.9" }}
+
+== examples/10_member_filters/10.1.2_MemberFilter.txt ==
+^ 447562003 |ICD-10 complex map reference set| {{ M mapGroup = #2, mapPriority = #1, mapTarget = "J45.9" }}
+
+== examples/10_member_filters/10.1.3_MemberFilter.txt ==
+^ 447562003 |ICD-10 complex map reference set| {{ M mapGroup != #2, mapPriority < #2, mapTarget = wild:"J*" }}
+
+== examples/10_member_filters/10.1.4_MemberFilter.txt ==
+^ [targetComponentId] 900000000000527005 |SAME AS association reference set| {{ M referencedComponentId = 67415000 |Hay asthma| }}
+
+== examples/11_history_supplements/11.1.1_HistorySupplement.txt ==
+<< 195967001 |Asthma| {{ + HISTORY ( 900000000000527005 |SAME AS association reference set| ) }}
+
+== examples/11_history_supplements/11.1.2_HistorySupplement.txt ==
+<< 195967001 |Asthma| {{ + HISTORY-MIN }}
+
+== examples/11_history_supplements/11.1.3_HistorySupplement.txt ==
+<< 195967001 |Asthma| {{ + HISTORY-MOD }}
+
+== examples/11_history_supplements/11.1.4_HistorySupplement.txt ==
+<< 195967001 |Asthma| {{ + HISTORY-MAX }}
+
+== examples/12_top_and_bottom/12.1_Top.txt ==
+!!> ( < 386617003 |Digestive system finding| . 363698007 |Finding site| )
+
+== examples/12_top_and_bottom/12.2_Bottom.txt ==
+!!< ( >> 427089005 |Diabetes mellitus due to cystic fibrosis| AND ^ 816080008 |International Patient Summary| )

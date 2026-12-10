@@ -1,0 +1,149 @@
+/* The concept set specification control: the DiTree control's rows and styles
+   (read-only-ditree-control.css, ditree-control.css) with the rows of a specification's outline. */
+
+/* Clause accent bars, beside the axiom kinds', the ANF statement's and the complex concept's. */
+.concept-set-specification-control .ditree-clause-bar.ec-and          { -fx-background-color: #1C7ED6; }
+.concept-set-specification-control .ditree-clause-bar.ec-or           { -fx-background-color: #7048E8; }
+.concept-set-specification-control .ditree-clause-bar.ec-group        { -fx-background-color: #2F9E44; }
+.concept-set-specification-control .ditree-clause-bar.ec-refinement   { -fx-background-color: #2F9E44; }
+.concept-set-specification-control .ditree-clause-bar.ec-count-bar    { -fx-background-color: #2F9E44; }
+.concept-set-specification-control .ditree-clause-bar.ec-difference   { -fx-background-color: #C92A2A; }
+.concept-set-specification-control .ditree-clause-bar.ec-filter       { -fx-background-color: #E8590C; }
+.concept-set-specification-control .ditree-clause-bar.ec-projection   { -fx-background-color: #b8c1d0; }
+.concept-set-specification-control .ditree-clause-bar.ec-history      { -fx-background-color: #b8c1d0; }
+.concept-set-specification-control .ditree-clause-bar.ec-operator-bar { -fx-background-color: #b8c1d0; }
+
+/* One row of the outline, and the choice that opens beneath it. */
+.concept-set-specification-control .ec-row {
+    -fx-spacing: 5px;
+}
+.concept-set-specification-control .ec-whole-add {
+    -fx-padding: 2 0 0 0;
+}
+.concept-set-specification-control .ec-marked {
+    -fx-alignment: top-left;
+}
+
+/* An operator's name, by the view's language and dialects. One that opens its choices says so
+   with the pointer and an underline. */
+.concept-set-specification-control .ec-operator {
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 0.916667em; /* 11px */
+    -fx-text-fill: #1864AB;
+    -fx-padding: 0 2 0 2;
+}
+.concept-set-specification-control .ec-operator.ec-choosable {
+    -fx-cursor: hand;
+}
+.concept-set-specification-control .ec-operator.ec-choosable:hover {
+    -fx-underline: true;
+}
+.concept-set-specification-control .ec-unstated {
+    -fx-text-fill: #8a93a6;
+    -fx-font-style: italic;
+    -fx-font-size: 0.916667em;
+}
+
+/* No control of a row shows on hover only: the move handle, the + button and the row's menu
+   button are always drawn, quietly, and darken under the pointer. */
+.concept-set-specification-control .ditree-move-handle,
+.concept-set-specification-control .ditree-add-button {
+    -fx-opacity: 0.55;
+}
+.concept-set-specification-control .ditree-move-handle:hover,
+.concept-set-specification-control .ditree-add-button:hover {
+    -fx-opacity: 1;
+}
+.concept-set-specification-control .ec-menu-button {
+    -fx-text-fill: #5A6170;
+    -fx-opacity: 0.55;
+    -fx-padding: 0 5 0 5;
+    -fx-cursor: hand;
+}
+.concept-set-specification-control .ec-menu-button:hover {
+    -fx-opacity: 1;
+}
+
+/* Choices that exclude each other: one segmented control each, in one row or several. */
+.concept-set-specification-control .ec-choice {
+    -fx-padding: 3 0 4 22;
+}
+.concept-set-specification-control .ec-and-or {
+    -fx-padding: 0 4 0 0;
+}
+.concept-set-specification-control .ec-segment {
+    -fx-background-color: #b8c1d0, white;
+    -fx-background-insets: 0, 1 0 1 1;
+    -fx-background-radius: 0;
+    -fx-padding: 1 8 1 8;
+    -fx-font-size: 0.916667em;
+    -fx-text-fill: #2E3240;
+    -fx-cursor: hand;
+}
+.concept-set-specification-control .ec-segment:first-child { -fx-background-radius: 4 0 0 4; }
+.concept-set-specification-control .ec-segment:last-child {
+    -fx-background-radius: 0 4 4 0;
+    -fx-background-insets: 0, 1;
+}
+.concept-set-specification-control .ec-segment:first-child:last-child {
+    -fx-background-radius: 4;
+}
+.concept-set-specification-control .ec-segment:selected {
+    -fx-background-color: #2E3240, #2E3240;
+    -fx-text-fill: white;
+}
+.concept-set-specification-control .ec-segment:disabled {
+    -fx-opacity: 1;
+}
+
+/* Values edited in place: a count's numbers, a compared literal, a time. */
+.concept-set-specification-control .ec-value-field {
+    -fx-font-size: 0.916667em;
+    -fx-padding: 1 4 1 4;
+}
+
+/* Under the tree: what the specification still needs, the last refused edit, its ECL text, and the
+   concepts it selects. */
+.concept-set-specification-control .ec-status {
+    -fx-padding: 6 0 0 6;
+    -fx-spacing: 4;
+}
+.concept-set-specification-control .ec-read-only,
+.concept-set-specification-control .ec-missing,
+.concept-set-specification-control .ec-count {
+    -fx-text-fill: #5A6170;
+    -fx-font-size: 0.916667em;
+}
+.concept-set-specification-control .ec-refusal {
+    -fx-text-fill: #C92A2A;
+    -fx-font-size: 0.916667em;
+}
+.concept-set-specification-control .ec-ecl-text {
+    -fx-font-family: "Monospaced";
+    -fx-font-size: 0.916667em;
+}
+.concept-set-specification-control .ec-read-button,
+.concept-set-specification-control .ec-show-selection {
+    -fx-font-size: 0.916667em;
+    -fx-padding: 2 10 2 10;
+}
+
+/* The other names of a set, under its name: read-only text a person can select and copy. */
+.concept-set-specification-named .concept-set-specification-also-named,
+.concept-set-specification-named .concept-set-specification-also-named:focused {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-text-fill: #5A6170;
+    -fx-font-size: 0.916667em;
+}
+
+/* The name row takes a dropped concept: while one is dragged over it, it says so, as the ANF
+   statement's clause headers do. */
+.concept-set-specification-named .concept-set-specification-name-row:drop-target {
+    -fx-background-color: #009BFF, #e3f2ff;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4px, 3px;
+}
