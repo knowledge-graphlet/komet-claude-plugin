@@ -20,6 +20,7 @@ import dev.ikm.komet.framework.observable.ObservableField;
 import dev.ikm.komet.framework.view.ObservableViewNoOverride;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.controls.ControlSceneStylesheets;
+import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.KLDiTreeControlFactory;
 import dev.ikm.komet.kview.klfields.KlDiTreeEditorFields;
 import dev.ikm.komet.kview.klfields.KlFieldHelper;
@@ -46,9 +47,12 @@ import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import network.ike.foundation.ike.bindings.IkeConcept;
@@ -84,6 +88,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -284,6 +289,137 @@ class ConceptSetSpecificationEditorIT {
         assertEquals("The concepts selected are counted once the specification is complete.",
                 onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
         assertFalse(onFx(list::isVisible));
+    }
+
+    /** Whether the line that says where the ECL text will be is shown. */
+    private static boolean eclWaitingShown(ConceptSetSpecificationControl control) throws Exception {
+        return onFx(() -> control.lookupAll(".ec-missing").stream().map(Label.class::cast)
+                .anyMatch(label -> label.getText().equals(ConceptSetSpecificationControlSkin.ECL_WAITING)
+                        && label.isVisible() && label.getParent().isVisible()));
+    }
+
+    /** The next step said under the top. */
+    private static String next(ConceptSetSpecificationControl control) throws Exception {
+        return onFx(() -> ((Label) control.lookup(".ec-next")).getText());
+    }
+
+    /** The segments of the Set AND or Set OR at the top: held, or the set that joins the clauses. */
+    private static List<ToggleButton> top(ConceptSetSpecificationControl control, String styleClass) throws Exception {
+        return onFx(() -> ((HBox) control.lookup("." + styleClass)).getChildren().stream()
+                .map(ToggleButton.class::cast).toList());
+    }
+
+    private static String selected(List<ToggleButton> segments) {
+        return segments.stream().filter(ToggleButton::isSelected).map(ToggleButton::getText).findFirst().orElseThrow();
+    }
+
+    private static List<String> clauseNumbers(ConceptSetSpecificationControl control) throws Exception {
+        return onFx(() -> control.lookupAll(".ec-clause-number").stream().map(Label.class::cast)
+                .map(Label::getText).toList());
+    }
+
+    /** Picks a concept in the search of the clause that is open, as a person picks one from its list. */
+    private static void pickInOpenClause(ConceptSetSpecificationControl control, ConceptFacade concept)
+            throws Exception {
+        fx(() -> ((KLComponentControl) control.lookup(".ec-open-clause")).setEntity(concept));
+    }
+
+    @Test
+    @DisplayName("A set is built from concepts clause by clause, under Set AND or Set OR at the top; its ECL text waits until it is complete")
+    void aSetIsBuiltClauseByClause() throws Exception {
+        ConceptSetSpecificationControl control = render(ConceptSetSpecificationControl.emptySpecification(),
+                OperatorNames.VIEW);
+        ConceptSetSpecificationControlSkin skin = onFx(() -> (ConceptSetSpecificationControlSkin) control.getSkin());
+        String and = plain(view.getDescriptionTextOrNid(ConceptSetSpecificationSemantic.SET_AND.nid));
+        String or = plain(view.getDescriptionTextOrNid(ConceptSetSpecificationSemantic.SET_OR.nid));
+
+        // Empty: Set AND or Set OR at the top, named as the view names them, with what the choice does;
+        // the next step; clause 1 open, with Self and a search; and the buttons that add a clause.
+        List<ToggleButton> held = top(control, "ec-held-join");
+        assertEquals(List.of(and, or), held.stream().map(ToggleButton::getText).toList());
+        assertEquals(and, selected(held));
+        assertEquals(ConceptSetSpecificationControlSkin.joinSentence(ConceptSetSpecificationSemantic.SET_AND),
+                onFx(() -> ((Label) control.lookup(".ec-join-sentence")).getText()));
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(1), next(control));
+        assertEquals(List.of("1"), clauseNumbers(control));
+        assertNotNull(onFx(() -> control.lookup(".ec-open-clause")), "clause 1 is open, with its search");
+        assertEquals("+ " + ConceptSetSpecificationControlSkin.ADD_CLAUSE,
+                onFx(() -> ((Button) control.lookup(".ec-add-clause")).getText()));
+        assertEquals(ConceptSetSpecificationControlSkin.OTHER_CLAUSE + " ▾",
+                onFx(() -> ((Button) control.lookup(".ec-other-clause")).getText()));
+
+        // Under the tree: nothing it still needs and no count, since the next step says where to start;
+        // the ECL text under its heading is a line that says where it will be, and the way to paste some in.
+        assertFalse(onFx(() -> control.lookup(".ec-missing").isVisible()));
+        assertFalse(onFx(() -> control.lookup(".ec-count").getParent().isVisible()));
+        assertEquals("ECL text", onFx(() -> ((Label) control.lookup(".ec-heading")).getText()));
+        TextArea ecl = onFx(() -> (TextArea) control.lookup(".ec-ecl-text"));
+        Button paste = onFx(() -> (Button) control.lookup(".ec-paste-button"));
+        assertFalse(onFx(() -> ecl.getParent().isVisible()), "the box of ECL text is not where a set is started");
+        assertTrue(eclWaitingShown(control));
+        assertTrue(onFx(paste::isVisible));
+        assertEquals("Paste ECL text…", onFx(paste::getText));
+
+        // Clause 1: a concept picked in its search is the set, complete as it is, and reads Self.
+        pickInOpenClause(control, IkeConcept.HISTORY_PROFILE_VALUE);
+        String written = onFx(control::getEclText);
+        assertNotNull(written);
+        assertTrue(written.contains(identifier(IkeConcept.HISTORY_PROFILE_VALUE)), written);
+        assertTrue(onFx(() -> ecl.getParent().isVisible()));
+        assertEquals(written, onFx(ecl::getText));
+        assertFalse(eclWaitingShown(control));
+        assertFalse(onFx(paste::isVisible));
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next(control));
+        assertEquals(1L, (long) onFx(() -> control.lookupAll(".ec-choosable").stream().map(Label.class::cast)
+                .filter(label -> label.getText().equals(ConceptSetSpecificationControlSkin.SELF)).count()));
+        await("the count", () -> control.getSelection() != null);
+        assertEquals(1, onFx(() -> control.getSelection().size()));
+
+        // Its operator, chosen from Self: the concepts below it as well.
+        UUID first = onFx(() -> ConceptSetSpecificationExpression.from(control.getValue()).root().expression()
+                .orElseThrow().vertexUUID());
+        assertTrue(onFx(() -> skin.chooseOperator(first, ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF)));
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next(control));
+
+        // Set OR at the top, then Add clause: clause 2 opens; a concept picked there joins it by Set OR.
+        List<ToggleButton> heldNow = top(control, "ec-held-join");
+        fx(() -> heldNow.stream().filter(segment -> segment.getText().equals(or)).findFirst().orElseThrow().fire());
+        assertEquals(or, selected(top(control, "ec-held-join")), "one clause: the choice is held until the second");
+        fx(() -> ((Button) control.lookup(".ec-add-clause")).fire());
+        assertEquals(List.of("1", "2"), clauseNumbers(control));
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(2), next(control));
+        pickInOpenClause(control, IkeConcept.MINIMUM_HISTORY_PROFILE);
+        assertEquals(or, selected(top(control, "ec-and-or")), "the set that joins the clauses is a Set OR");
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-held-join").size()));
+        String joined = onFx(control::getEclText);
+        assertTrue(joined.contains(" OR ") && joined.contains(identifier(IkeConcept.MINIMUM_HISTORY_PROFILE)), joined);
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next(control));
+
+        // Start again: clause 1 open under Set AND, and the box of ECL text closed.
+        assertTrue(onFx(skin::clear));
+        assertEquals(and, selected(top(control, "ec-held-join")));
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(1), next(control));
+        assertFalse(onFx(() -> ecl.getParent().isVisible()));
+        assertTrue(eclWaitingShown(control));
+
+        // Paste ECL text… opens the box for text a person has; once read in, the text is the one written.
+        fx(paste::fire);
+        assertTrue(onFx(() -> ecl.getParent().isVisible()));
+        assertFalse(onFx(paste::isVisible));
+        assertFalse(eclWaitingShown(control), "the box is open: the line that says it will be is not needed");
+        String pasted = "<< " + identifier(IkeConcept.HISTORY_PROFILE_VALUE);
+        fx(() -> ecl.setText(pasted));
+        fx(() -> ((Button) control.lookup(".ec-read-button")).fire());
+        assertNull(onFx(control::getLastRefusal));
+        assertTrue(onFx(() -> ecl.getParent().isVisible()));
+        assertEquals(onFx(control::getEclText), onFx(ecl::getText));
+
+        // Read-only, one clause stands as it is: no top, no next step, no way to add or to paste.
+        fx(() -> control.setReadOnlyReason("Shown read-only for this test"));
+        assertNull(onFx(() -> control.lookup(".ec-held-join")));
+        assertNull(onFx(() -> control.lookup(".ec-next")));
+        assertNull(onFx(() -> control.lookup(".ec-add-clause")));
+        assertFalse(onFx(paste::isVisible));
     }
 
     @Test

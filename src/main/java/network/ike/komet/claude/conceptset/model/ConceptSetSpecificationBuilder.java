@@ -656,8 +656,19 @@ public final class ConceptSetSpecificationBuilder {
      * @return the reasons, empty for a complete specification
      */
     public List<String> completeness() {
+        return completenessOf(root());
+    }
+
+    /**
+     * What one part of a specification still needs: {@link #completeness()} for a vertex and
+     * everything beneath it, so an editor can say which clause is not complete.
+     *
+     * @param vertex a vertex of a specification
+     * @return the reasons, empty when the vertex and everything beneath it are complete
+     */
+    public static List<String> completenessOf(ConceptSetSpecification vertex) {
         List<String> missing = new ArrayList<>();
-        needs(root(), missing);
+        needs(vertex, missing);
         return missing;
     }
 

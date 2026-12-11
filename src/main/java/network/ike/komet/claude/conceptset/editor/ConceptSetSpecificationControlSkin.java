@@ -122,8 +122,33 @@ import java.util.function.UnaryOperator;
  * the tree rather than reverted silently, and through the parent's tree-level edit path, so it can
  * be undone. Under the tree the control lists what the specification still needs, shows the
  * specification as ECL text that can be copied and read in again, and counts the concepts it selects.
+ *
+ * <p>The whole specification is a list of clauses under Set AND or Set OR, which stands at the top
+ * whatever the number of clauses, so a set is built from concepts one clause at a time with no ECL
+ * typed (KEC, 2026-12-10). The clauses are numbered. One whose concept has no hierarchy operator
+ * over it reads Self, and clicking that opens the operators as clicking an operator's name does.
+ * A line beneath the top says the next step. Add clause opens a further clause with a search for
+ * its concept, and Other kinds of clause adds any other meaning the whole admits. A set of one
+ * operand is not complete, so until there are two clauses the choice at the top is held by the
+ * skin and becomes the set that joins them when the second is added; a set whose operands are
+ * taken away down to one gives way to that one, and the choice stays. Until the specification is
+ * complete its ECL text is out of the way: a line says where the text will be, and a button opens
+ * the box for ECL text a person has to paste in.
  */
 public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
+
+    /** The item of a row's menu that opens the choices of a hierarchy operator. */
+    static final String HIERARCHY_OPERATOR_ITEM = "Hierarchy operator…";
+    /** Where the ECL text will be, said while the specification is not complete. */
+    static final String ECL_WAITING = "The ECL text is shown here once the specification is complete.";
+    /** The name of a clause with no hierarchy operator over its concept, as the operator's choices name it. */
+    static final String SELF = "Self";
+    /** The button that opens a further clause with a search for its concept. */
+    static final String ADD_CLAUSE = "Add clause";
+    /** The button whose menu adds a clause of any other kind. */
+    static final String OTHER_CLAUSE = "Other kinds of clause";
+    /** The next step once every clause is complete. */
+    static final String NEXT_WHEN_COMPLETE = "Next: add a clause, or the set is complete as it is.";
 
     /** How an attribute's value compares with a literal, and a version's time with a time. */
     static final List<ConceptFacade> COMPARISONS = List.of(IkeConcept.EQUAL_TO, IkeConcept.LESS_THAN,
@@ -141,6 +166,11 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private final TextArea eclArea;
     private final Button readButton;
     private final Label eclNote;
+    /** The text of a complete specification and its Read button, under the heading ECL text. */
+    private final HBox eclRow;
+    /** Opens the ECL text of a specification not yet complete, for text a person pastes in. */
+    private final Button pasteButton;
+    private final HBox eclNoteRow;
     private final HBox countBox;
     private final Label countLabel;
     private final ToggleButton showSelection;
@@ -148,6 +178,20 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
 
     /** False while the parent's constructor renders, before this skin's own parts exist. */
     private final boolean ready;
+    /** True while the specification shown has no expression: nothing is built yet. */
+    private boolean nothingBuilt = true;
+    /**
+     * Set AND or Set OR, chosen at the top while there are fewer than two clauses: a set of one
+     * operand is not complete, so the choice is held here and becomes the set that joins the
+     * clauses when the second is added. Once the clauses are joined it follows that set.
+     */
+    private ConceptSetSpecificationSemantic join = ConceptSetSpecificationSemantic.SET_AND;
+    /** True while a further clause is open, with a search for its concept, before it holds anything. */
+    private boolean openClause;
+    /** True once a person opened the ECL text to paste into, until the specification is complete. */
+    private boolean pasting;
+    /** Why the ECL text of a complete specification could not be written; null when it was. */
+    private String eclRefused;
     /** The adaptor view of the tree last rendered; rebuilt only when the tree changes. */
     private ConceptSetSpecificationExpression renderedExpression;
     private DiTreeEntity renderedTree;
@@ -199,9 +243,21 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         eclNote.getStyleClass().add("ec-missing");
         eclNote.setWrapText(true);
         eclNote.setMinHeight(Region.USE_PREF_SIZE);
-        HBox eclRow = new HBox(6, eclArea, readButton);
+        eclRow = new HBox(6, eclArea, readButton);
         eclRow.setAlignment(Pos.TOP_LEFT);
-        eclBox = new VBox(2, eclRow, eclNote);
+        // Until the specification is complete there is no ECL text to show: the box stays closed,
+        // and opens for a person who starts from ECL text they already have.
+        pasteButton = new Button("Paste ECL text…");
+        pasteButton.getStyleClass().add("ec-paste-button");
+        pasteButton.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(pasteButton, new Tooltip("Opens a box for ECL text you already have. Read then makes it"
+                + " the specification."));
+        pasteButton.setOnAction(e -> openEclText());
+        eclNoteRow = new HBox(8, eclNote, pasteButton);
+        eclNoteRow.setAlignment(Pos.CENTER_LEFT);
+        Label eclHeading = new Label("ECL text");
+        eclHeading.getStyleClass().add("ec-heading");
+        eclBox = new VBox(2, eclHeading, eclRow, eclNoteRow);
         eclBox.getStyleClass().add("ec-ecl");
 
         countLabel = new Label();
@@ -222,11 +278,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             refusalLabel.setText(message == null ? "" : message);
             showing(refusalLabel, message != null);
         });
-        control.getMissing().subscribe(() -> {
-            List<String> missing = control.getMissing();
-            missingLabel.setText(missing.isEmpty() ? "" : "Still needs " + String.join(", ", missing) + ".");
-            showing(missingLabel, !missing.isEmpty() && isEditable());
-        });
+        control.getMissing().subscribe(this::showMissing);
         control.selectionProperty().subscribe(this::showCount);
         showSelection.selectedProperty().subscribe(() -> showCount(control.getSelection()));
         ready = true;
@@ -385,40 +437,78 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         }
         ConceptSetSpecificationControl control = ecControl();
         boolean specification = tree != null && isSpecification(tree.root());
-        if (tree == null && isEditable()) {
-            Line start = new Line("ditree-concept-row");
-            place(start, ConceptSetSpecificationBuilder::root, ConceptSetSpecificationSemantic.ROOT, false,
-                    "Choose a concept, or add an operator with +");
-            treeContainer.getChildren().add(start.box);
+        boolean editable = isEditable();
+        Optional<ConceptSetSpecification> expression = specification
+                ? expressionOf(tree).root().expression() : Optional.empty();
+        nothingBuilt = expression.isEmpty();
+        if (tree == null && editable) {
+            // No tree yet: the same top as an empty specification's, Set AND or Set OR and clause 1.
+            treeContainer.getChildren().add(clauses(Optional.empty()));
         }
         List<String> missing = specification ? new ConceptSetSpecificationBuilder(tree).completeness() : List.of();
         control.setMissing(missing);
+        showMissing();
 
         EclConcepts concepts = control.getEclConcepts();
         String ecl = null;
-        String note = null;
-        if (concepts != null && specification) {
-            if (missing.isEmpty()) {
-                try {
-                    ecl = EclWriter.write(tree, concepts);
-                } catch (EclRefusal refusal) {
-                    note = refusal.getMessage();
-                }
-            } else {
-                note = "A specification has ECL text once it is complete.";
+        eclRefused = null;
+        if (concepts != null && specification && missing.isEmpty()) {
+            try {
+                ecl = EclWriter.write(tree, concepts);
+            } catch (EclRefusal refusal) {
+                eclRefused = refusal.getMessage();
             }
         }
         control.setEclText(ecl);
+        if (ecl != null) {
+            pasting = false;
+        }
         showing(eclBox, concepts != null);
-        eclArea.setEditable(isEditable());
-        showing(readButton, isEditable());
-        eclNote.setText(note == null ? "" : note);
-        showing(eclNote, note != null);
+        eclArea.setEditable(editable);
+        showing(readButton, editable);
+        showEclText();
         if (!Objects.equals(ecl, shownEcl)) {
             shownEcl = ecl;
             eclArea.setText(ecl == null ? "" : ecl);
         }
         count(specification && missing.isEmpty() ? tree : null);
+    }
+
+    /**
+     * What a specification under construction still needs. While nothing is built the next step at
+     * the top says where to start, so the line is not drawn then.
+     */
+    private void showMissing() {
+        List<String> missing = ecControl().getMissing();
+        missingLabel.setText(missing.isEmpty() ? "" : "Still needs " + String.join(", ", missing) + ".");
+        showing(missingLabel, !missing.isEmpty() && isEditable() && !nothingBuilt);
+    }
+
+    /**
+     * The ECL text under its heading. A complete specification shows its text, which can be edited
+     * and read in again. Before that a line says where the text will be, beside a button that opens
+     * the box for ECL text a person has to paste in.
+     */
+    private void showEclText() {
+        boolean editable = isEditable();
+        boolean open = ecControl().getEclText() != null || (pasting && editable);
+        showing(eclRow, open);
+        String note = eclRefused != null ? eclRefused : open ? null : ECL_WAITING;
+        eclNote.setText(note == null ? "" : note);
+        showing(eclNote, note != null);
+        boolean paste = editable && !open;
+        showing(pasteButton, paste);
+        showing(eclNoteRow, note != null || paste);
+    }
+
+    /** Opens the ECL text of a specification not yet complete, for text a person pastes in. */
+    private void openEclText() {
+        if (!isEditable()) {
+            return;
+        }
+        pasting = true;
+        showEclText();
+        eclArea.requestFocus();
     }
 
     /**
@@ -464,7 +554,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     }
 
     /**
-     * Takes everything out of the specification, leaving its root.
+     * Takes everything out of the specification, leaving its root; the top goes back to Set AND.
      *
      * @return true when there was an expression and it was taken out
      */
@@ -473,6 +563,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         if (tree == null || !isSpecification(tree.root()) || tree.successors(tree.root()).isEmpty()) {
             return false;
         }
+        join = ConceptSetSpecificationSemantic.SET_AND;
+        openClause = false;
         return ecEdit(builder -> builder.root().expression().ifPresent(builder::remove));
     }
 
@@ -485,7 +577,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private void count(DiTreeEntity tree) {
         ConceptSetSpecificationControl control = ecControl();
         ConceptSetSpecificationEvaluator evaluator = control.getEvaluator();
-        showing(countBox, evaluator != null);
+        // Nothing built has nothing to count yet; the next step at the top is what to read then.
+        showing(countBox, evaluator != null && !nothingBuilt);
         if (tree == countedTree && evaluator == countedBy) {
             return;
         }
@@ -649,30 +742,91 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     }
 
     /**
-     * Where an addition to the whole specification lands: as its expression when it has none, into
-     * its expression when that is a Set AND or a Set OR, and otherwise beside its expression, the
-     * two joined by Set AND.
+     * Where a clause added to the whole specification lands: as its expression when it has none,
+     * into its expression when that is a Set AND or a Set OR, and otherwise beside its expression,
+     * the two joined by the Set AND or Set OR chosen at the top.
      */
-    private static ConceptSetSpecification wholeTarget(ConceptSetSpecificationBuilder builder) {
+    private ConceptSetSpecification wholeTarget(ConceptSetSpecificationBuilder builder) {
         Optional<ConceptSetSpecification> expression = builder.root().expression();
         if (expression.isEmpty()) {
             return builder.root();
         }
         return expression.get().semantic().shape == Shape.SET
                 ? expression.get()
-                : builder.wrap(expression.get(), ConceptSetSpecificationSemantic.SET_AND);
+                : builder.wrap(expression.get(), join);
     }
 
     /**
-     * Adds a vertex of a meaning to the whole specification: as its expression when it has none,
+     * Adds a clause of a meaning to the whole specification: as its expression when it has none,
      * into its expression when that is a Set AND or a Set OR, and otherwise beside its
-     * expression, the two joined by Set AND.
+     * expression, the two joined by the Set AND or Set OR chosen at the top.
      *
      * @param meaning any meaning but the root and the concept reference
      * @return true when the vertex was added
      */
     boolean addToWhole(ConceptSetSpecificationSemantic meaning) {
         return ecEdit(builder -> builder.add(wholeTarget(builder), meaning));
+    }
+
+    /**
+     * Adds a clause naming a concept to the whole specification, where {@link #addToWhole} would
+     * put any other clause.
+     *
+     * @param conceptNid the concept
+     * @return true when the concept was added
+     */
+    boolean addConceptToWhole(long conceptNid) {
+        return ecEdit(builder -> builder.concept(wholeTarget(builder), ConceptFacade.make(conceptNid)));
+    }
+
+    /**
+     * Chooses Set AND or Set OR at the top. When the clauses are joined the set that joins them
+     * changes, and the edit can be undone; before that the choice is held until the second clause.
+     *
+     * @param meaning Set AND or Set OR
+     * @return true when the choice was taken
+     */
+    boolean chooseJoin(ConceptSetSpecificationSemantic meaning) {
+        if (meaning.shape != Shape.SET || readOnly()) {
+            return false;
+        }
+        Optional<SetOperation> top = topSet();
+        join = meaning;
+        if (top.isPresent()) {
+            if (top.get().semantic() == meaning) {
+                return true;
+            }
+            UUID setId = top.get().vertexUUID();
+            return ecEdit(builder -> builder.changeMeaning(in(builder, setId, ConceptSetSpecification.class), meaning));
+        }
+        rebuildTree(getSkinnable().getValue());
+        return true;
+    }
+
+    /**
+     * Opens a further clause: a numbered row with a search for its concept, which holds nothing
+     * until a concept or an operator is chosen in it.
+     *
+     * @return true when the clause was opened
+     */
+    boolean openClause() {
+        if (readOnly() || nothingBuilt) {
+            // An empty specification has its first clause open already.
+            return false;
+        }
+        openClause = true;
+        rebuildTree(getSkinnable().getValue());
+        return true;
+    }
+
+    /** The Set AND or Set OR that joins the clauses of the specification shown, when they are joined. */
+    private Optional<SetOperation> topSet() {
+        DiTreeEntity tree = getSkinnable().getValue();
+        if (tree == null || !isSpecification(tree.root())) {
+            return Optional.empty();
+        }
+        return expressionOf(tree).root().expression()
+                .filter(SetOperation.class::isInstance).map(SetOperation.class::cast);
     }
 
     /**
@@ -699,7 +853,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     /**
      * Removes a vertex and everything beneath it. A set that joins a group's tests, and that the
      * outline gives no row of its own, goes with its last test and gives way to its one remaining
-     * test, so a group is never left with a set of one.
+     * test, so a group is never left with a set of one. So does the set that joins the clauses of
+     * the whole specification: one clause left stands alone, under the choice held at the top.
      *
      * @param vertexId the vertex to remove
      * @return true when the builder accepted it
@@ -707,10 +862,20 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     boolean remove(UUID vertexId) {
         return ecEdit(builder -> {
             ConceptSetSpecification vertex = in(builder, vertexId, ConceptSetSpecification.class);
-            Optional<UUID> joining = joiningSet(builder, vertex);
+            Optional<UUID> joining = joiningSet(builder, vertex).or(() -> joiningClauses(builder, vertex));
             builder.remove(vertex);
             joining.ifPresent(setId -> giveWay(builder, setId));
         });
+    }
+
+    /** The set a vertex is in, when it is the set that joins the clauses of the whole specification. */
+    private static Optional<UUID> joiningClauses(ConceptSetSpecificationBuilder builder,
+                                                 ConceptSetSpecification vertex) {
+        return builder.expression().parentOf(vertex)
+                .filter(set -> set.semantic().shape == Shape.SET)
+                .filter(set -> builder.expression().parentOf(set)
+                        .map(parent -> parent.semantic().shape == Shape.ROOT).orElse(false))
+                .map(ConceptSetSpecification::vertexUUID);
     }
 
     /** The set a vertex is in, when it is the set that joins an attribute group's tests. */
@@ -923,33 +1088,238 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         };
     }
 
-    /** The whole specification: its expression, or the place to start one from. */
+    /** The whole specification: Set AND or Set OR at the top, the next step, and the clauses. */
     private Node wholeOutline(ConceptSetSpecification.Root root) {
+        return clauses(root.expression());
+    }
+
+    /**
+     * The whole specification as a list of clauses (KEC, 2026-12-10). When the expression is a Set
+     * AND or a Set OR its operands are the clauses; otherwise the expression is the one clause. An
+     * editable specification has the top always, with the next step under it, the clauses
+     * numbered, a clause still open, and the buttons that add one; a read-only one has the top only
+     * when its clauses are joined.
+     *
+     * @param expression the specification's expression, or empty when nothing is built
+     */
+    private Node clauses(Optional<ConceptSetSpecification> expression) {
+        boolean editable = isEditable();
+        SetOperation top = expression.filter(SetOperation.class::isInstance).map(SetOperation.class::cast)
+                .orElse(null);
+        if (top != null) {
+            join = top.semantic();
+        }
         VBox whole = new VBox();
         whole.getStyleClass().add("ec-specification");
-        if (root.expression().isPresent()) {
-            whole.getChildren().add(outline(root.expression().get()));
-            if (isEditable()) {
-                // One more thing for the whole specification: joined to what is there by Set AND.
-                Line more = new Line("ec-whole-add");
-                StackPane addButton = createAddButton();
-                Tooltip.install(addButton, new Tooltip("Add to the specification"));
-                more.add(addButton);
-                VBox mounted = new VBox();
-                more.box.getChildren().add(mounted);
-                addButton.setOnMouseClicked(e -> {
-                    addMenu(ConceptSetSpecificationControlSkin::wholeTarget, ConceptSetSpecificationSemantic.SET_AND,
-                            false, mounted).show(addButton, Side.BOTTOM, 0, 2);
-                    e.consume();
-                });
-                whole.getChildren().add(more.box);
+        if (!editable && top == null) {
+            expression.ifPresent(one -> whole.getChildren().add(outline(one)));
+            return whole;
+        }
+        List<ConceptSetSpecification> clauses = top != null ? top.operands().castToList()
+                : expression.map(List::of).orElse(List.of());
+        whole.getChildren().add(topRow(top));
+        if (editable) {
+            Label next = new Label(nextStep(clauses, top));
+            next.getStyleClass().add("ec-next");
+            next.setWrapText(true);
+            next.setMinHeight(Region.USE_PREF_SIZE);
+            next.setMaxWidth(Double.MAX_VALUE);
+            whole.getChildren().add(next);
+        }
+        int number = 0;
+        for (ConceptSetSpecification clause : clauses) {
+            whole.getChildren().add(numbered(++number, clause(clause)));
+        }
+        if (editable) {
+            KLComponentControl openSearch = null;
+            if (clauses.isEmpty() || openClause) {
+                Line open = new Line("ditree-concept-row");
+                openSearch = openClauseInto(open, !clauses.isEmpty());
+                whole.getChildren().add(numbered(++number, open.box));
             }
-        } else {
-            Line start = new Line("ditree-concept-row");
-            place(start, root, "Choose a concept, or add an operator with +");
-            whole.getChildren().add(start.box);
+            whole.getChildren().add(addButtons(top, expression.isEmpty(), openSearch));
         }
         return whole;
+    }
+
+    /**
+     * The top: Set AND and Set OR as one segmented control, and a sentence that says what the one
+     * chosen does. When the clauses are joined the control is the joining set's, and the row has
+     * that set's menu and takes a clause moved onto it.
+     *
+     * @param top the set that joins the clauses, or null when there are fewer than two
+     */
+    private Node topRow(SetOperation top) {
+        Line header = new Line("ec-whole-header");
+        HBox joinChoice = segments(new ToggleGroup(), List.of(ConceptSetSpecificationSemantic.SET_AND,
+                ConceptSetSpecificationSemantic.SET_OR), this::nameOfMeaning, join, this::chooseJoin);
+        // The joining set's control is the one a set of operands has; a choice held for later has its own.
+        joinChoice.getStyleClass().addAll(top != null ? "ec-and-or" : "ec-held-join", "ec-join");
+        Label sentence = new Label(joinSentence(join));
+        sentence.getStyleClass().add("ec-join-sentence");
+        sentence.setWrapText(true);
+        sentence.setMinHeight(Region.USE_PREF_SIZE);
+        header.add(joinChoice, sentence);
+        if (top != null) {
+            trail(header, top, null);
+        }
+        return header.box;
+    }
+
+    /** What Set AND or Set OR at the top does, in a sentence. */
+    static String joinSentence(ConceptSetSpecificationSemantic join) {
+        return join == ConceptSetSpecificationSemantic.SET_OR
+                ? "A concept is in the set when any clause selects it."
+                : "A concept is in the set when every clause selects it.";
+    }
+
+    /**
+     * The one next step, said under the top: the first clause not complete, then a clause still
+     * open, then adding a clause.
+     *
+     * @param clauses the clauses
+     * @param top     the set that joins them, or null
+     */
+    private String nextStep(List<ConceptSetSpecification> clauses, SetOperation top) {
+        for (int i = 0; i < clauses.size(); i++) {
+            ConceptSetSpecification clause = clauses.get(i);
+            if (!ConceptSetSpecificationBuilder.completenessOf(clause).isEmpty()) {
+                // A row of an operator over a concept lacks only its concept; anything else says below what it needs.
+                return inline(clause) ? searchStep(i + 1) : "Next: finish clause " + (i + 1) + ".";
+            }
+        }
+        if (clauses.isEmpty() || openClause) {
+            return searchStep(clauses.size() + 1);
+        }
+        if (top != null && clauses.size() < 2) {
+            return "Next: add a clause.";
+        }
+        return NEXT_WHEN_COMPLETE;
+    }
+
+    static String searchStep(int clause) {
+        return "Next: search for the concept of clause " + clause + ".";
+    }
+
+    /** A clause under its number. */
+    private static Node numbered(int number, Node clause) {
+        Label label = new Label(Integer.toString(number));
+        label.getStyleClass().add("ec-clause-number");
+        label.setMinWidth(Region.USE_PREF_SIZE);
+        HBox row = new HBox(6, label, clause);
+        row.setAlignment(Pos.TOP_LEFT);
+        row.getStyleClass().add("ec-clause");
+        HBox.setHgrow(clause, Priority.ALWAYS);
+        return row;
+    }
+
+    /**
+     * One clause. A concept with no hierarchy operator over it reads Self before its chip, and
+     * clicking Self opens the operators, as clicking an operator's name does; any other clause is
+     * drawn as the outline draws it anywhere.
+     */
+    private Node clause(ConceptSetSpecification clause) {
+        if (clause instanceof ConceptReference reference && isEditable()) {
+            Line line = new Line("ditree-concept-row");
+            lead(line, reference, () -> line.box);
+            UUID referenceId = reference.vertexUUID();
+            line.add(choiceLabel(SELF, line, () -> hierarchyChoice(line, referenceId, null)));
+            inlineInto(line, reference);
+            trail(line, reference, null);
+            return line.box;
+        }
+        return outline(clause);
+    }
+
+    /**
+     * A clause still open: Self, which opens the operators, and a search for its concept. It holds
+     * nothing until a concept or an operator is chosen, which adds it where Add clause puts a
+     * clause, joined to the others by the choice at the top.
+     *
+     * @param line      the row
+     * @param closeable whether the row can be closed again: not when it is the first clause
+     * @return the row's search
+     */
+    private KLComponentControl openClauseInto(Line line, boolean closeable) {
+        line.add(choiceLabel(SELF, line, () -> hierarchyChoice(line, (ConceptSetSpecificationSemantic) null, picked ->
+                picked.ifPresent(operator -> closing(() -> addToWhole(operator))))));
+        KLComponentControl search = newSlot();
+        search.getStyleClass().add("ec-open-clause");
+        Tooltip.install(search, new Tooltip("Search for the concept of this clause"));
+        search.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(search, Priority.ALWAYS);
+        search.entityProperty().subscribe((oldEntity, newEntity) -> {
+            if (!KLComponentControl.isEmpty(newEntity)) {
+                long conceptNid = newEntity.nid();
+                closing(() -> addConceptToWhole(conceptNid));
+            }
+        });
+        line.add(search);
+        if (closeable) {
+            onEscape(search, this::closeOpenClause);
+            Label menuButton = new Label("⋯");
+            menuButton.getStyleClass().add("ec-menu-button");
+            Tooltip.install(menuButton, new Tooltip("What can be done with this row"));
+            menuButton.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY) {
+                    ContextMenu menu = newMenu();
+                    menu.getItems().add(item("Remove this clause", this::closeOpenClause));
+                    menu.show(menuButton, Side.BOTTOM, 0, 2);
+                    e.consume();
+                }
+            });
+            line.add(menuButton);
+        }
+        return search;
+    }
+
+    /** An edit that fills the open clause: the clause is no longer open, unless the edit is refused. */
+    private void closing(Supplier<Boolean> edit) {
+        boolean wasOpen = openClause;
+        openClause = false;
+        if (!edit.get() && wasOpen) {
+            openClause = true;
+            rebuildTree(getSkinnable().getValue());
+        }
+    }
+
+    private void closeOpenClause() {
+        openClause = false;
+        rebuildTree(getSkinnable().getValue());
+    }
+
+    /**
+     * Add clause, which opens a further clause with a search for its concept, or goes to the clause
+     * already open; and Other kinds of clause, whose menu has every other meaning the whole admits.
+     *
+     * @param top        the set that joins the clauses, or null
+     * @param empty      whether nothing is built yet
+     * @param openSearch the search of the clause open, or null when none is
+     */
+    private Node addButtons(SetOperation top, boolean empty, KLComponentControl openSearch) {
+        Button addClause = new Button("+ " + ADD_CLAUSE);
+        addClause.getStyleClass().add("ec-add-clause");
+        addClause.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(addClause, new Tooltip("A further clause, with a search for its concept"));
+        addClause.setOnAction(e -> {
+            if (openSearch != null) {
+                focusSlot(openSearch);
+            } else {
+                openClause();
+            }
+        });
+        Button other = new Button(OTHER_CLAUSE + " ▾");
+        other.getStyleClass().add("ec-other-clause");
+        other.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(other, new Tooltip("A clause of another kind: a reference set, an attribute, a filter…"));
+        ConceptSetSpecificationSemantic parentMeaning = empty ? ConceptSetSpecificationSemantic.ROOT
+                : top != null ? top.semantic() : join;
+        other.setOnAction(e -> addMenu(this::wholeTarget, parentMeaning, false, null)
+                .show(other, Side.BOTTOM, 0, 2));
+        HBox buttons = new HBox(8, addClause, other);
+        buttons.getStyleClass().add("ec-clause-buttons");
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        return buttons;
     }
 
     /*-------------------------------------------------------------------------*
@@ -1067,7 +1437,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
                     : renderedExpression.vertex(operatorId).semantic();
             itemNode.setContextMenuItemsSupplier(() -> List.of(
                     item("Choose concept", () -> startChipEdit(itemNode, vertex, ChipKind.CONCEPT_REFERENCE)),
-                    item("Hierarchy operator…", () -> line.toggle(() -> hierarchyChoice(line, operatorId, current))),
+                    item(HIERARCHY_OPERATOR_ITEM, () -> line.toggle(() -> hierarchyChoice(line, operatorId, current))),
                     new SeparatorMenuItem(),
                     item("Remove " + nameOfMeaning(reference.semantic()), () -> remove(vertexId))));
         }
@@ -1128,6 +1498,19 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
      * @param current  the operator now, or null when the vertex has none over it
      */
     private Node hierarchyChoice(Line line, UUID vertexId, ConceptSetSpecificationSemantic current) {
+        return hierarchyChoice(line, current, picked -> chooseOperator(vertexId, picked.orElse(null)));
+    }
+
+    /**
+     * The nine choices of a hierarchy operator, as {@link #hierarchyChoice(Line, UUID,
+     * ConceptSetSpecificationSemantic)} draws them, with what a pick does given.
+     *
+     * @param line    the row the choice opens beneath
+     * @param current the operator now, or null for none
+     * @param pick    what a pick does: an operator, or empty for none
+     */
+    private Node hierarchyChoice(Line line, ConceptSetSpecificationSemantic current,
+                                 Consumer<Optional<ConceptSetSpecificationSemantic>> pick) {
         List<Optional<ConceptSetSpecificationSemantic>> below = new ArrayList<>();
         List<Optional<ConceptSetSpecificationSemantic>> above = new ArrayList<>();
         for (ConceptSetSpecificationSemantic semantic : ConceptSetSpecificationSemantic.values()) {
@@ -1136,8 +1519,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             }
         }
         return choice(line, List.of(List.of(Optional.<ConceptSetSpecificationSemantic>empty()), below, above),
-                operator -> operator.map(this::nameOfMeaning).orElse("Self"),
-                Optional.ofNullable(current), picked -> chooseOperator(vertexId, picked.orElse(null)));
+                operator -> operator.map(this::nameOfMeaning).orElse(SELF), Optional.ofNullable(current), pick);
     }
 
     /**
@@ -1686,7 +2068,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         ConceptSetSpecificationSemantic semantic = node.semantic();
         if (semantic.isLeaf() || semantic.shape == Shape.HIERARCHY) {
             ConceptSetSpecificationSemantic current = semantic.shape == Shape.HIERARCHY ? semantic : null;
-            menu.getItems().add(item("Hierarchy operator…",
+            menu.getItems().add(item(HIERARCHY_OPERATOR_ITEM,
                     () -> line.toggle(() -> hierarchyChoice(line, nodeId, current))));
         }
         if (node instanceof AttributeRefinement refinement) {

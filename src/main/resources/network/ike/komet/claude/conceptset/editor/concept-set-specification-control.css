@@ -17,9 +17,6 @@
 .concept-set-specification-control .ec-row {
     -fx-spacing: 5px;
 }
-.concept-set-specification-control .ec-whole-add {
-    -fx-padding: 2 0 0 0;
-}
 .concept-set-specification-control .ec-marked {
     -fx-alignment: top-left;
 }
@@ -123,7 +120,51 @@
     -fx-font-size: 0.916667em;
 }
 .concept-set-specification-control .ec-read-button,
+.concept-set-specification-control .ec-paste-button,
 .concept-set-specification-control .ec-show-selection {
+    -fx-font-size: 0.916667em;
+    -fx-padding: 2 10 2 10;
+}
+/* The heading of the ECL text: until the specification is complete it heads only a line that says
+   where the text will be, so the box is not taken for the place to start. */
+.concept-set-specification-control .ec-heading {
+    -fx-font-family: "Noto Sans SemiBold";
+    -fx-font-size: 0.916667em;
+    -fx-text-fill: #2E3240;
+    -fx-padding: 4 0 0 0;
+}
+
+/* The whole specification as clauses: Set AND or Set OR at the top with what it does, the next
+   step, the clauses under their numbers, and the buttons that add one. */
+.concept-set-specification-control .ec-whole-header {
+    -fx-padding: 0 0 2 0;
+}
+.concept-set-specification-control .ec-join-sentence {
+    -fx-text-fill: #2E3240;
+    -fx-font-size: 0.916667em;
+}
+.concept-set-specification-control .ec-next {
+    -fx-background-color: #E3F2FF;
+    -fx-background-radius: 4;
+    -fx-text-fill: #1864AB;
+    -fx-font-size: 0.916667em;
+    -fx-padding: 3 8 3 8;
+}
+.concept-set-specification-control .ec-specification {
+    -fx-spacing: 3;
+}
+.concept-set-specification-control .ec-clause-number {
+    -fx-text-fill: #8A91A0;
+    -fx-font-size: 0.916667em;
+    -fx-min-width: 14;
+    -fx-alignment: center-right;
+    -fx-padding: 5 0 0 0;
+}
+.concept-set-specification-control .ec-clause-buttons {
+    -fx-padding: 2 0 0 20;
+}
+.concept-set-specification-control .ec-add-clause,
+.concept-set-specification-control .ec-other-clause {
     -fx-font-size: 0.916667em;
     -fx-padding: 2 10 2 10;
 }

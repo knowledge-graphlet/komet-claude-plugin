@@ -36,6 +36,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
@@ -282,6 +284,17 @@ class ConceptSetSpecificationControlTest {
                 .filter(label -> label.getText().equals(text)).toList());
     }
 
+    /** The next step said under the top. */
+    private String next() throws Exception {
+        return onFx(() -> ((Label) control.lookup(".ec-next")).getText());
+    }
+
+    /** The numbers of the clauses, in the order drawn. */
+    private List<String> clauseNumbers() throws Exception {
+        return onFx(() -> control.lookupAll(".ec-clause-number").stream().map(Label.class::cast)
+                .map(Label::getText).toList());
+    }
+
     private static void click(Node node) {
         Event.fireEvent(node, new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
                 false, false, false, false, true, false, false, true, false, false, null));
@@ -367,6 +380,17 @@ class ConceptSetSpecificationControlTest {
         });
         assertEquals(conceptId, assertInstanceOf(ConceptReference.class, expression()).vertexUUID());
         assertEquals("404684003", onFx(control::getEclText));
+
+        // With no operator the clause reads Self, which opens the same choices.
+        Label self = labels("ec-choosable", ConceptSetSpecificationControlSkin.SELF).getFirst();
+        fx(() -> click(self));
+        List<ToggleButton> fromSelf = segmented("ec-choice").getFirst();
+        assertEquals(9, fromSelf.size());
+        assertEquals(ConceptSetSpecificationControlSkin.SELF, selected(fromSelf));
+        fx(() -> named(fromSelf, name(ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF)).fire());
+        Hierarchy below = assertInstanceOf(Hierarchy.class, expression());
+        assertEquals(conceptId, below.operand().orElseThrow().vertexUUID());
+        assertEquals("<< 404684003", onFx(control::getEclText));
     }
 
     @Test
@@ -476,6 +500,12 @@ class ConceptSetSpecificationControlTest {
         String ecl = "< 404684003 : 363698007 = 39057004";
         TextArea text = onFx(() -> (TextArea) control.lookup(".ec-ecl-text"));
         Button readButton = onFx(() -> (Button) control.lookup(".ec-read-button"));
+        Button paste = onFx(() -> (Button) control.lookup(".ec-paste-button"));
+        assertFalse(onFx(() -> text.getParent().isVisible()), "with no ECL text yet the box is closed");
+        assertTrue(onFx(paste::isVisible));
+        fx(paste::fire);
+        assertTrue(onFx(() -> text.getParent().isVisible()), "and opens for text a person pastes in");
+        assertFalse(onFx(paste::isVisible));
         assertTrue(onFx(readButton::isDisabled), "there is nothing to read yet");
         fx(() -> text.setText(ecl));
         assertFalse(onFx(readButton::isDisabled));
@@ -501,9 +531,11 @@ class ConceptSetSpecificationControlTest {
         assertNotNull(onFx(control::getLastRefusal));
         assertEquals(before, onFx(control::getValue));
 
-        // Reading text in is one edit: undone, the empty specification is back.
+        // Reading text in is one edit: undone, the empty specification is back, its ECL text closed.
         assertTrue(onFx(control::undo));
         assertTrue(value().root().expression().isEmpty());
+        assertFalse(onFx(() -> text.getParent().isVisible()));
+        assertTrue(onFx(paste::isVisible));
     }
 
     @Test
@@ -512,34 +544,105 @@ class ConceptSetSpecificationControlTest {
         render(ConceptSetSpecificationControl.emptySpecification(), true);
         assertFalse(onFx(() -> control.getMissing().isEmpty()));
         Label missing = onFx(() -> (Label) control.lookup(".ec-missing"));
-        assertTrue(onFx(missing::isVisible));
-        assertTrue(onFx(missing::getText).startsWith("Still needs "), onFx(missing::getText));
-        assertEquals(1, (int) onFx(() -> control.lookupAll(".ec-place-add").size()),
-                "the place to start from has its + button");
+        assertFalse(onFx(missing::isVisible), "with nothing built the next step says where to start");
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(1), next());
+        assertEquals(1, segmented("ec-held-join").size(), "Set AND or Set OR stands at the top already");
+        assertEquals(name(ConceptSetSpecificationSemantic.SET_AND), selected(segmented("ec-held-join").getFirst()));
+        assertEquals(List.of("1"), clauseNumbers(), "clause 1 is open");
         assertEquals(1L, (long) onFx(() -> control.lookupAll(".ec-row").stream()
                         .filter(Parent.class::isInstance).map(Parent.class::cast)
                         .flatMap(row -> row.getChildrenUnmodifiable().stream())
                         .filter(KLComponentControl.class::isInstance).count()),
-                "and a search control for a concept");
+                "with a search control for its concept");
+        assertEquals(1, labels("ec-choosable", ConceptSetSpecificationControlSkin.SELF).size(),
+                "and Self, which opens the operators");
+        assertEquals(1, (int) onFx(() -> control.lookupAll(".ec-add-clause").size()));
+        assertEquals(1, (int) onFx(() -> control.lookupAll(".ec-other-clause").size()));
 
         assertTrue(onFx(() -> skin().addToWhole(ConceptSetSpecificationSemantic.DESCENDANT_OF)));
         Hierarchy descendants = assertInstanceOf(Hierarchy.class, expression());
         assertTrue(descendants.operand().isEmpty());
         assertFalse(onFx(() -> control.getMissing().isEmpty()), "an operator needs what it works on");
+        assertTrue(onFx(missing::isVisible), "once something is built the line says what it still needs");
+        assertTrue(onFx(missing::getText).startsWith("Still needs "), onFx(missing::getText));
         assertNull(onFx(control::getEclText));
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(1), next(), "clause 1 still needs its concept");
 
         long concept = CONCEPTS.concept("404684003").nid();
         assertTrue(onFx(() -> skin().addConcept(descendants.vertexUUID(), concept)));
         assertTrue(onFx(() -> control.getMissing().isEmpty()));
         assertFalse(onFx(missing::isVisible));
         assertEquals("< 404684003", onFx(control::getEclText));
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next());
 
-        // One more thing added to the whole specification is joined to what is there by Set AND.
+        // A further clause is joined to the first by the Set AND at the top.
         assertTrue(onFx(() -> skin().addToWhole(ConceptSetSpecificationSemantic.ATTRIBUTE_REFINEMENT)));
         SetOperation joined = assertInstanceOf(SetOperation.class, expression());
         assertTrue(joined.and());
         assertEquals(descendants.vertexUUID(), joined.operands().get(0).vertexUUID());
         assertInstanceOf(AttributeRefinement.class, joined.operands().get(1));
+        assertEquals(0, segmented("ec-held-join").size(), "the top is the set that joins the clauses now");
+        assertEquals(1, segmented("ec-and-or").size());
+        assertEquals(List.of("1", "2"), clauseNumbers());
+        assertEquals("Next: finish clause 2.", next(), "a refinement says below what it still needs");
+    }
+
+    @Test
+    @DisplayName("Set OR chosen at the top joins the clauses when the second is added; one left stands alone")
+    void clausesAreJoinedByTheChoiceAtTheTop() throws Exception {
+        render(ConceptSetSpecificationControl.emptySpecification(), true);
+        List<ToggleButton> held = segmented("ec-held-join").getFirst();
+        oneGroup(held);
+        fx(() -> named(held, name(ConceptSetSpecificationSemantic.SET_OR)).fire());
+        assertTrue(value().root().expression().isEmpty(), "a choice with no clauses yet writes nothing");
+        assertEquals(name(ConceptSetSpecificationSemantic.SET_OR), selected(segmented("ec-held-join").getFirst()));
+        assertEquals(ConceptSetSpecificationControlSkin.joinSentence(ConceptSetSpecificationSemantic.SET_OR),
+                onFx(() -> ((Label) control.lookup(".ec-join-sentence")).getText()));
+
+        // Clause 1, picked in its search.
+        fx(() -> ((KLComponentControl) control.lookup(".ec-open-clause")).setEntity(CONCEPTS.concept("404684003")));
+        UUID first = assertInstanceOf(ConceptReference.class, expression()).vertexUUID();
+        assertEquals(name(ConceptSetSpecificationSemantic.SET_OR), selected(segmented("ec-held-join").getFirst()),
+                "one clause: the choice is still held");
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-open-clause").size()), "no clause is open");
+        assertEquals(1, labels("ec-choosable", ConceptSetSpecificationControlSkin.SELF).size(),
+                "the clause reads Self before its concept");
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next());
+        assertEquals("404684003", onFx(control::getEclText), "one clause is complete as it is");
+
+        // Add clause opens clause 2, which holds nothing until its concept is picked.
+        assertTrue(onFx(() -> skin().openClause()));
+        assertEquals(List.of("1", "2"), clauseNumbers());
+        assertEquals(ConceptSetSpecificationControlSkin.searchStep(2), next());
+        assertInstanceOf(ConceptReference.class, expression());
+        fx(() -> ((KLComponentControl) control.lookup(".ec-open-clause")).setEntity(CONCEPTS.concept("71388002")));
+        SetOperation either = assertInstanceOf(SetOperation.class, expression());
+        assertFalse(either.and(), "the second clause is joined by the Set OR chosen before it");
+        assertEquals(first, either.operands().getFirst().vertexUUID());
+        assertEquals("404684003 OR 71388002", onFx(control::getEclText));
+        assertEquals(0, segmented("ec-held-join").size());
+        assertEquals(name(ConceptSetSpecificationSemantic.SET_OR), selected(segmented("ec-and-or").getFirst()));
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-open-clause").size()));
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next());
+
+        // Removing clause 2 leaves clause 1 alone, not a set of one; the choice stays Set OR.
+        UUID second = either.operands().get(1).vertexUUID();
+        assertTrue(onFx(() -> skin().remove(second)));
+        assertEquals(first, assertInstanceOf(ConceptReference.class, expression()).vertexUUID());
+        assertTrue(onFx(() -> control.getMissing().isEmpty()));
+        assertEquals(name(ConceptSetSpecificationSemantic.SET_OR), selected(segmented("ec-held-join").getFirst()));
+
+        // An open clause closed again leaves the tree as it was.
+        DiTreeEntity before = onFx(control::getValue);
+        assertTrue(onFx(() -> skin().openClause()));
+        assertEquals(1, (int) onFx(() -> control.lookupAll(".ec-open-clause").size()));
+        fx(() -> {
+            Node search = control.lookup(".ec-open-clause");
+            Event.fireEvent(search, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                    false, false, false, false));
+        });
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-open-clause").size()), "Escape closes it");
+        assertEquals(before, onFx(control::getValue));
     }
 
     @Test
