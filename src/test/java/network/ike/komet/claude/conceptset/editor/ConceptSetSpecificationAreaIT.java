@@ -37,9 +37,14 @@ import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import network.ike.foundation.ike.bindings.IkeConcept;
@@ -503,6 +508,62 @@ class ConceptSetSpecificationAreaIT {
         }
         await("the count is under the view that allows retired concepts again",
                 () -> counted(area).startsWith("Selects 2 concepts"));
+    }
+
+    @Test
+    void undoPutsBackAChipWhoseSearchIsOpenBeforeItTakesBackAChange() throws Exception {
+        ConceptSetSpecificationArea area = area();
+        Button undo = onFx(() -> area.fxObject().lookupAll(".button").stream()
+                .filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> "Undo".equals(button.getText())).findFirst().orElseThrow());
+
+        // A specification the outline was given, not one built in it: there is no change to undo.
+        fx(() -> area.editor().setValue(read(properties())));
+        String given = shown(area);
+        await("Undo has nothing to take back", undo::isDisabled);
+
+        // A click on the concept's chip opens a search in its place. The specification is as it was.
+        fx(() -> {
+            area.fxObject().applyCss();
+            area.fxObject().layout();
+            Node chip = area.editor().lookup(".component-item");
+            clickStill(chip);
+        });
+        assertTrue(onFx(() -> area.editor().isChipSearchOpen()), "the click opens the chip's search");
+        assertNull(onFx(() -> area.editor().lookup(".component-item")), "in place of the chip");
+        assertNotNull(onFx(() -> area.editor().lookup(".ditree-chip-search .ditree-chip-search-keep")),
+                "with the ✕ that puts the chip back");
+        assertEquals(given, shown(area), "nothing of the specification has changed");
+
+        // Undo is the way back a person reaches for: it is offered, and it puts the chip back.
+        await("Undo is offered for the open search", () -> !undo.isDisabled());
+        fx(undo::fire);
+        assertFalse(onFx(() -> area.editor().isChipSearchOpen()));
+        assertNotNull(onFx(() -> area.editor().lookup(".component-item")), "the chip is back");
+        assertEquals(given, shown(area));
+        await("Undo has nothing more to take back", undo::isDisabled);
+
+        // With a change made in the outline, Undo closes the search first and leaves the change.
+        assertTrue(onFx(() -> area.editor().replace(read(properties() + " OR " + values()))));
+        String changed = shown(area);
+        fx(() -> {
+            area.fxObject().applyCss();
+            area.fxObject().layout();
+            Node chip = area.editor().lookup(".component-item");
+            clickStill(chip);
+        });
+        assertTrue(onFx(() -> area.editor().isChipSearchOpen()));
+        fx(undo::fire);
+        assertFalse(onFx(() -> area.editor().isChipSearchOpen()));
+        assertEquals(changed, shown(area), "the first Undo closed the search, and the change stands");
+        fx(undo::fire);
+        assertEquals(given, shown(area), "the second Undo takes the change back");
+    }
+
+    /** A click that stayed where it was pressed: what a chip opens its search on. */
+    private static void clickStill(Node node) {
+        Event.fireEvent(node, new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, false, false, true, null));
     }
 
     // ── the area, as a journal shows it ─────────────────────────────────

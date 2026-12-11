@@ -18,6 +18,7 @@ package network.ike.komet.claude.conceptset.editor;
 import dev.ikm.komet.framework.Identicon;
 import dev.ikm.komet.kview.controls.ComponentItem;
 import dev.ikm.komet.kview.controls.ControlSceneStylesheets;
+import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidUtil;
@@ -298,6 +299,12 @@ class ConceptSetSpecificationControlTest {
     private static void click(Node node) {
         Event.fireEvent(node, new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
                 false, false, false, false, true, false, false, true, false, false, null));
+    }
+
+    /** A click that stayed where it was pressed: what a chip opens its search on. */
+    private static void clickStill(Node node) {
+        Event.fireEvent(node, new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, false, false, true, null));
     }
 
     private TextField field(String styleClass) throws Exception {
@@ -643,6 +650,55 @@ class ConceptSetSpecificationControlTest {
         });
         assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-open-clause").size()), "Escape closes it");
         assertEquals(before, onFx(control::getValue));
+    }
+
+    @Test
+    @DisplayName("A concept's search open in place of its chip changes nothing, and Escape, its ✕ or Undo puts the chip back")
+    void aChipsOpenSearchIsClosedAgain() throws Exception {
+        render(read("< 404684003"), true);
+        DiTreeEntity before = onFx(control::getValue);
+        String ecl = onFx(control::getEclText);
+        Node chip = onFx(() -> control.lookup(".component-item"));
+        assertNotNull(chip);
+        assertFalse(onFx(control::canUndo));
+
+        // By a click on the chip.
+        fx(() -> clickStill(chip));
+        assertTrue(onFx(control::isChipSearchOpen));
+        assertNull(onFx(() -> control.lookup(".component-item")), "the search stands in place of the chip");
+        KLComponentControl search = onFx(() -> (KLComponentControl) control.lookup(".ditree-chip-search .ditree-slot"));
+        assertEquals("Search for a concept to replace " + NAMES.get(CONCEPTS.concept("404684003").nid()),
+                onFx(search::getPromptText), "the empty search says what it replaces");
+        assertEquals(before, onFx(control::getValue), "nothing of the specification has changed");
+        assertEquals(ecl, onFx(control::getEclText));
+        assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next(), "and it is still complete");
+        assertTrue(onFx(control::canUndo), "the open search is what Undo takes back");
+
+        // Escape puts the chip back.
+        fx(() -> Event.fireEvent(search, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                false, false, false, false)));
+        assertFalse(onFx(control::isChipSearchOpen), "Escape closes it");
+        assertSame(chip, onFx(() -> control.lookup(".component-item")), "the chip is back");
+        assertFalse(onFx(control::canUndo));
+
+        // By Choose concept in the chip's menu, and back by the ✕ beside the search.
+        fx(() -> ((ComponentItemNode) chip).getContextMenuItemsSupplier().get().stream()
+                .filter(item -> "Choose concept".equals(item.getText())).findFirst().orElseThrow().fire());
+        assertTrue(onFx(control::isChipSearchOpen));
+        fx(() -> ((Button) control.lookup(".ditree-chip-search .ditree-chip-search-keep")).fire());
+        assertFalse(onFx(control::isChipSearchOpen), "the ✕ closes it");
+        assertSame(chip, onFx(() -> control.lookup(".component-item")));
+
+        // Undo puts the chip back, and the specification was never changed.
+        fx(() -> clickStill(chip));
+        assertTrue(onFx(control::isChipSearchOpen));
+        assertTrue(onFx(control::undo));
+        assertFalse(onFx(control::isChipSearchOpen), "Undo closes it");
+        assertSame(chip, onFx(() -> control.lookup(".component-item")));
+        assertEquals(before, onFx(control::getValue));
+        assertEquals(ecl, onFx(control::getEclText));
+        assertFalse(onFx(control::canUndo));
+        assertFalse(onFx(control::undo), "nothing is left to take back");
     }
 
     @Test

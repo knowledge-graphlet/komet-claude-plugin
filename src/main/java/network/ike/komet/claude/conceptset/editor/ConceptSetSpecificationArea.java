@@ -377,6 +377,8 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         editor.setMaxWidth(Double.MAX_VALUE);
         editor.setValue(ConceptSetSpecificationControl.emptySpecification());
         editor.valueProperty().subscribe(() -> undoRedo(undo, redo));
+        // A chip's search open in place of the chip is what Undo takes back first.
+        editor.chipSearchOpenProperty().subscribe(open -> undoRedo(undo, redo));
         editor.valueProperty().subscribe((was, tree) -> write(tree));
         editor.readOnlyReasonProperty().subscribe(() -> undoRedo(undo, redo));
         clear.disableProperty().bind(editor.readOnlyReasonProperty().isNotNull());
