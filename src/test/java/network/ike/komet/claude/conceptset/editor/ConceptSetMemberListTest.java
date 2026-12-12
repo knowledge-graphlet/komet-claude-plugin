@@ -22,6 +22,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.StackPane;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.conceptset.editor.ConceptSetMemberList.Found;
@@ -40,6 +41,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,7 +53,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * The list of the members of a concept set ({@link ConceptSetMemberList}): every member by name
  * whatever the size of the set, only the rows in view drawn, and a field that searches within the
- * members, by the name a row shows at once and by what the text index finds once typing rests.
+ * members, by the name a row shows at once and by what the text index finds once typing rests;
+ * and, where the host gives an editor for it, a switch from that simple search to an advanced one
+ * that keeps the members the host's clauses match.
  *
  * <p>The list is in a scene that is never shown, so no window opens.</p>
  */
@@ -244,6 +248,115 @@ class ConceptSetMemberListTest {
         assertEquals("", ConceptSetMemberSearch.query(null));
     }
 
+    @Test
+    void theListSearchesByWordsAloneUntilTheHostGivesAnEditorForAnAdvancedSearch() throws Exception {
+        ConceptSetMemberList list = shown("Heart disease", "Lung disease");
+        assertFalse(onFx(() -> list.lookup(".ec-search-kind").isVisible()), "no editor, no switch");
+        assertTrue(onFx(() -> search(list).isVisible()));
+        assertFalse(onFx(() -> list.advancedProperty().get()));
+
+        fx(() -> list.advancedEditorProperty().set(() -> new Label("the host's clauses")));
+
+        assertTrue(onFx(() -> list.lookup(".ec-search-kind").isVisible()));
+        assertEquals("Simple", onFx(() -> kind(list, "simple").getText()));
+        assertEquals("Advanced", onFx(() -> kind(list, "advanced").getText()));
+        assertTrue(onFx(() -> kind(list, "simple").isSelected()), "the list starts on the simple search");
+        assertFalse(onFx(() -> kind(list, "advanced").isSelected()));
+        assertTrue(onFx(() -> search(list).isVisible()), "and the field is still there");
+        assertEquals(List.of(), withinTexts(list), "the editor is not made until it is asked for");
+    }
+
+    @Test
+    void advancedPutsTheHostsEditorInTheFieldsPlaceAndKeepsTheMembersItsClausesMatch() throws Exception {
+        ConceptSetMemberList list = shown("Heart disease", "Heart failure", "Lung disease", "Renal failure");
+        AtomicInteger made = new AtomicInteger();
+        fx(() -> list.advancedEditorProperty().set(() -> new Label("the host's clauses " + made.incrementAndGet())));
+
+        fx(() -> kind(list, "advanced").fire());
+
+        assertTrue(onFx(() -> list.advancedProperty().get()));
+        assertTrue(onFx(() -> kind(list, "advanced").isSelected()));
+        assertFalse(onFx(() -> kind(list, "simple").isSelected()));
+        assertFalse(onFx(() -> search(list).isVisible()), "the editor stands in the field's place");
+        assertEquals(List.of("the host's clauses 1"), withinTexts(list));
+        // Until a clause is complete the host gives nothing, and every member is listed.
+        assertEquals(List.of("Heart disease", "Heart failure", "Lung disease", "Renal failure"), names(list));
+        assertEquals("A–Z", summary(list));
+
+        // The host gives the concepts its clauses match, members or not; the members among them are kept.
+        fx(() -> list.advancedKeptProperty().set(LongSets.immutable.of(2, 4, 99)));
+        assertEquals(List.of("Heart failure", "Renal failure"), names(list));
+        assertEquals("2 of 4 · A–Z", summary(list));
+        assertEquals(List.of("Heart failure", "Renal failure"), drawn(list));
+
+        fx(() -> list.advancedKeptProperty().set(LongSets.immutable.of(99)));
+        assertEquals(List.of(), names(list));
+        assertEquals("No member matches the clauses.", message(list));
+        assertEquals("0 of 4 · A–Z", summary(list));
+
+        // A line of the host's is said in place of the count: that it is working, or why it could not.
+        fx(() -> {
+            list.advancedKeptProperty().set(null);
+            list.advancedSaysProperty().set("Working out which members match…");
+        });
+        assertEquals("Working out which members match…", summary(list));
+        assertEquals(4, names(list).size());
+        fx(() -> list.advancedSaysProperty().set(null));
+        assertEquals("A–Z", summary(list));
+
+        // Choosing the segment that is chosen already leaves it chosen.
+        fx(() -> kind(list, "advanced").fire());
+        assertTrue(onFx(() -> kind(list, "advanced").isSelected()));
+        assertEquals(1, made.get(), "the editor is made once");
+    }
+
+    @Test
+    void theTwoSearchesAreOneOrTheOtherAndEachKeepsWhatWasPutInIt() throws Exception {
+        ConceptSetMemberList list = shown("Heart disease", "Heart failure", "Lung disease", "Renal failure");
+        fx(() -> list.advancedEditorProperty().set(() -> new Label("the host's clauses")));
+        fx(() -> search(list).setText("heart"));
+        assertEquals(List.of("Heart disease", "Heart failure"), names(list));
+
+        // Advanced: what is typed no longer counts, only what the clauses match.
+        fx(() -> {
+            kind(list, "advanced").fire();
+            list.advancedKeptProperty().set(LongSets.immutable.of(3, 4));
+        });
+        assertEquals(List.of("Lung disease", "Renal failure"), names(list));
+        assertEquals("2 of 4 · A–Z", summary(list));
+
+        // Back on Simple: the words typed before are there and count again; the clauses do not.
+        fx(() -> kind(list, "simple").fire());
+        assertFalse(onFx(() -> list.advancedProperty().get()));
+        assertTrue(onFx(() -> search(list).isVisible()));
+        assertEquals("heart", onFx(() -> search(list).getText()));
+        assertEquals(List.of("Heart disease", "Heart failure"), names(list));
+        assertEquals(List.of(), withinTexts(list), "the editor is out of sight");
+
+        // And on Advanced again the clauses are as they were left.
+        fx(() -> kind(list, "advanced").fire());
+        assertEquals(List.of("Lung disease", "Renal failure"), names(list));
+        assertEquals(List.of("the host's clauses"), withinTexts(list));
+    }
+
+    @Test
+    void whenTheHostTakesItsEditorAwayTheListIsBackOnTheSimpleSearch() throws Exception {
+        ConceptSetMemberList list = shown("Heart disease", "Lung disease");
+        fx(() -> {
+            list.advancedEditorProperty().set(() -> new Label("the host's clauses"));
+            kind(list, "advanced").fire();
+            list.advancedKeptProperty().set(LongSets.immutable.of(2));
+        });
+        assertEquals(List.of("Lung disease"), names(list));
+
+        fx(() -> list.advancedEditorProperty().set(null));
+
+        assertFalse(onFx(() -> list.advancedProperty().get()));
+        assertFalse(onFx(() -> list.lookup(".ec-search-kind").isVisible()));
+        assertTrue(onFx(() -> search(list).isVisible()));
+        assertEquals(List.of("Heart disease", "Lung disease"), names(list));
+    }
+
     // ── the list, and reads of it ────────────────────────────────────────
 
     private static ConceptSetMemberList list() throws Exception {
@@ -284,6 +397,22 @@ class ConceptSetMemberListTest {
                     .filter(cell -> !cell.isEmpty() && cell.isVisible())
                     .sorted(Comparator.comparingInt(ListCell::getIndex))
                     .map(cell -> assertInstanceOf(Label.class, (Node) cell.getGraphic()).getText()).toList();
+        });
+    }
+
+    /** A segment of the switch between the two searches: {@code simple} or {@code advanced}. */
+    private static ToggleButton kind(ConceptSetMemberList list, String which) {
+        return (ToggleButton) list.lookup(".ec-search-" + which);
+    }
+
+    /** The text of the host's editor of the advanced search where it is in sight; none where it is not. */
+    private static List<String> withinTexts(ConceptSetMemberList list) throws Exception {
+        return onFx(() -> {
+            Node box = list.lookup(".ec-search-within");
+            if (!box.isVisible()) {
+                return List.<String>of();
+            }
+            return ((Parent) box).getChildrenUnmodifiable().stream().map(Label.class::cast).map(Label::getText).toList();
         });
     }
 

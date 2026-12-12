@@ -79,6 +79,7 @@ import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.AddConceptSet;
 import network.ike.komet.claude.conceptset.AddConceptSetName;
 import network.ike.komet.claude.conceptset.AddConceptSetSpecification;
+import network.ike.komet.claude.conceptset.ConceptSetMemberExport;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
 import network.ike.komet.claude.conceptset.EditConceptSetSpecification;
@@ -96,6 +97,7 @@ import network.ike.komet.document.SemanticVersions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -106,6 +108,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongFunction;
 
 /**
  * The tool area of the concept set specification editor (IKE-Network/ike-issues#1445; plan
@@ -470,6 +473,8 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         editor.setMemberSearcher(ConceptSetMemberSearch::found);
         // The members are saved as an enumerated set by the view that reads names, as the person.
         editor.setMemberSaver(new MemberSaver(view));
+        // The members are written to a file with the names and the statuses the list shows.
+        editor.setMemberExporter(new MemberExporter(view));
         // names are by the view, and so is which sets it sees
         setNames = null;
         followStore();
@@ -1173,6 +1178,32 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         }
     }
 
+    /**
+     * Writes the members to a file of tab-separated text: of the set this area is specifying, with
+     * the names and the statuses the list of members shows, read by the view that reads names.
+     */
+    private final class MemberExporter implements ConceptSetMemberExporter {
+
+        private final ViewCalculator view;
+
+        private MemberExporter(ViewCalculator view) {
+            this.view = view;
+        }
+
+        @Override
+        public String fileName() {
+            long named = namedConcept;
+            return ConceptSetMemberExport.fileName(named == 0 ? null : ComponentText.name(view, named));
+        }
+
+        @Override
+        public ConceptSetMemberExport.Exported export(Path file, ConceptSetSpecificationResult members, String eclText,
+                                                      LongFunction<String> names, BooleanSupplier cancelled) {
+            return ConceptSetMemberExport.export(file, ConceptSetMemberExport.source(namedConcept, eclText, view),
+                    members, names, view, cancelled);
+        }
+    }
+
     /** The person's edit coordinate: their own author, the module and the path the view edits in. */
     private static EditCoordinateRecord editCoordinate(ViewCalculator view) {
         return EditCoordinateRecord.make(authorOf(view),
@@ -1348,6 +1379,7 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         // Stops a count that is still running.
         editor.setEvaluator(null);
         editor.setMemberSaver(null);
+        editor.setMemberExporter(null);
     }
 
     /**

@@ -17,9 +17,11 @@ package network.ike.komet.claude.conceptset.editor;
 
 import dev.ikm.komet.kview.controls.KLDiTreeControl;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -30,6 +32,7 @@ import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationRes
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -65,6 +68,9 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
     private final ObjectProperty<Function<String, ConceptSetMemberList.Found>> memberSearcher =
             new SimpleObjectProperty<>(this, "memberSearcher");
     private final ObjectProperty<ConceptSetMemberSaver> memberSaver = new SimpleObjectProperty<>(this, "memberSaver");
+    private final ObjectProperty<ConceptSetMemberExporter> memberExporter =
+            new SimpleObjectProperty<>(this, "memberExporter");
+    private final BooleanProperty searchWithin = new SimpleBooleanProperty(this, "searchWithin");
     private final ReadOnlyObjectWrapper<String> eclText = new ReadOnlyObjectWrapper<>(this, "eclText");
     private final ReadOnlyObjectWrapper<ConceptSetSpecificationResult> selection =
             new ReadOnlyObjectWrapper<>(this, "selection");
@@ -244,6 +250,49 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
     }
 
     /**
+     * What Export… writes the members of the set through, as a file of tab-separated text: a line
+     * for each member, under lines that say which specification and view they came from. While
+     * unset the editor offers no export.
+     *
+     * @return the property
+     */
+    public final ObjectProperty<ConceptSetMemberExporter> memberExporterProperty() {
+        return memberExporter;
+    }
+
+    /** @return what writes the members as a file, or null */
+    public final ConceptSetMemberExporter getMemberExporter() {
+        return memberExporter.get();
+    }
+
+    /** @param exporter what writes the members as a file, or null to offer no export */
+    public final void setMemberExporter(ConceptSetMemberExporter exporter) {
+        memberExporter.set(exporter);
+    }
+
+    /**
+     * True for the editor of an advanced search within the members of a set, the one the list of
+     * members shows under Advanced: its clauses say which members the list keeps, and name no set
+     * of their own. Such an editor words its lines for a search, and the list it is in says how
+     * many members it keeps, so it has no count, list, save or export of its own.
+     *
+     * @return the property
+     */
+    public final BooleanProperty searchWithinProperty() {
+        return searchWithin;
+    }
+
+    /** @return whether this is the editor of a search within the members of a set */
+    public final boolean isSearchWithin() {
+        return searchWithin.get();
+    }
+
+    /** @param within true for the editor of a search within the members of a set */
+    public final void setSearchWithin(boolean within) {
+        searchWithin.set(within);
+    }
+
+    /**
      * The specification in the brief syntax of ECL 2.3, or null while the specification is not complete,
      * has a part ECL cannot spell, or no {@link #eclConceptsProperty() concepts} are set.
      *
@@ -303,6 +352,20 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
      */
     public boolean replace(DiTreeEntity tree) {
         return getSkin() instanceof ConceptSetSpecificationControlSkin skin && skin.replace(tree);
+    }
+
+    /**
+     * Writes the members of the set to a file of tab-separated text, off the application thread,
+     * through the {@link #memberExporterProperty() exporter}. What was written, or why nothing
+     * was, is said under the count once the export ends. This is what Export… does once a person
+     * has said where the file goes.
+     *
+     * @param file the file to write; one that is there already is replaced
+     * @return true when an export was started; false when there are no members worked out, no
+     *         exporter is set or an export is still running, and before the skin exists
+     */
+    public boolean exportMembers(Path file) {
+        return getSkin() instanceof ConceptSetSpecificationControlSkin skin && skin.exportTo(file);
     }
 
     /**

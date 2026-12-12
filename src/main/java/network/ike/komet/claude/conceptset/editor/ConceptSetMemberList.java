@@ -18,17 +18,22 @@ package network.ike.komet.claude.conceptset.editor;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -46,6 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /**
  * The members of a concept set, listed by name, with a field that searches within them
@@ -65,6 +71,13 @@ import java.util.function.LongFunction;
  * knowledge base's text index reads: once typing rests {@link #searcherProperty()} is asked, off
  * the application thread, which concepts the index finds for what is typed, and the members among
  * them are kept as well.
+ *
+ * <p>That search by words is the simple one, and the one the list starts on. Where the host gives
+ * an editor for it ({@link #advancedEditorProperty()}), a switch, Simple or Advanced, stands before
+ * the field (KEC, 2026-12-11). Advanced puts the editor in the field's place: a person builds
+ * clauses there, and the list keeps the members the clauses match, which the host gives as
+ * {@link #advancedKeptProperty()}. The two searches are one or the other, never both at once, and
+ * each keeps what was last put in it while the other is chosen.
  */
 public final class ConceptSetMemberList extends VBox {
 
@@ -78,6 +91,12 @@ public final class ConceptSetMemberList extends VBox {
     static final String SEARCH_PROMPT = "Search the members";
     /** The order of the rows, said beside the field. */
     static final String ORDER = "A–Z";
+    /** The search by words: the one the list starts on. */
+    static final String SIMPLE = "Simple";
+    /** The search by clauses, built in the host's editor. */
+    static final String ADVANCED = "Advanced";
+    /** Said in place of the rows when the clauses of the advanced search match no member. */
+    static final String NONE_MATCH = "No member matches the clauses.";
 
     /** Every row is of this height, so the list places a row without measuring the ones before it. */
     private static final double ROW_HEIGHT = 30;
@@ -91,10 +110,23 @@ public final class ConceptSetMemberList extends VBox {
     private final Label summary = new Label();
     private final Label message = new Label();
     private final PauseTransition rests = new PauseTransition(RESTS);
+    /** Simple or Advanced: the two exclude each other, so one segmented control. */
+    private final ToggleButton simpleChoice = new ToggleButton(SIMPLE);
+    private final ToggleButton advancedChoice = new ToggleButton(ADVANCED);
+    private final ToggleGroup searchKinds = new ToggleGroup();
+    private final HBox searchKind = new HBox(simpleChoice, advancedChoice);
+    /** Takes the room of the search field while Advanced is chosen. */
+    private final Region inPlaceOfField = new Region();
+    /** The host's editor of the advanced search, under the switch while Advanced is chosen. */
+    private final VBox advancedBox = new VBox();
 
     private final ObjectProperty<BiFunction<Long, String, Node>> rowFactory =
             new SimpleObjectProperty<>(this, "rowFactory");
     private final ObjectProperty<Function<String, Found>> searcher = new SimpleObjectProperty<>(this, "searcher");
+    private final ObjectProperty<Supplier<Node>> advancedEditor = new SimpleObjectProperty<>(this, "advancedEditor");
+    private final ObjectProperty<LongSet> advancedKept = new SimpleObjectProperty<>(this, "advancedKept");
+    private final ObjectProperty<String> advancedSays = new SimpleObjectProperty<>(this, "advancedSays");
+    private final ReadOnlyBooleanWrapper advanced = new ReadOnlyBooleanWrapper(this, "advanced");
 
     /** Stops the reading of names started for the members before these. */
     private AtomicBoolean cancelled = new AtomicBoolean();
@@ -124,7 +156,27 @@ public final class ConceptSetMemberList extends VBox {
         HBox.setHgrow(search, Priority.ALWAYS);
         summary.getStyleClass().addAll("ec-count", "ec-member-summary");
         summary.setMinWidth(Region.USE_PREF_SIZE);
-        HBox searchRow = new HBox(8, search, summary);
+        searchKind.getStyleClass().addAll("ec-segmented", "ec-search-kind");
+        simpleChoice.getStyleClass().addAll("ec-segment", "ec-search-simple");
+        advancedChoice.getStyleClass().addAll("ec-segment", "ec-search-advanced");
+        for (ToggleButton choice : List.of(simpleChoice, advancedChoice)) {
+            // One of a group of which one is always chosen: the arrow keys move the choice.
+            choice.setToggleGroup(searchKinds);
+            choice.setAccessibleRole(AccessibleRole.RADIO_BUTTON);
+            choice.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        simpleChoice.setSelected(true);
+        searchKinds.selectedToggleProperty().subscribe((was, is) -> {
+            if (is == null) {
+                // The segment that is chosen was chosen again: it stays chosen.
+                was.setSelected(true);
+            } else {
+                choose(is == advancedChoice);
+            }
+        });
+        HBox.setHgrow(inPlaceOfField, Priority.ALWAYS);
+        advancedBox.getStyleClass().add("ec-search-within");
+        HBox searchRow = new HBox(8, searchKind, search, inPlaceOfField, summary);
         searchRow.setAlignment(Pos.CENTER_LEFT);
 
         message.getStyleClass().addAll("ec-count", "ec-member-message");
@@ -135,7 +187,7 @@ public final class ConceptSetMemberList extends VBox {
         list.setCellFactory(_ -> new MemberCell());
         list.setPrefHeight(220);
 
-        getChildren().addAll(searchRow, message, list);
+        getChildren().addAll(searchRow, advancedBox, message, list);
         getStyleClass().add("ec-members");
         setSpacing(4);
 
@@ -146,6 +198,14 @@ public final class ConceptSetMemberList extends VBox {
             list.refresh();
         });
         shown.subscribe(this::say);
+        advancedEditor.subscribe((was, is) -> {
+            // Another editor, or none: what was built in the one before is not this one's.
+            advancedBox.getChildren().clear();
+            choose(false);
+        });
+        advancedKept.subscribe((was, is) -> keep());
+        advancedSays.subscribe((was, is) -> say());
+        showKind();
         say();
     }
 
@@ -215,11 +275,76 @@ public final class ConceptSetMemberList extends VBox {
         return searcher;
     }
 
+    /**
+     * Makes the editor of the advanced search: asked once, when Advanced is first chosen, and the
+     * node it gives is kept under the switch from then on. While it is null the list has no
+     * switch, and searches by words alone.
+     *
+     * @return the property of what makes the editor
+     */
+    public ObjectProperty<Supplier<Node>> advancedEditorProperty() {
+        return advancedEditor;
+    }
+
+    /**
+     * The concepts the advanced search keeps, members or not: the list shows the members among
+     * them while Advanced is chosen. While it is null every member is shown, as before a clause
+     * is complete.
+     *
+     * @return the property of the concepts kept
+     */
+    public ObjectProperty<LongSet> advancedKeptProperty() {
+        return advancedKept;
+    }
+
+    /**
+     * A line about the advanced search, said beside the switch in place of the count while
+     * Advanced is chosen: that the clauses are being worked out, or why they could not be. Null
+     * when there is nothing to say.
+     *
+     * @return the property of the line
+     */
+    public ObjectProperty<String> advancedSaysProperty() {
+        return advancedSays;
+    }
+
+    /** @return whether Advanced is chosen: the list keeps what the clauses match, and not what is typed */
+    public ReadOnlyBooleanProperty advancedProperty() {
+        return advanced.getReadOnlyProperty();
+    }
+
     /*=========================================================================*
      *                                                                         *
      * Search                                                                  *
      *                                                                         *
      *=========================================================================*/
+
+    /** Simple or Advanced. Advanced is chosen only where the host gives an editor for it. */
+    private void choose(boolean isAdvanced) {
+        Supplier<Node> editor = advancedEditor.get();
+        boolean chosen = isAdvanced && editor != null;
+        if (chosen && advancedBox.getChildren().isEmpty()) {
+            advancedBox.getChildren().add(editor.get());
+        }
+        advanced.set(chosen);
+        showKind();
+        keep();
+    }
+
+    /** Shows the switch where there is an editor to switch to, and the field or the editor by what is chosen. */
+    private void showKind() {
+        boolean offered = advancedEditor.get() != null;
+        boolean chosen = advanced.get();
+        searchKinds.selectToggle(chosen ? advancedChoice : simpleChoice);
+        searchKind.setVisible(offered);
+        searchKind.setManaged(offered);
+        search.setVisible(!chosen);
+        search.setManaged(!chosen);
+        inPlaceOfField.setVisible(chosen);
+        inPlaceOfField.setManaged(chosen);
+        advancedBox.setVisible(chosen);
+        advancedBox.setManaged(chosen);
+    }
 
     /** The names shown are searched at once; the text index is asked once typing rests. */
     private void typed() {
@@ -261,8 +386,17 @@ public final class ConceptSetMemberList extends VBox {
         });
     }
 
-    /** Keeps the members that have what is typed in the name shown, and those the index found. */
+    /**
+     * Keeps the members that have what is typed in the name shown, and those the index found; or,
+     * while Advanced is chosen, the members among the concepts its clauses match.
+     */
     private void keep() {
+        if (advanced.get()) {
+            LongSet matched = advancedKept.get();
+            shown.setPredicate(matched == null ? null : member -> matched.contains(member.nid()));
+            say();
+            return;
+        }
         String text = wanted();
         Found also = found;
         shown.setPredicate(text.isEmpty() ? null
@@ -284,20 +418,23 @@ public final class ConceptSetMemberList extends VBox {
     private void say() {
         int all = members.size();
         int kept = shown.size();
-        String line = reading ? READING : all > 0 && kept == 0 ? NONE_FOUND : null;
+        boolean byClauses = advanced.get();
+        String line = reading ? READING : all > 0 && kept == 0 ? (byClauses ? NONE_MATCH : NONE_FOUND) : null;
         message.setText(line == null ? "" : line);
         message.setVisible(line != null);
         message.setManaged(line != null);
         list.setVisible(line == null);
         list.setManaged(line == null);
         search.setDisable(reading);
+        searchKind.setDisable(reading);
         String said = reading || all == 0 ? ""
                 : kept == all ? ORDER
                 : String.format("%,d of %,d", kept, all) + " · " + ORDER;
-        if (!said.isEmpty() && found != null && found.cut()) {
+        if (!said.isEmpty() && !byClauses && found != null && found.cut()) {
             said += " · the text index gave only its first matches";
         }
-        summary.setText(said);
+        String working = byClauses ? advancedSays.get() : null;
+        summary.setText(working == null || working.isBlank() || reading ? said : working);
     }
 
     /*=========================================================================*

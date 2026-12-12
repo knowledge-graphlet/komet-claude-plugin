@@ -26,6 +26,7 @@ import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
@@ -45,8 +46,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import network.ike.foundation.ike.bindings.IkeConcept;
+import network.ike.komet.claude.conceptset.ConceptSetMemberExport;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
@@ -74,7 +77,9 @@ import network.ike.komet.claude.conceptset.text.EclRefusal;
 import network.ike.komet.claude.conceptset.text.EclWriter;
 import network.ike.komet.document.ComponentText;
 
+import java.io.File;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -161,6 +166,10 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             IkeConcept.MODERATE_HISTORY_PROFILE, IkeConcept.MAXIMUM_HISTORY_PROFILE);
     /** Said in place of a count until there is a complete specification to count the members of. */
     static final String COUNTED_WHEN_COMPLETE = "The members are counted once the specification is complete.";
+    /** The next step of a search within the members once every clause is complete. */
+    static final String NEXT_WHEN_SEARCH_COMPLETE = "Next: add a clause, or the search is complete as it is.";
+    /** Said beside the switch of the list's search while the clauses of the advanced search are worked out. */
+    static final String WORKING_OUT_WITHIN = "Working out which members match…";
     /** Said by Save members… for a specification that is of no named set. */
     static final String NAME_THE_SET_TO_SAVE = "This specification is of no named set yet, so there is nowhere to save"
             + " its members. Name the set first.";
@@ -192,6 +201,29 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private final Label saveSays;
     private final Button saveButton;
     private final Button saveCancel;
+    /** Asks where a file of the members goes, and writes it: tab-separated text, a line for each member. */
+    private final Button exportMembers;
+    /** What the last export wrote and where, or why it wrote nothing. */
+    private final Label exportSays;
+    /** Set when the export last started is no longer wanted. */
+    private AtomicBoolean exportCancelled = new AtomicBoolean();
+    /** True while the members are being written to a file. */
+    private boolean exporting;
+    /** The members the export line is about; the line goes when the members are others. */
+    private ConceptSetSpecificationResult exportedFor;
+    /** Where the last file of members went, offered for the next one of the session. */
+    private static volatile File lastExportFolder;
+    /**
+     * The editor of the advanced search within the members: clauses as the specification's own,
+     * made when Advanced is first chosen in the list. Null until then.
+     */
+    private ConceptSetSpecificationControl within;
+    /** One supplier, kept: the list makes its editor again whenever it is given another. */
+    private final Supplier<Node> withinEditor = this::makeWithin;
+    /** The clauses and the evaluator of the advanced search now shown or running. */
+    private DiTreeEntity withinTree;
+    private ConceptSetSpecificationEvaluator withinBy;
+    private AtomicBoolean withinCancelled = new AtomicBoolean();
     /** Set when the work the save panel last started is no longer wanted. */
     private AtomicBoolean saveCancelled = new AtomicBoolean();
     /** The members the save panel is open for. */
@@ -299,8 +331,21 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
                 + " member, which Member of and other tools read without working the specification out again."));
         saveMembers.setOnAction(e -> openSave());
         showing(saveMembers, false);
-        countBox = new HBox(8, countLabel, showSelection, saveMembers);
+        exportMembers = new Button("Export…");
+        exportMembers.getStyleClass().add("ec-export-members");
+        exportMembers.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(exportMembers, new Tooltip("Writes these members to a file of tab-separated text: a line for"
+                + " each member, with its public identifier, its name and whether it is active, under lines that say"
+                + " which specification and view they came from."));
+        exportMembers.setOnAction(e -> askExport());
+        showing(exportMembers, false);
+        countBox = new HBox(8, countLabel, showSelection, saveMembers, exportMembers);
         countBox.setAlignment(Pos.CENTER_LEFT);
+        exportSays = new Label();
+        exportSays.getStyleClass().addAll("ec-count", "ec-export-says");
+        exportSays.setWrapText(true);
+        exportSays.setMinHeight(Region.USE_PREF_SIZE);
+        showing(exportSays, false);
         // The members are the members under a view: its path, position, modules and allowed states
         // are said under the count, named as the view's STAMP coordinate menu names them.
         stampLabel = new Label();
@@ -351,7 +396,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         showing(savePanel, false);
 
         VBox statusBox = new VBox(readOnlyLabel, missingLabel, refusalLabel, eclBox, countBox, stampLabel,
-                savePanel, memberList);
+                exportSays, savePanel, memberList);
         statusBox.getStyleClass().add("ec-status");
         mainContainer.getChildren().add(statusBox);
 
@@ -363,6 +408,14 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         control.selectionProperty().subscribe(this::showCount);
         showSelection.selectedProperty().subscribe(() -> showCount(control.getSelection()));
         control.memberSaverProperty().subscribe(() -> showCount(control.getSelection()));
+        control.memberExporterProperty().subscribe(() -> showCount(control.getSelection()));
+        // The advanced search of the list is worked out by the evaluator the members are, so under the same view.
+        memberList.advancedProperty().subscribe((was, is) -> searchWithin());
+        control.evaluatorProperty().subscribe((was, is) -> searchWithin());
+        control.componentSlotFactoryProperty().subscribe((was, is) -> offerWithin());
+        control.componentItemResolverProperty().subscribe((was, is) -> offerWithin());
+        control.searchWithinProperty().subscribe((was, is) -> rebuildTree(control.getValue()));
+        offerWithin();
         ready = true;
         // The tree is drawn again without its editing parts while there is a reason it is read-only.
         showReadOnly(control.getReadOnlyReason());
@@ -381,6 +434,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     public void dispose() {
         countCancelled.set(true);
         saveCancelled.set(true);
+        exportCancelled.set(true);
+        withinCancelled.set(true);
         memberList.clear();
         super.dispose();
     }
@@ -705,6 +760,14 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         showing(showSelection, result != null && result.size() > 0);
         // A set counted to have no members is saved too: it retires the members a saved set has.
         showing(saveMembers, result != null && getSkinnable() != null && ecControl().getMemberSaver() != null);
+        showing(exportMembers, result != null && result.size() > 0 && getSkinnable() != null
+                && ecControl().getMemberExporter() != null);
+        if (result != exportedFor && !exporting) {
+            // what an export said was of other members than these
+            exportedFor = null;
+            exportSays.setText("");
+            showing(exportSays, false);
+        }
         if (savePanel.isVisible() && result != saveFor && !saving && !saveSaid) {
             // the members the panel was opened for are not the members now
             closeSave();
@@ -732,6 +795,183 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             listedBy = names;
             memberList.show(result.conceptNids().toArray(), names == null ? ComponentText::identifier : names);
         }
+    }
+
+    /*=========================================================================*
+     *                                                                         *
+     * The advanced search within the members                                  *
+     *                                                                         *
+     *=========================================================================*/
+
+    /** True for the editor of a search within the members of a set: it words its lines for a search. */
+    private boolean within() {
+        return getSkinnable() != null && ecControl().isSearchWithin();
+    }
+
+    /**
+     * Offers the list of members its advanced search where this editor could edit one: where it
+     * has what a chip's search and a concept's name are made by. The editor of a search offers
+     * none of its own. A specification that is read-only here, as while someone else's edit of it
+     * is waiting, is still searched within: the search is written nowhere.
+     */
+    private void offerWithin() {
+        ConceptSetSpecificationControl control = ecControl();
+        boolean can = control != null && !control.isSearchWithin()
+                && control.getComponentSlotFactory() != null && control.getComponentItemResolver() != null;
+        memberList.advancedEditorProperty().set(can ? withinEditor : null);
+    }
+
+    /**
+     * Makes the editor of the advanced search (KEC, 2026-12-11): a concept set specification that
+     * is applied within the members, built with the clause editor a specification is built with.
+     * It reads names and searches for concepts as this editor does. It is of no set and is stored
+     * nowhere, so it has no title, no ECL text and no count of its own; the list says how many
+     * members it keeps.
+     */
+    private Node makeWithin() {
+        ConceptSetSpecificationControl outer = ecControl();
+        ConceptSetSpecificationControl editor = new ConceptSetSpecificationControl();
+        editor.setSearchWithin(true);
+        editor.setTitleVisible(false);
+        editor.componentItemResolverProperty().bind(outer.componentItemResolverProperty());
+        editor.descriptionResolverProperty().bind(outer.descriptionResolverProperty());
+        editor.definitionResolverProperty().bind(outer.definitionResolverProperty());
+        editor.componentSlotFactoryProperty().bind(outer.componentSlotFactoryProperty());
+        editor.setMaxWidth(Double.MAX_VALUE);
+        editor.setValue(ConceptSetSpecificationControl.emptySpecification());
+        editor.valueProperty().subscribe((was, is) -> searchWithin());
+        within = editor;
+        Button again = new Button("Start the search again");
+        again.getStyleClass().add("ec-search-start-again");
+        Tooltip.install(again, new Tooltip("Take every clause out of the search; every member is listed again"));
+        again.setOnAction(e -> editor.clear());
+        VBox box = new VBox(4, editor, again);
+        box.getStyleClass().add("ec-search-within-editor");
+        return box;
+    }
+
+    /**
+     * Works out, off the application thread, which concepts the clauses of the advanced search
+     * match under the view, and gives them to the list, which keeps the members among them. While
+     * the clauses are not complete, or Advanced is not chosen, the list keeps every member. A
+     * search still running for earlier clauses is cancelled.
+     */
+    private void searchWithin() {
+        ConceptSetSpecificationControl editor = within;
+        ConceptSetSpecificationEvaluator evaluator = getSkinnable() == null ? null : ecControl().getEvaluator();
+        DiTreeEntity clauses = editor == null || evaluator == null || !memberList.advancedProperty().get()
+                ? null : editor.getValue();
+        if (clauses != null && (!isSpecification(clauses.root()) || clauses.successors(clauses.root()).isEmpty()
+                || !new ConceptSetSpecificationBuilder(clauses).completeness().isEmpty())) {
+            clauses = null;
+        }
+        if (clauses == withinTree && evaluator == withinBy) {
+            return;
+        }
+        DiTreeEntity tree = clauses;
+        withinTree = tree;
+        withinBy = evaluator;
+        withinCancelled.set(true);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        withinCancelled = cancelled;
+        if (tree == null) {
+            memberList.advancedSaysProperty().set(null);
+            memberList.advancedKeptProperty().set(null);
+            return;
+        }
+        memberList.advancedSaysProperty().set(WORKING_OUT_WITHIN);
+        Thread.ofVirtual().name("concept-set-member-search-within").start(() -> {
+            try {
+                ConceptSetSpecificationResult matched = evaluator.evaluate(tree, cancelled::get);
+                Platform.runLater(() -> {
+                    if (!cancelled.get()) {
+                        memberList.advancedSaysProperty().set(null);
+                        memberList.advancedKeptProperty().set(matched.conceptNids());
+                    }
+                });
+            } catch (CancellationException stopped) {
+                // later clauses are being worked out in their place
+            } catch (RuntimeException notWorkedOut) {
+                Platform.runLater(() -> {
+                    if (!cancelled.get()) {
+                        memberList.advancedKeptProperty().set(null);
+                        memberList.advancedSaysProperty().set("Not worked out: " + notWorkedOut.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    /*=========================================================================*
+     *                                                                         *
+     * Writing the members to a file                                           *
+     *                                                                         *
+     *=========================================================================*/
+
+    /** Asks a person where the file of the members goes, and writes it there. */
+    private void askExport() {
+        ConceptSetSpecificationControl control = ecControl();
+        ConceptSetMemberExporter exporter = control.getMemberExporter();
+        if (exporter == null || control.getSelection() == null || exporting) {
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export the members");
+        chooser.setInitialFileName(exporter.fileName());
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Tab-separated text", "*.tsv", "*.txt"));
+        File folder = lastExportFolder;
+        if (folder != null && folder.isDirectory()) {
+            chooser.setInitialDirectory(folder);
+        }
+        Scene scene = control.getScene();
+        File file = chooser.showSaveDialog(scene == null ? null : scene.getWindow());
+        if (file != null) {
+            lastExportFolder = file.getParentFile();
+            exportTo(file.toPath());
+        }
+    }
+
+    /**
+     * Writes the members to a file, off the application thread, and says under the count what was
+     * written and where, or why nothing was.
+     *
+     * @param file the file to write; one that is there already is replaced
+     * @return true when the export was started
+     */
+    boolean exportTo(Path file) {
+        ConceptSetSpecificationControl control = ecControl();
+        ConceptSetMemberExporter exporter = control.getMemberExporter();
+        ConceptSetSpecificationResult members = control.getSelection();
+        if (file == null || exporter == null || members == null || exporting) {
+            return false;
+        }
+        exporting = true;
+        exportedFor = members;
+        exportMembers.setDisable(true);
+        exportSays.setText("Writing the members to " + file.getFileName() + "…");
+        showing(exportSays, true);
+        String ecl = control.getEclText();
+        LongFunction<String> resolver = control.getDescriptionResolver();
+        LongFunction<String> names = resolver == null ? ComponentText::identifier : resolver;
+        AtomicBoolean cancelled = new AtomicBoolean();
+        exportCancelled = cancelled;
+        Thread.ofVirtual().name("concept-set-member-export").start(() -> {
+            ConceptSetMemberExport.Exported exported;
+            try {
+                exported = exporter.export(file, members, ecl, names, cancelled::get);
+            } catch (RuntimeException e) {
+                exported = new ConceptSetMemberExport.Exported(false, "The members could not be written: "
+                        + e.getMessage());
+            }
+            ConceptSetMemberExport.Exported outcome = exported;
+            Platform.runLater(() -> {
+                exporting = false;
+                exportMembers.setDisable(false);
+                exportSays.setText(outcome.message());
+                showing(exportSays, true);
+            });
+        });
+        return true;
     }
 
     /*=========================================================================*
@@ -1401,7 +1641,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
                 ConceptSetSpecificationSemantic.SET_OR), this::nameOfMeaning, join, this::chooseJoin);
         // The joining set's control is the one a set of operands has; a choice held for later has its own.
         joinChoice.getStyleClass().addAll(top != null ? "ec-and-or" : "ec-held-join", "ec-join");
-        Label sentence = new Label(joinSentence(join));
+        Label sentence = new Label(joinSentence(join, within()));
         sentence.getStyleClass().add("ec-join-sentence");
         sentence.setWrapText(true);
         sentence.setMinHeight(Region.USE_PREF_SIZE);
@@ -1414,8 +1654,23 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
 
     /** What Set AND or Set OR at the top does, in a sentence. */
     static String joinSentence(ConceptSetSpecificationSemantic join) {
-        return join == ConceptSetSpecificationSemantic.SET_OR
-                ? "A concept is in the set when any clause matches it."
+        return joinSentence(join, false);
+    }
+
+    /**
+     * What Set AND or Set OR at the top does, in a sentence: of a set, which concepts are in it;
+     * of a search within the members of a set, which members are listed.
+     *
+     * @param join   Set AND or Set OR
+     * @param within true for the editor of a search within the members
+     */
+    static String joinSentence(ConceptSetSpecificationSemantic join, boolean within) {
+        boolean any = join == ConceptSetSpecificationSemantic.SET_OR;
+        if (within) {
+            return any ? "A member is listed when any clause matches it."
+                    : "A member is listed when every clause matches it.";
+        }
+        return any ? "A concept is in the set when any clause matches it."
                 : "A concept is in the set when every clause matches it.";
     }
 
@@ -1440,7 +1695,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         if (top != null && clauses.size() < 2) {
             return "Next: add a clause.";
         }
-        return NEXT_WHEN_COMPLETE;
+        return within() ? NEXT_WHEN_SEARCH_COMPLETE : NEXT_WHEN_COMPLETE;
     }
 
     static String searchStep(int clause) {

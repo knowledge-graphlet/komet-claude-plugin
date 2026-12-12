@@ -122,6 +122,16 @@
 .concept-set-specification-control .ec-member-search {
     -fx-font-size: 0.916667em;
 }
+/* The advanced search within the members: clauses, set apart from the specification's own above. */
+.concept-set-specification-control .ec-search-within {
+    -fx-padding: 4 0 4 0;
+}
+.concept-set-specification-control .ec-search-within-editor {
+    -fx-padding: 6 8 6 8;
+    -fx-background-color: #b8c1d0, #F7F8FA;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4;
+}
 .concept-set-specification-control .ec-member-message {
     -fx-padding: 4 0 4 0;
 }
@@ -136,6 +146,8 @@
 .concept-set-specification-control .ec-paste-button,
 .concept-set-specification-control .ec-show-selection,
 .concept-set-specification-control .ec-save-members,
+.concept-set-specification-control .ec-export-members,
+.concept-set-specification-control .ec-search-start-again,
 .concept-set-specification-control .ec-save-button,
 .concept-set-specification-control .ec-save-cancel {
     -fx-font-size: 0.916667em;

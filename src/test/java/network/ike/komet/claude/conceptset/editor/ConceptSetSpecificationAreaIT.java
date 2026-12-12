@@ -67,6 +67,7 @@ import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationTools;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetMembers.Member;
+import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 import network.ike.komet.claude.conceptset.text.EclReader;
 import network.ike.komet.claude.conceptset.text.EclWriter;
@@ -81,8 +82,12 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -823,6 +828,175 @@ class ConceptSetSpecificationAreaIT {
         assertTrue(onFx(() -> saveButton(area).isDisabled() && saveTo(area).getItems().isEmpty()));
         fx(() -> saveCancel(area).fire());
         assertFalse(onFx(() -> savePanel(area).isVisible()));
+    }
+
+    @Test
+    void exportWritesTheMembersToAFileUnderLinesThatSayWhichSpecificationAndViewTheyCameFrom(@TempDir Path folder)
+            throws Exception {
+        EntityFacade concept = described("Exported from the editor", State.ACTIVE);
+        ConceptSetSpecificationArea area = area();
+        // Nothing is worked out yet: there is nothing to write, and no export is offered.
+        assertFalse(onFx(() -> area.fxObject().lookup(".ec-export-members").isVisible()));
+        assertFalse(onFx(() -> area.editor().exportMembers(folder.resolve("nothing.tsv"))));
+        fx(() -> area.editor().replace(read(properties())));
+        fx(() -> area.show(concept));
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        Button export = onFx(() -> (Button) area.fxObject().lookup(".ec-export-members"));
+        assertEquals("Export…", onFx(export::getText));
+        assertTrue(onFx(export::isVisible), "a counted set offers to write its members to a file");
+        assertEquals("", onFx(() -> exportSays(area)));
+        assertEquals("Exported from the editor members.tsv", onFx(() -> area.editor().getMemberExporter().fileName()),
+                "the file is offered under the name of the set");
+        // The names are read once the members are listed; the file has them whether they are listed or not.
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+        await("the names of the members", () -> members(area).getShown().size() == 4);
+        List<Member> byName = onFx(() -> List.copyOf(members(area).getShown()));
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+        assertEquals(List.of(), onFx(() -> listed(area)));
+
+        // What Export… does once a person has said where the file goes.
+        Path file = folder.resolve("members.tsv");
+        assertTrue(onFx(() -> area.editor().exportMembers(file)));
+        await("the export says what it wrote", () -> exportSays(area).startsWith("Wrote "));
+
+        assertEquals("Wrote 4 members to members.tsv, in " + folder.toAbsolutePath() + ".", onFx(() -> exportSays(area)));
+        assertFalse(onFx(export::isDisabled));
+        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        assertEquals(11, lines.size(), String.join("\n", lines));
+        assertTrue(lines.get(0).startsWith("# Members of a concept set, written by Komet on "), lines.get(0));
+        assertEquals("# Set: Exported from the editor", lines.get(1));
+        // The specification is still the person's unpublished change, and the file says so.
+        String specification = ComponentText.publicIdKey(head(concept).publicId());
+        assertEquals("# Specification: " + specification + ", a version not yet published", lines.get(2));
+        assertEquals("# ECL text: " + onFx(() -> area.editor().getEclText()), lines.get(3));
+        assertEquals("# View: " + countedUnder(area), lines.get(4));
+        assertEquals("# Members: 4", lines.get(5));
+        assertEquals("Public identifier\tName\tStatus", lines.get(6));
+        // A line a member, in the order of the list: its public identifier, the name its row shows, its status.
+        for (int row = 0; row < 4; row++) {
+            Member member = byName.get(row);
+            assertEquals(ComponentText.publicIdKey(member.nid()).orElseThrow() + "\t" + member.name() + "\tActive",
+                    lines.get(7 + row));
+            assertFalse(lines.get(7 + row).contains(Long.toString(member.nid())), "a line names no nid");
+        }
+
+        // Published, the file says which version of the specification the members are of.
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        Path again = folder.resolve("published.tsv");
+        assertTrue(onFx(() -> area.editor().exportMembers(again)));
+        await("the export says what it wrote", () -> exportSays(area).startsWith("Wrote 4 members to published.tsv"));
+        List<String> published = Files.readAllLines(again, StandardCharsets.UTF_8);
+        assertTrue(published.get(2).matches("# Specification: " + specification
+                + ", the version of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC"), published.get(2));
+        assertEquals(lines.subList(3, 11), published.subList(3, 11));
+
+        // What the export said was of these members: it goes when the specification is another.
+        String wider = "(" + properties() + " OR " + values() + ")";
+        int more = new ConceptSetSpecificationEvaluator(view).evaluate(read(wider)).size();
+        assertTrue(more > 4, more + " members");
+        assertTrue(onFx(() -> area.editor().replace(read(wider))));
+        await("the members are counted again", () -> counted(area).equals(more + " members"));
+        assertEquals("", onFx(() -> exportSays(area)));
+    }
+
+    @Test
+    void theAdvancedSearchKeepsTheMembersThatItsClausesMatch() throws Exception {
+        ConceptSetSpecificationEvaluator evaluator = new ConceptSetSpecificationEvaluator(view);
+        int both = evaluator.evaluate(read("(" + properties() + " OR " + values() + ")")).size();
+        int values = evaluator.evaluate(read(values())).size();
+        assertTrue(values > 0 && values < both, values + " of " + both);
+        ConceptSetSpecificationArea area = area();
+        assertTrue(onFx(() -> area.editor().replace(read("(" + properties() + " OR " + values() + ")"))));
+        await("the members are counted", () -> counted(area).equals(both + " members"));
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+        await("the members are listed", () -> listed(area).size() == both);
+        List<String> all = onFx(() -> listed(area));
+        String specification = shown(area);
+
+        // The list starts on the simple search, with a switch to the advanced one.
+        assertTrue(onFx(() -> area.fxObject().lookup(".ec-search-kind").isVisible()));
+        assertTrue(onFx(() -> ((ToggleButton) area.fxObject().lookup(".ec-search-simple")).isSelected()));
+        assertNull(onFx(() -> within(area)), "the editor of the advanced search is not made until it is asked for");
+
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-search-advanced")).fire());
+
+        // Advanced: clauses as the specification's own, in the field's place, worded for a search.
+        await("the editor of the advanced search", () -> {
+            rows(area);
+            return within(area) != null && within(area).getSkin() != null && within(area).lookup(".ec-next") != null;
+        });
+        ConceptSetSpecificationControl within = onFx(() -> within(area));
+        assertTrue(onFx(within::isSearchWithin));
+        assertFalse(onFx(within::isTitleVisible), "a search has no title of its own");
+        assertFalse(onFx(() -> area.fxObject().lookup(".ec-member-search").isVisible()));
+        assertEquals("A member is listed when every clause matches it.",
+                onFx(() -> ((Label) within.lookup(".ec-join-sentence")).getText()));
+        assertEquals("Next: search for the concept of clause 1.", onFx(() -> ((Label) within.lookup(".ec-next")).getText()));
+        assertEquals(all, onFx(() -> listed(area)), "with no clause yet, every member is listed");
+        assertEquals("A–Z", onFx(() -> summary(area)));
+
+        // A clause, built as a specification's is: the members it matches are kept.
+        assertTrue(onFx(() -> within.replace(read(values()))), "the search takes the clause");
+        await("the members the clause matches", () -> listed(area).size() == values);
+        assertEquals(String.format("%,d of %,d · A–Z", values, both), onFx(() -> summary(area)));
+        assertTrue(all.containsAll(onFx(() -> listed(area))));
+        assertEquals("Next: add a clause, or the search is complete as it is.",
+                onFx(() -> ((Label) within.lookup(".ec-next")).getText()));
+        // The search is of the members only: the set and its count are as they were, and nothing is written.
+        assertEquals(both + " members", onFx(() -> counted(area)));
+        assertEquals(specification, shown(area));
+        assertFalse(onFx(() -> within.lookup(".ec-export-members").isVisible()
+                || within.lookup(".ec-show-selection").isVisible()), "a search has no count, list or export of its own");
+
+        // Simple again: the clause no longer counts; Advanced again: it is as it was left.
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-search-simple")).fire());
+        assertEquals(all, onFx(() -> listed(area)));
+        assertTrue(onFx(() -> area.fxObject().lookup(".ec-member-search").isVisible()));
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-search-advanced")).fire());
+        await("the members the clause matches", () -> listed(area).size() == values);
+
+        // The clause is applied to whatever the set's members are: a set of the values alone keeps all of them.
+        assertTrue(onFx(() -> area.editor().replace(read(values()))));
+        await("the members are counted again", () -> counted(area).equals(values + " members"));
+        await("the members are listed again", () -> listed(area).size() == values);
+        assertEquals("A–Z", onFx(() -> summary(area)));
+        // And a set none of whose members the clause matches says so in place of the rows.
+        assertTrue(onFx(() -> area.editor().replace(read(properties()))));
+        await("no member matches", () -> counted(area).equals("4 members") && !memberMessage(area).isEmpty());
+        assertEquals("No member matches the clauses.", onFx(() -> memberMessage(area)));
+        assertEquals("0 of 4 · A–Z", onFx(() -> summary(area)));
+
+        // Start again takes every clause out, and every member is listed.
+        fx(() -> ((Button) area.fxObject().lookup(".ec-search-start-again")).fire());
+        await("every member is listed", () -> members(area).getShown().size() == 4);
+        assertEquals("A–Z", onFx(() -> summary(area)));
+    }
+
+    /** The editor of the advanced search within the members, or null before it is made; read on the application thread. */
+    private static ConceptSetSpecificationControl within(ConceptSetSpecificationArea area) {
+        return (ConceptSetSpecificationControl) members(area).lookup(".ec-search-within .concept-set-specification-control");
+    }
+
+    /**
+     * The line the list of members says in place of its rows, empty when the rows are shown; read
+     * on the application thread. The line is the list's own child: the editor of the advanced
+     * search, inside the list, has a list of its own that is never shown.
+     */
+    private static String memberMessage(ConceptSetSpecificationArea area) {
+        return members(area).getChildrenUnmodifiable().stream()
+                .filter(child -> child.getStyleClass().contains("ec-member-message")).map(Label.class::cast)
+                .filter(Label::isVisible).map(Label::getText).findFirst().orElse("");
+    }
+
+    /** What the list of members says beside its search; read on the application thread. */
+    private static String summary(ConceptSetSpecificationArea area) {
+        return ((Label) members(area).lookup(".ec-member-summary")).getText();
+    }
+
+    /** What the last export said, empty when nothing is said; read on the application thread. */
+    private static String exportSays(ConceptSetSpecificationArea area) {
+        Label says = (Label) area.fxObject().lookup(".ec-export-says");
+        return says == null || !says.isVisible() || says.getText() == null ? "" : says.getText();
     }
 
     /** The memberships of a set's pattern that have a version; none when the store has no such pattern. */
