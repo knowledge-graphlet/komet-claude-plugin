@@ -15,8 +15,9 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
-import dev.ikm.tinkar.common.id.LongIdCollection;
 import dev.ikm.tinkar.coordinate.logic.PremiseType;
+import dev.ikm.tinkar.coordinate.navigation.calculator.ConceptBitSet;
+import dev.ikm.tinkar.coordinate.navigation.calculator.NavigationHierarchy;
 import dev.ikm.tinkar.coordinate.stamp.StateSet;
 import dev.ikm.tinkar.coordinate.stamp.calculator.Latest;
 import dev.ikm.tinkar.coordinate.view.ViewCoordinateRecord;
@@ -38,8 +39,6 @@ import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationExpression;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationRefusal;
 import org.eclipse.collections.api.factory.primitive.LongSets;
-import org.eclipse.collections.api.set.primitive.LongSet;
-import org.eclipse.collections.api.set.primitive.MutableLongSet;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -52,7 +51,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -60,16 +58,20 @@ import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 import java.util.stream.Gatherers;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
  * Evaluates a concept set specification: a specification and a view give a set of concepts
  * (IKE-Network/ike-issues#1445). No JavaFX; a run can be cancelled.
  *
- * <p>Every vertex yields a concept set, so the evaluation is one walk of the tree.
+ * <p>Every vertex yields a concept set, so the evaluation is one walk of the tree. A set is kept as
+ * one bit for each concept ({@link ConceptBitSet}), so Set AND, Set OR and a set less another are
+ * worked out a machine word at a time.
  * <ul>
- * <li>A hierarchy operator, and Top of and Bottom of, ask the view's navigation, walked with every
- *     status allowed.</li>
+ * <li>A hierarchy operator, and Top of and Bottom of, ask the hierarchy the view's navigation holds
+ *     in memory ({@link NavigationHierarchy}), with every status allowed. The hierarchy is walked
+ *     once from all the concepts an operand yields, and not once from each of them.</li>
  * <li>Member of reference set reads the membership semantics of the reference sets its operand
  *     names; Reference set containing any of reads them the other way. A reference set is a
  *     pattern whose purpose is Set membership, and the concept that names it is the pattern's
@@ -77,7 +79,8 @@ import java.util.stream.Stream;
  * <li>An attribute refinement, a count over one and an attribute group test a concept's inferred
  *     definition ({@link ConceptDefinition}). In a Set AND they test the concepts its other
  *     operands yield, and not every concept; standing alone they test every concept the view
- *     sees. The definitions are read on virtual threads, a limited number at once.</li>
+ *     sees. The definitions are read on virtual threads, a limited number at once, each taking a
+ *     share of the concepts at a time.</li>
  * <li>A status filter stands in place of the view's statuses: what it filters is evaluated with
  *     every status allowed, and the concepts whose latest version has an allowed status are kept.
  *     A module filter and a path filter keep the concepts whose latest version under the view is
@@ -159,9 +162,9 @@ public final class ConceptSetSpecificationEvaluator {
         }
         Run run = new Run(cancelled);
         ConceptSetSpecification.Root root = ConceptSetSpecificationExpression.from(tree).root();
-        LongSet concepts = run.concepts(root, new Scope(view, false, run));
+        ConceptBitSet concepts = run.concepts(root, new Scope(view, false, run));
         run.check();
-        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.ofAll(concepts));
+        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.of(concepts.toArray()));
     }
 
     // ── The view a part of the tree is evaluated under ───────────────────────
@@ -175,7 +178,7 @@ public final class ConceptSetSpecificationEvaluator {
         private final boolean everyStatus;
         private final Run run;
         private final Map<Long, OptionalLong> referenceSetOfPattern = new ConcurrentHashMap<>();
-        private LongSet all;
+        private ConceptBitSet all;
         private Scope open;
         private boolean patternsRead;
 
@@ -212,18 +215,11 @@ public final class ConceptSetSpecificationEvaluator {
 
         /**
          * Of some concepts, those this view sees: the ones whose latest version has a status it
-         * allows. Each concept's latest version is read once, several at a time.
+         * allows. Where every concept the view sees is already known, that is the concepts in both
+         * sets; otherwise each concept's latest version is read once, several at a time.
          */
-        LongSet seen(LongSet concepts) {
-            MutableLongSet kept = LongSets.mutable.empty();
-            Arrays.stream(concepts.toArray()).boxed()
-                    .gather(ConceptSetGatherers.untilCancelled(run.cancelled))
-                    .gather(Gatherers.mapConcurrent(READERS,
-                            nid -> sees(nid) ? Optional.of(nid) : Optional.<Long>empty()))
-                    .flatMap(Optional::stream)
-                    .forEach(kept::add);
-            run.check();
-            return kept;
+        ConceptBitSet seen(ConceptBitSet concepts) {
+            return all != null ? concepts.and(all) : run.select(concepts, this::sees);
         }
 
         /** The latest version of a concept under this view, when it sees one. */
@@ -236,18 +232,19 @@ public final class ConceptSetSpecificationEvaluator {
         }
 
         /** Every concept this view sees: what Any concept yields. */
-        LongSet all() {
+        ConceptBitSet all() {
             if (all == null) {
-                Set<Long> seen = ConcurrentHashMap.newKeySet();
+                ConceptBitSet every = ConceptBitSet.empty();
                 EntityService.get().forEachConceptEntity(concept -> {
                     if (!run.cancelled.getAsBoolean() && !concept.versions().isEmpty()
                             && view.latest(concept.nid()).isPresent()) {
-                        seen.add(concept.nid());
+                        // the pass may call from several threads; a set is built by one at a time
+                        synchronized (every) {
+                            every.add(concept.nid());
+                        }
                     }
                 });
                 run.check();
-                MutableLongSet every = LongSets.mutable.empty();
-                seen.forEach(every::add);
                 all = every;
             }
             return all;
@@ -270,7 +267,7 @@ public final class ConceptSetSpecificationEvaluator {
         }
 
         /** The patterns that are the reference sets some concepts name; every reference set for null. */
-        List<Long> referenceSetPatterns(LongSet names) {
+        List<Long> referenceSetPatterns(ConceptBitSet names) {
             if (!patternsRead) {
                 EntityService.get().forEachPatternEntity(pattern -> referenceSetOf(pattern.nid()));
                 patternsRead = true;
@@ -289,6 +286,9 @@ public final class ConceptSetSpecificationEvaluator {
     // ── One run ──────────────────────────────────────────────────────────────
 
     private static final class Run {
+        /** How many concepts a reader is given at a time. */
+        private static final int SHARE = 512;
+
         private final BooleanSupplier cancelled;
 
         Run(BooleanSupplier cancelled) {
@@ -302,13 +302,44 @@ public final class ConceptSetSpecificationEvaluator {
         }
 
         /**
+         * The concepts of a set that pass a test. The set is dealt out in shares, and a limited
+         * number of virtual threads each ask the test of a share at a time, so a test that reads the
+         * store reads for several concepts at once.
+         */
+        ConceptBitSet select(ConceptBitSet concepts, LongPredicate keep) {
+            long[] nids = concepts.toArray();
+            ConceptBitSet kept = ConceptBitSet.empty();
+            IntStream.range(0, (nids.length + SHARE - 1) / SHARE).boxed()
+                    .gather(ConceptSetGatherers.untilCancelled(cancelled))
+                    .gather(Gatherers.mapConcurrent(READERS, share -> {
+                        int from = share * SHARE;
+                        int to = Math.min(nids.length, from + SHARE);
+                        long[] passed = new long[to - from];
+                        int count = 0;
+                        for (int i = from; i < to && !cancelled.getAsBoolean(); i++) {
+                            if (keep.test(nids[i])) {
+                                passed[count++] = nids[i];
+                            }
+                        }
+                        return Arrays.copyOf(passed, count);
+                    }))
+                    .forEach(passed -> {
+                        for (long nid : passed) {
+                            kept.add(nid);
+                        }
+                    });
+            check();
+            return kept;
+        }
+
+        /**
          * The concepts a vertex yields. The set is not changed by its caller.
          *
          * <p>Under a view that does not allow every status, a vertex that does more than combine or
          * narrow its operands is worked out with every status allowed, and the concepts the view
          * sees are kept: the view's statuses decide what is kept and never what is matched.
          */
-        LongSet concepts(ConceptSetSpecification vertex, Scope scope) {
+        ConceptBitSet concepts(ConceptSetSpecification vertex, Scope scope) {
             check();
             if (isTest(vertex)) {
                 // The definitions are read, and the values they are tested against found, with every
@@ -330,7 +361,7 @@ public final class ConceptSetSpecificationEvaluator {
                 case ConceptSetSpecification.Root root -> concepts(child(root.expression(), root), scope);
                 case ConceptSetSpecification.ConceptReference reference -> {
                     long nid = reference.concept().orElseThrow(() -> incomplete(reference)).nid();
-                    yield scope.sees(nid) ? LongSets.immutable.of(nid) : LongSets.immutable.empty();
+                    yield scope.sees(nid) ? ConceptBitSet.of(nid) : ConceptBitSet.empty();
                 }
                 case ConceptSetSpecification.AnyConcept _ -> scope.all();
                 case ConceptSetSpecification.Hierarchy hierarchy -> hierarchy(hierarchy, scope, scope);
@@ -340,9 +371,16 @@ public final class ConceptSetSpecificationEvaluator {
                         : members(membership, scope);
                 case ConceptSetSpecification.SetOperation set -> set.and() ? conjunction(set, scope) : union(set, scope);
                 case ConceptSetSpecification.Difference difference -> {
-                    LongSet from = concepts(child(difference.from(), difference), scope);
-                    LongPredicate without = membership(child(difference.without(), difference), scope);
-                    yield from.reject(without::test);
+                    ConceptBitSet from = concepts(child(difference.from(), difference), scope);
+                    ConceptSetSpecification without = child(difference.without(), difference);
+                    if (without instanceof ConceptSetSpecification.AnyConcept
+                            || without instanceof ConceptSetSpecification.Difference
+                            || (without instanceof ConceptSetSpecification.SetOperation set && !isTest(set))) {
+                        // asked of each concept, so that Any concept inside it is never counted out
+                        LongPredicate taken = membership(without, scope);
+                        yield from.select(nid -> !taken.test(nid));
+                    }
+                    yield from.andNot(concepts(without, scope));
                 }
                 case ConceptSetSpecification.Projection projection -> projection(projection, scope);
                 case ConceptSetSpecification.HistoryExtension history -> throw new ConceptSetSpecificationRefusal(
@@ -405,57 +443,48 @@ public final class ConceptSetSpecificationEvaluator {
          * @param kept the scope whose view decides which of the concepts reached are yielded; it is
          *             {@code open} itself inside a status filter
          */
-        private LongSet hierarchy(ConceptSetSpecification.Hierarchy operator, Scope open, Scope kept) {
+        private ConceptBitSet hierarchy(ConceptSetSpecification.Hierarchy operator, Scope open, Scope kept) {
             ConceptSetSpecification operand = child(operator.operand(), operator);
+            NavigationHierarchy navigation = open.view.hierarchy();
             if (operand instanceof ConceptSetSpecification.AnyConcept) {
                 // Below any concept is every concept with a parent; above any is every concept with a child.
-                LongSet all = kept.all();
+                ConceptBitSet all = kept.all();
                 if (operator.orSelf()) {
                     return all;
                 }
-                return all.select(nid -> {
-                    check();
-                    return (operator.upward() ? open.view.childrenOf(nid) : open.view.parentsOf(nid)).size() > 0;
-                });
+                return operator.upward() ? navigation.withChildren(all) : navigation.withParents(all);
             }
-            MutableLongSet reached = LongSets.mutable.empty();
-            concepts(operand, open).forEach(nid -> {
-                check();
-                LongIdCollection from = operator.upward()
-                        ? (operator.oneLevel() ? open.view.parentsOf(nid) : open.view.ancestorsOf(nid))
-                        : (operator.oneLevel() ? open.view.childrenOf(nid) : open.view.descendentsOf(nid));
-                reached.addAll(from.toArray());
-                if (operator.orSelf()) {
-                    reached.add(nid);
-                }
-            });
+            // One walk from every concept the operand yields, however many there are.
+            ConceptBitSet from = concepts(operand, open);
+            ConceptBitSet reached = operator.upward()
+                    ? (operator.oneLevel() ? navigation.parentsOf(from) : navigation.ancestorsOf(from))
+                    : (operator.oneLevel() ? navigation.childrenOf(from) : navigation.descendantsOf(from));
+            check();
+            if (operator.orSelf()) {
+                reached.addAll(from);
+            }
             // A navigation that shows every status does not ask whether a concept is on the view's
             // path, at its time and in its modules: that is asked here, with the status.
             return kept.seen(reached);
         }
 
-        /** Top of: the members with no other member above them. Bottom of: with none below. */
-        private LongSet extreme(ConceptSetSpecification.Extreme extreme, Scope scope) {
-            LongSet of = concepts(child(extreme.operand(), extreme), scope);
-            return of.select(nid -> {
-                check();
-                LongIdCollection others = extreme.top() ? scope.view.ancestorsOf(nid) : scope.view.descendentsOf(nid);
-                for (long other : others.toArray()) {
-                    if (other != nid && of.contains(other)) {
-                        return false;
-                    }
-                }
-                return true;
-            });
+        /**
+         * Top of: the members with no other member above them. Bottom of: with none below. The
+         * hierarchy answers for the whole set at once.
+         */
+        private ConceptBitSet extreme(ConceptSetSpecification.Extreme extreme, Scope scope) {
+            ConceptBitSet of = concepts(child(extreme.operand(), extreme), scope);
+            NavigationHierarchy navigation = scope.view.hierarchy();
+            return extreme.top() ? navigation.withNoneAbove(of) : navigation.withNoneBelow(of);
         }
 
         // ── Reference sets ───────────────────────────────────────────────────
 
-        private LongSet members(ConceptSetSpecification.Membership membership, Scope scope) {
+        private ConceptBitSet members(ConceptSetSpecification.Membership membership, Scope scope) {
             ConceptSetSpecification operand = child(membership.operand(), membership);
             List<Long> patterns = scope.referenceSetPatterns(
                     operand instanceof ConceptSetSpecification.AnyConcept ? null : concepts(operand, scope));
-            MutableLongSet members = LongSets.mutable.empty();
+            ConceptBitSet members = ConceptBitSet.empty();
             for (long pattern : patterns) {
                 try (Stream<SemanticEntity<SemanticEntityVersion>> semantics =
                              EntityService.get().semanticsOfPattern(pattern)) {
@@ -469,9 +498,9 @@ public final class ConceptSetSpecificationEvaluator {
             return members;
         }
 
-        private LongSet referenceSetsContaining(ConceptSetSpecification.Membership membership, Scope scope) {
-            LongSet of = concepts(child(membership.operand(), membership), scope);
-            MutableLongSet referenceSets = LongSets.mutable.empty();
+        private ConceptBitSet referenceSetsContaining(ConceptSetSpecification.Membership membership, Scope scope) {
+            ConceptBitSet of = concepts(child(membership.operand(), membership), scope);
+            ConceptBitSet referenceSets = ConceptBitSet.empty();
             Arrays.stream(of.toArray()).boxed()
                     .gather(ConceptSetGatherers.referenceSetsContaining(scope.view, scope::referenceSetOf, cancelled))
                     .filter(scope::sees)
@@ -486,18 +515,18 @@ public final class ConceptSetSpecificationEvaluator {
          * Set AND: the concepts every operand yields. The operands that test attributes are asked of
          * the concepts the others yield, so a refinement reads the definitions of its focus alone.
          */
-        private LongSet conjunction(ConceptSetSpecification.SetOperation and, Scope scope) {
+        private ConceptBitSet conjunction(ConceptSetSpecification.SetOperation and, Scope scope) {
             // What is tested is what the other operands yield under the view; the definitions are
             // read, and the values they are tested against found, with every status allowed.
             Scope open = scope.withEveryStatus();
             List<Predicate<ConceptDefinition>> tests = new ArrayList<>();
-            LongSet yielded = null;
+            ConceptBitSet yielded = null;
             for (ConceptSetSpecification operand : and.operands()) {
                 if (isTest(operand)) {
                     tests.add(definitionTest(operand, open));
                 } else if (!(operand instanceof ConceptSetSpecification.AnyConcept)) {
-                    LongSet next = concepts(operand, scope);
-                    yielded = yielded == null ? next : intersection(yielded, next);
+                    ConceptBitSet next = concepts(operand, scope);
+                    yielded = yielded == null ? next : yielded.and(next);
                 }
             }
             if (yielded == null) {
@@ -509,14 +538,8 @@ public final class ConceptSetSpecificationEvaluator {
             return filter(yielded, definition -> tests.stream().allMatch(test -> test.test(definition)), open);
         }
 
-        private static LongSet intersection(LongSet one, LongSet other) {
-            LongSet smaller = one.size() <= other.size() ? one : other;
-            LongSet larger = smaller == one ? other : one;
-            return smaller.select(larger::contains);
-        }
-
-        private LongSet union(ConceptSetSpecification.SetOperation or, Scope scope) {
-            MutableLongSet union = LongSets.mutable.empty();
+        private ConceptBitSet union(ConceptSetSpecification.SetOperation or, Scope scope) {
+            ConceptBitSet union = ConceptBitSet.empty();
             for (ConceptSetSpecification operand : or.operands()) {
                 union.addAll(concepts(operand, scope));
             }
@@ -524,17 +547,22 @@ public final class ConceptSetSpecificationEvaluator {
         }
 
         /** The values of an attribute on the concepts of a set. */
-        private LongSet projection(ConceptSetSpecification.Projection projection, Scope scope) {
-            LongSet sources = concepts(child(projection.source(), projection), scope);
+        private ConceptBitSet projection(ConceptSetSpecification.Projection projection, Scope scope) {
+            ConceptBitSet sources = concepts(child(projection.source(), projection), scope);
             LongPredicate attribute = membership(child(projection.attribute(), projection), scope);
-            MutableLongSet values = LongSets.mutable.empty();
+            ConceptBitSet values = ConceptBitSet.empty();
             Arrays.stream(sources.toArray()).boxed()
                     .gather(ConceptSetGatherers.untilCancelled(cancelled))
                     .gather(Gatherers.mapConcurrent(READERS, nid -> definition(nid, scope)))
                     .forEach(definition -> {
                         for (ConceptDefinition.Attribute stated : definition.all()) {
                             if (!stated.concrete() && attribute.test(stated.typeNid())) {
-                                stated.values().forEach(values::add);
+                                for (long value : stated.values()) {
+                                    // a set of concepts: a value that is not a concept is not in it
+                                    if (values.index().positionOf(value) >= 0) {
+                                        values.add(value);
+                                    }
+                                }
                             }
                         }
                     });
@@ -556,16 +584,8 @@ public final class ConceptSetSpecificationEvaluator {
         }
 
         /** The concepts of a set whose definition passes a test, each definition read once. */
-        private LongSet filter(LongSet candidates, Predicate<ConceptDefinition> test, Scope scope) {
-            MutableLongSet kept = LongSets.mutable.empty();
-            Arrays.stream(candidates.toArray()).boxed()
-                    .gather(ConceptSetGatherers.untilCancelled(cancelled))
-                    .gather(Gatherers.mapConcurrent(READERS,
-                            nid -> test.test(definition(nid, scope)) ? Optional.of(nid) : Optional.<Long>empty()))
-                    .flatMap(Optional::stream)
-                    .forEach(kept::add);
-            check();
-            return kept;
+        private ConceptBitSet filter(ConceptBitSet candidates, Predicate<ConceptDefinition> test, Scope scope) {
+            return select(candidates, nid -> test.test(definition(nid, scope)));
         }
 
         private static ConceptDefinition definition(long nid, Scope scope) {
@@ -675,7 +695,7 @@ public final class ConceptSetSpecificationEvaluator {
 
         // ── Filters on the version the view sees ─────────────────────────────
 
-        private LongSet valueFilter(ConceptSetSpecification.ValueFilter filter, Scope scope) {
+        private ConceptBitSet valueFilter(ConceptSetSpecification.ValueFilter filter, Scope scope) {
             ConceptSetSpecification filtered = child(filter.filtered(), filter);
             ConceptSetSpecification allowed = child(filter.allowed(), filter);
             return switch (filter.semantic()) {
@@ -685,7 +705,7 @@ public final class ConceptSetSpecificationEvaluator {
                 case STATUS_FILTER -> {
                     // The filter stands in place of the view's statuses.
                     Scope open = scope.withEveryStatus();
-                    LongSet every = concepts(filtered, open);
+                    ConceptBitSet every = concepts(filtered, open);
                     if (allowed instanceof ConceptSetSpecification.AnyConcept) {
                         yield every;
                     }
@@ -699,29 +719,28 @@ public final class ConceptSetSpecificationEvaluator {
             };
         }
 
-        private LongSet keep(LongSet concepts, Scope scope, LongPredicate allowed, ToLongFunction<StampEntity<?>> part) {
-            return concepts.select(nid -> {
-                check();
-                return scope.latestStamp(nid).map(stamp -> allowed.test(part.applyAsLong(stamp))).orElse(false);
-            });
+        private ConceptBitSet keep(ConceptBitSet concepts, Scope scope, LongPredicate allowed,
+                                   ToLongFunction<StampEntity<?>> part) {
+            return select(concepts,
+                    nid -> scope.latestStamp(nid).map(stamp -> allowed.test(part.applyAsLong(stamp))).orElse(false));
         }
 
-        private LongSet timeFilter(ConceptSetSpecification.TimeFilter filter, Scope scope) {
+        private ConceptBitSet timeFilter(ConceptSetSpecification.TimeFilter filter, Scope scope) {
             Instant asked = filter.time().orElseThrow(() -> incomplete(filter));
             ConceptFacade comparison = filter.comparison().orElseThrow(() -> incomplete(filter));
             // ECL's effective time is a date: a time that is one is compared by the day.
             boolean byDay = asked.truncatedTo(ChronoUnit.DAYS).equals(asked);
             LocalDate askedDay = LocalDate.ofInstant(asked, ZoneOffset.UTC);
-            return concepts(child(filter.operand(), filter), scope).select(nid -> {
-                check();
-                return scope.latestStamp(nid).map(stamp -> {
-                    Instant versioned = Instant.ofEpochMilli(stamp.time());
-                    int order = byDay
-                            ? LocalDate.ofInstant(versioned, ZoneOffset.UTC).compareTo(askedDay)
-                            : versioned.compareTo(asked);
-                    return isTrue(order, comparison);
-                }).orElse(false);
-            });
+            // a comparison that is not one is refused here, before any reader is started
+            isTrue(0, comparison);
+            return select(concepts(child(filter.operand(), filter), scope),
+                    nid -> scope.latestStamp(nid).map(stamp -> {
+                        Instant versioned = Instant.ofEpochMilli(stamp.time());
+                        int order = byDay
+                                ? LocalDate.ofInstant(versioned, ZoneOffset.UTC).compareTo(askedDay)
+                                : versioned.compareTo(asked);
+                        return isTrue(order, comparison);
+                    }).orElse(false));
         }
 
         // ── A tree that was checked and is not what the check said ───────────

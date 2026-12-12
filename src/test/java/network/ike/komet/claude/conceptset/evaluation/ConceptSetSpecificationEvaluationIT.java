@@ -189,6 +189,14 @@ class ConceptSetSpecificationEvaluationIT {
         navigation(retiredPlaces, retiredChild, List.of(activeGrandchild), List.of(top));
         retiredPlaces.commit();
 
+        // Two concepts that are each the other's parent: a cycle, as an equivalence can be stated.
+        ConceptFacade cycleOne = written("Cycle one", State.ACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade cycleTwo = written("Cycle two", State.ACTIVE, Long.MAX_VALUE, module, path);
+        StampedWriter cycle = writer("Two concepts on a cycle", State.ACTIVE);
+        navigation(cycle, cycleOne, List.of(cycleTwo), List.of(cycleTwo));
+        navigation(cycle, cycleTwo, List.of(cycleOne), List.of(cycleOne));
+        cycle.commit();
+
         // A reference set that lists a retired concept: the membership is active, the concept is not.
         ConceptFacade statusSet = written("Status reference set", State.ACTIVE, Long.MAX_VALUE, module, path);
         PublicId statusPattern = PublicIds.of(UuidT5Generator.get(NAMESPACE, "pattern of the status reference set"));
@@ -273,6 +281,52 @@ class ConceptSetSpecificationEvaluationIT {
                 "Concept set specification property", "Minimum history profile");
         yields("!!< (`Least count` OR `Concept set specification property` OR `Minimum history profile`)",
                 "Least count", "Minimum history profile");
+    }
+
+    @Test
+    void aHierarchyOperatorWalksOnceFromEveryConceptItsOperandYields() {
+        String two = "(`Concept set specification property` OR `History profile value`)";
+        yields("< " + two,
+                "Least count", "Greatest count", "History profile", "Minimum history profile",
+                "Moderate history profile", "Maximum history profile");
+        yields("<<! " + two,
+                "Concept set specification property", "History profile value", "Least count", "Greatest count",
+                "History profile", "Minimum history profile", "Moderate history profile", "Maximum history profile");
+        yields(">! (`Least count` OR `Minimum history profile`)",
+                "Concept set specification property", "History profile value");
+        yields("> (`Least count` OR `Minimum history profile`) AND << " + MODEL,
+                "Concept set specification property", "History profile value", "Concept set specification model");
+        // A concept of the operand that is below another concept of it is below the operand.
+        assertTrue(yielded("< (" + MODEL + " OR `Concept set specification property`)")
+                .contains(names.nid("Concept set specification property")), "a concept of the set, below another");
+        assertEquals(yielded("< " + MODEL), yielded("< (" + MODEL + " OR `Concept set specification property`)"),
+                "below a concept and a concept below it is below the concept");
+        // A walk from a set is the walks from its concepts, together.
+        String[] concepts = {"`Concept set specification property`", "`History profile value`", "`Least count`", MODEL};
+        for (String operator : new String[] {"<", "<<", "<!", "<<!", ">", ">>", ">!", ">>!"}) {
+            Set<Long> apart = new TreeSet<>();
+            for (String concept : concepts) {
+                apart.addAll(yielded(operator + " " + concept));
+            }
+            assertEquals(apart, yielded(operator + " (" + String.join(" OR ", concepts) + ")"), operator + " of a set");
+        }
+    }
+
+    @Test
+    void aroundACycleAConceptIsBelowItselfWhichIsNotAnotherConceptAboveIt() {
+        yields("<< `Cycle one`", "Cycle one", "Cycle two");
+        yields("< `Cycle one`", "Cycle one", "Cycle two");
+        yields("> `Cycle two`", "Cycle one", "Cycle two");
+        // Alone in its set, a concept on a cycle has no other member above it or below it.
+        yields("!!> (`Cycle one`)", "Cycle one");
+        yields("!!< (`Cycle one`)", "Cycle one");
+        // Each of the two is above the other, and below it.
+        yields("!!> (`Cycle one` OR `Cycle two`)");
+        yields("!!< (`Cycle one` OR `Cycle two`)");
+        yields("!!> (`Cycle one` OR `Least count` OR `Concept set specification property`)",
+                "Cycle one", "Concept set specification property");
+        yields("!!< (`Cycle one` OR `Least count` OR `Concept set specification property`)",
+                "Cycle one", "Least count");
     }
 
     // ── Sets ─────────────────────────────────────────────────────────────────
