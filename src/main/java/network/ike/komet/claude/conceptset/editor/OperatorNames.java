@@ -21,7 +21,7 @@ import dev.ikm.tinkar.coordinate.view.ViewCoordinateRecord;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculatorWithCache;
 import network.ike.foundation.ike.bindings.IkePattern;
-import network.ike.komet.document.ComponentText;
+import network.ike.komet.claude.conceptset.evaluation.ViewNames;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.MutableList;
 
@@ -84,11 +84,13 @@ public enum OperatorNames {
      * resolver.
      *
      * @param view the view a specification is shown under
-     * @return from a component's nid to its name under {@link #calculator(ViewCalculator)}; a
-     *         component with no description there reads by its public identifier, never by its nid
+     * @return from a component's nid to its name under {@link #calculator(ViewCalculator)}, as
+     *         {@link ViewNames} names it: a component that view has no description for, as a
+     *         retired concept under a view of active ones or an active one under a view of retired
+     *         ones, is named with active and retired versions allowed, and a component with no
+     *         description at all reads by its public identifier, never by its nid
      */
     public LongFunction<String> resolver(ViewCalculator view) {
-        ViewCalculator named = calculator(view);
-        return nid -> ComponentText.name(named, nid);
+        return ViewNames.of(calculator(view));
     }
 }

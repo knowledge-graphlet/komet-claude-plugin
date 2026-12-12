@@ -17,6 +17,8 @@ package network.ike.komet.claude.conceptset.editor;
 
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.actions.KometActions;
+import dev.ikm.komet.framework.controls.KonceptBadge;
+import dev.ikm.komet.framework.settings.KonceptGlyphSettings;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.controls.KLDiTreeControlFactory;
 import dev.ikm.komet.layout.KlArea;
@@ -27,23 +29,32 @@ import dev.ikm.komet.layout_engine.blueprint.SupplementalAreaBlueprint;
 import dev.ikm.komet.preferences.KometPreferences;
 import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.Nid;
+import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.broadcast.Subscriber;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinateRecord;
+import dev.ikm.tinkar.coordinate.logic.PremiseType;
+import dev.ikm.tinkar.coordinate.stamp.calculator.Latest;
+import dev.ikm.tinkar.coordinate.stamp.StateSet;
+import dev.ikm.tinkar.coordinate.view.ViewCoordinateRecord;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
+import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculatorWithCache;
 import dev.ikm.tinkar.entity.ConceptEntity;
 import dev.ikm.tinkar.entity.Entity;
 import dev.ikm.tinkar.entity.EntityHandle;
+import dev.ikm.tinkar.entity.EntityVersion;
 import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
+import dev.ikm.tinkar.terms.State;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -68,9 +79,11 @@ import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.AddConceptSet;
 import network.ike.komet.claude.conceptset.AddConceptSetName;
 import network.ike.komet.claude.conceptset.AddConceptSetSpecification;
+import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
 import network.ike.komet.claude.conceptset.EditConceptSetSpecification;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
+import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 import network.ike.komet.claude.conceptset.text.EclReader;
 import network.ike.komet.claude.conceptset.text.EclRefusal;
@@ -85,17 +98,19 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * The tool area of the concept set specification editor (IKE-Network/ike-issues#1445; plan
  * {@code notes/plan-2026-12-09-ecl-editor.adoc}): a place to build a specification, read one in from
- * ECL text, and see the concepts it selects under the view, shown in a journal as the ANF
+ * ECL text, and see the members the set has under the view, shown in a journal as the ANF
  * statement's area is.
  *
  * <p>With no set named the area is a place to try a specification, and writes nothing to the
@@ -208,7 +223,29 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         buildUi();
     }
 
+    /**
+     * The view the tool reads the knowledge base through: the names it shows, the sets it offers,
+     * the specification a set has, and its ECL text. It is the card's view, but for a card whose
+     * view allows no active version, as a view of retired concepts only: names, patterns and as a
+     * rule a set's specification are active components, which such a view does not see, so they are
+     * read with active versions allowed as well. The members are counted under the card's own view,
+     * {@link #membersView()}, whose statuses decide which concepts are members and nothing else.
+     */
     private ViewCalculator viewCalculator() {
+        ViewCalculator card = membersView();
+        ViewCoordinateRecord coordinate = card.viewCoordinateRecord();
+        StateSet statuses = coordinate.stampCoordinate().allowedStates();
+        if (statuses.contains(State.ACTIVE)) {
+            return card;
+        }
+        EnumSet<State> withActive = statuses.toEnumSet();
+        withActive.add(State.ACTIVE);
+        return ViewCalculatorWithCache.getCalculator(coordinate.withStampCoordinate(
+                coordinate.stampCoordinate().withAllowedStates(StateSet.of(withActive))));
+    }
+
+    /** The card's own view: the view the members of the set are counted under. */
+    private ViewCalculator membersView() {
         if (toolViewProperties != null) {
             return toolViewProperties.calculator();
         }
@@ -410,8 +447,10 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
      */
     private void followView() {
         ViewCalculator view;
+        ViewCalculator members;
         try {
             view = viewCalculator();
+            members = membersView();
         } catch (RuntimeException noViewYet) {
             return;
         }
@@ -424,13 +463,43 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         editor.setTitle(title.replaceFirst("\\s*\\([^()]*\\)\\s*$", ""));
         editor.setDescriptionResolver(names.resolver(view));
         editor.setEclConcepts(new ViewEclConcepts(view));
-        editor.setEvaluator(new ConceptSetSpecificationEvaluator(view));
+        // The members are counted under the card's own view, whatever statuses it allows.
+        editor.setEvaluator(new ConceptSetSpecificationEvaluator(members));
+        // A member is listed as its concept badge, read by the view that reads names.
+        editor.setMemberRowFactory((nid, name) -> memberRow(nid, name, view));
+        editor.setMemberSearcher(ConceptSetMemberSearch::found);
+        // The members are saved as an enumerated set by the view that reads names, as the person.
+        editor.setMemberSaver(new MemberSaver(view));
         // names are by the view, and so is which sets it sees
         setNames = null;
         followStore();
         bringBack();
         showName(false);
         follow();
+    }
+
+    /**
+     * A row of the list of members: the concept's badge, as the journal's side panels show one. Its
+     * marks follow the settings for glyphs on components, and its identicon the Identicons setting
+     * and its shortcut, for as long as the row is shown. The name is the one the list has, which
+     * its order is by; the definition status and whether the concept is retired are read by the
+     * view that reads names, since a view of retired concepts only reads neither.
+     *
+     * @param nid  the member's nid
+     * @param name the name the list has for it
+     * @param view the view that reads names
+     * @return the badge
+     */
+    private static Node memberRow(long nid, String name, ViewCalculator view) {
+        KonceptBadge badge = new KonceptBadge(nid, PrimitiveData.publicId(nid), name);
+        badge.setStatus(KonceptBadge.computeStatus(nid, view, PremiseType.INFERRED));
+        Latest<EntityVersion> latest = view.latest(nid);
+        badge.setInactive(latest.isPresent() && !latest.get().active());
+        badge.showIdenticonProperty().bind(
+                KonceptGlyphSettings.showSidePanelIdenticons().when(KonceptGlyphSettings.liveFor(badge)));
+        // The badge is as wide as its marks and its name, and no wider than the row.
+        badge.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        return badge;
     }
 
     /*=========================================================================*
@@ -1062,6 +1131,48 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         follow();
     }
 
+    /**
+     * Saves the members of the named set as an enumerated set: its own, or another the knowledge
+     * base has. A specification that is of no named set has nowhere to save its members.
+     */
+    private final class MemberSaver implements ConceptSetMemberSaver {
+
+        private final ViewCalculator view;
+
+        private MemberSaver(ViewCalculator view) {
+            this.view = view;
+        }
+
+        @Override
+        public List<ConceptSetMemberSave.Target> targets() {
+            long named = namedConcept;
+            if (named == 0) {
+                return List.of();
+            }
+            List<ConceptSetMemberSave.Target> targets = new ArrayList<>();
+            targets.add(new ConceptSetMemberSave.Target(named, ComponentText.name(view, named)));
+            for (ConceptSetMemberSave.Target set : ConceptSetMemberSave.enumeratedSets(view)) {
+                if (set.concept() != named) {
+                    targets.add(set);
+                }
+            }
+            return targets;
+        }
+
+        @Override
+        public ConceptSetMemberSave.Plan plan(ConceptSetMemberSave.Target target, ConceptSetSpecificationResult members,
+                                              BooleanSupplier cancelled) {
+            return ConceptSetMemberSave.plan(namedConcept, target.concept(), members, view, cancelled);
+        }
+
+        @Override
+        public ConceptSetMemberSave.Saved save(ConceptSetMemberSave.Target target, ConceptSetSpecificationResult members,
+                                               BooleanSupplier cancelled) {
+            return ConceptSetMemberSave.save(namedConcept, target.concept(), members, view, editCoordinate(view),
+                    cancelled);
+        }
+    }
+
     /** The person's edit coordinate: their own author, the module and the path the view edits in. */
     private static EditCoordinateRecord editCoordinate(ViewCalculator view) {
         return EditCoordinateRecord.make(authorOf(view),
@@ -1236,6 +1347,7 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         toolViewChanges = Subscription.EMPTY;
         // Stops a count that is still running.
         editor.setEvaluator(null);
+        editor.setMemberSaver(null);
     }
 
     /**

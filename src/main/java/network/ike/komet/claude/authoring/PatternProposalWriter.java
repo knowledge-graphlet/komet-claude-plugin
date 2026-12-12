@@ -128,7 +128,28 @@ public final class PatternProposalWriter {
         // Left pending for the person: the Unpublished Changes panel ends the transaction (ike-issues#1326).
         ObservableComposer composer = ObservableComposer.create(calc, State.ACTIVE, author, module, path,
                 "Assistant proposal: " + fsn).joinPendingWork();
-        PublicId publicId = PublicIds.newRandom();
+        return write(composer, calc, PublicIds.newRandom(), fsn, meaning, purpose, fields, synonyms, editorialNote);
+    }
+
+    /**
+     * Writes a pattern uncommitted in a composer's transaction, under the given identity, on the
+     * JavaFX application thread: what a writer does whose pattern publishes with the rest of what
+     * it writes, and whose pattern's identity derives from what the pattern is of.
+     *
+     * @param composer      the composer whose transaction the pattern is written in
+     * @param calc          the view the pattern's names are written against
+     * @param publicId      the pattern's identity
+     * @param fsn           the fully qualified name
+     * @param meaning       the pattern's meaning
+     * @param purpose       the pattern's purpose
+     * @param fields        the field definitions, in order
+     * @param synonyms      further names; when none is preferred, the name becomes the preferred synonym
+     * @param editorialNote the rationale, or null
+     * @return the draft, to discard or to watch
+     */
+    public static Draft write(ObservableComposer composer, ViewCalculator calc, PublicId publicId, String fsn,
+                              EntityFacade meaning, EntityFacade purpose, List<Field> fields,
+                              List<Synonym> synonyms, String editorialNote) {
         EntityComposer<ObservablePatternVersion.Editable, ObservablePattern> patternComposer =
                 composer.composePattern(publicId);
         ObservablePatternVersion.Editable editable = patternComposer.getEditableVersion();

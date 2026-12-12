@@ -23,14 +23,13 @@ import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
@@ -46,7 +45,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 import network.ike.foundation.ike.bindings.IkeConcept;
+import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
@@ -71,6 +72,7 @@ import network.ike.komet.claude.conceptset.text.EclConcepts;
 import network.ike.komet.claude.conceptset.text.EclReader;
 import network.ike.komet.claude.conceptset.text.EclRefusal;
 import network.ike.komet.claude.conceptset.text.EclWriter;
+import network.ike.komet.document.ComponentText;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -121,7 +123,8 @@ import java.util.function.UnaryOperator;
  * <p>Every edit runs through {@link ConceptSetSpecificationBuilder}, whose refusals are shown under
  * the tree rather than reverted silently, and through the parent's tree-level edit path, so it can
  * be undone. Under the tree the control lists what the specification still needs, shows the
- * specification as ECL text that can be copied and read in again, and counts the concepts it selects.
+ * specification as ECL text that can be copied and read in again, and counts the members of the set
+ * under the view, whose STAMP it names.
  *
  * <p>The whole specification is a list of clauses under Set AND or Set OR, which stands at the top
  * whatever the number of clauses, so a set is built from concepts one clause at a time with no ECL
@@ -156,8 +159,11 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     /** The profiles of a history extension. */
     static final List<ConceptFacade> HISTORY_PROFILES = List.of(IkeConcept.MINIMUM_HISTORY_PROFILE,
             IkeConcept.MODERATE_HISTORY_PROFILE, IkeConcept.MAXIMUM_HISTORY_PROFILE);
-    /** The most concepts of a selection the list names. */
-    private static final int LISTED = 5_000;
+    /** Said in place of a count until there is a complete specification to count the members of. */
+    static final String COUNTED_WHEN_COMPLETE = "The members are counted once the specification is complete.";
+    /** Said by Save members… for a specification that is of no named set. */
+    static final String NAME_THE_SET_TO_SAVE = "This specification is of no named set yet, so there is nowhere to save"
+            + " its members. Name the set first.";
 
     private final Label readOnlyLabel;
     private final Label missingLabel;
@@ -174,7 +180,26 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private final HBox countBox;
     private final Label countLabel;
     private final ToggleButton showSelection;
-    private final ListView<String> selectionList;
+    private final Label stampLabel;
+    /** Every member by name, with a field that searches within them. */
+    private final ConceptSetMemberList memberList;
+    /** Opens the panel that saves the members as an enumerated set. */
+    private final Button saveMembers;
+    private final VBox savePanel;
+    /** The set the members are saved to: the set being specified, or another enumerated set. */
+    private final ComboBox<ConceptSetMemberSave.Target> saveTo;
+    /** What the save would do, why it is not made, or what it did. */
+    private final Label saveSays;
+    private final Button saveButton;
+    private final Button saveCancel;
+    /** Set when the work the save panel last started is no longer wanted. */
+    private AtomicBoolean saveCancelled = new AtomicBoolean();
+    /** The members the save panel is open for. */
+    private ConceptSetSpecificationResult saveFor;
+    /** True while the members are being written. */
+    private boolean saving;
+    /** True once a save has said what it did, until the panel is closed. */
+    private boolean saveSaid;
 
     /** False while the parent's constructor renders, before this skin's own parts exist. */
     private final boolean ready;
@@ -201,6 +226,9 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private DiTreeEntity countedTree;
     private ConceptSetSpecificationEvaluator countedBy;
     private AtomicBoolean countCancelled = new AtomicBoolean();
+    /** The members the list now shows or is reading the names of, and the names it was given; null when not listed. */
+    private ConceptSetSpecificationResult listed;
+    private LongFunction<String> listedBy;
 
     /**
      * @param control the control this skin attaches to
@@ -262,15 +290,68 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
 
         countLabel = new Label();
         countLabel.getStyleClass().add("ec-count");
-        showSelection = new ToggleButton("Show");
+        showSelection = new ToggleButton("List");
         showSelection.getStyleClass().add("ec-show-selection");
-        countBox = new HBox(8, countLabel, showSelection);
+        saveMembers = new Button("Save members…");
+        saveMembers.getStyleClass().add("ec-save-members");
+        saveMembers.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(saveMembers, new Tooltip("Saves these members as an enumerated set: a membership on each"
+                + " member, which Member of and other tools read without working the specification out again."));
+        saveMembers.setOnAction(e -> openSave());
+        showing(saveMembers, false);
+        countBox = new HBox(8, countLabel, showSelection, saveMembers);
         countBox.setAlignment(Pos.CENTER_LEFT);
-        selectionList = new ListView<>();
-        selectionList.getStyleClass().add("ec-selection");
-        selectionList.setPrefHeight(180);
+        // The members are the members under a view: its path, position, modules and allowed states
+        // are said under the count, named as the view's STAMP coordinate menu names them.
+        stampLabel = new Label();
+        stampLabel.getStyleClass().addAll("ec-count", "ec-view-stamp");
+        stampLabel.setWrapText(true);
+        stampLabel.setMinHeight(Region.USE_PREF_SIZE);
+        showing(stampLabel, false);
+        memberList = new ConceptSetMemberList();
+        memberList.rowFactoryProperty().bind(control.memberRowFactoryProperty());
+        memberList.searcherProperty().bind(control.memberSearcherProperty());
+        showing(memberList, false);
 
-        VBox statusBox = new VBox(readOnlyLabel, missingLabel, refusalLabel, eclBox, countBox, selectionList);
+        Label saveToLabel = new Label("Save to");
+        saveToLabel.getStyleClass().add("ec-heading");
+        saveToLabel.setMinWidth(Region.USE_PREF_SIZE);
+        saveTo = new ComboBox<>();
+        saveTo.getStyleClass().add("ec-save-to");
+        saveTo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(ConceptSetMemberSave.Target target) {
+                return target == null ? "" : target.name();
+            }
+
+            @Override
+            public ConceptSetMemberSave.Target fromString(String name) {
+                return null;
+            }
+        });
+        saveTo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(saveTo, Priority.ALWAYS);
+        saveTo.valueProperty().subscribe(this::planSave);
+        HBox saveToRow = new HBox(8, saveToLabel, saveTo);
+        saveToRow.setAlignment(Pos.CENTER_LEFT);
+        saveSays = new Label();
+        saveSays.getStyleClass().addAll("ec-count", "ec-save-says");
+        saveSays.setWrapText(true);
+        saveSays.setMinHeight(Region.USE_PREF_SIZE);
+        saveButton = new Button("Save");
+        saveButton.getStyleClass().add("ec-save-button");
+        saveButton.setOnAction(e -> save());
+        saveCancel = new Button("Cancel");
+        saveCancel.getStyleClass().add("ec-save-cancel");
+        saveCancel.setOnAction(e -> cancelSave());
+        HBox saveButtons = new HBox(8, saveButton, saveCancel);
+        saveButtons.setAlignment(Pos.CENTER_LEFT);
+        savePanel = new VBox(4, saveToRow, saveSays, saveButtons);
+        savePanel.getStyleClass().add("ec-save-panel");
+        showing(savePanel, false);
+
+        VBox statusBox = new VBox(readOnlyLabel, missingLabel, refusalLabel, eclBox, countBox, stampLabel,
+                savePanel, memberList);
         statusBox.getStyleClass().add("ec-status");
         mainContainer.getChildren().add(statusBox);
 
@@ -281,6 +362,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         control.getMissing().subscribe(this::showMissing);
         control.selectionProperty().subscribe(this::showCount);
         showSelection.selectedProperty().subscribe(() -> showCount(control.getSelection()));
+        control.memberSaverProperty().subscribe(() -> showCount(control.getSelection()));
         ready = true;
         // The tree is drawn again without its editing parts while there is a reason it is read-only.
         showReadOnly(control.getReadOnlyReason());
@@ -298,6 +380,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     @Override
     public void dispose() {
         countCancelled.set(true);
+        saveCancelled.set(true);
+        memberList.clear();
         super.dispose();
     }
 
@@ -569,8 +653,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     }
 
     /**
-     * Works out, off the application thread, the concepts a complete specification selects. A count
-     * still running for an earlier tree is cancelled.
+     * Works out, off the application thread, the members of the set: the concepts a complete
+     * specification matches under the view. A count still running for an earlier tree is cancelled.
      *
      * @param tree the complete specification, or null when there is nothing to count
      */
@@ -589,8 +673,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         countCancelled = cancelled;
         control.setSelection(null);
         if (evaluator == null || tree == null) {
-            countLabel.setText(evaluator == null ? ""
-                    : "The concepts selected are counted once the specification is complete.");
+            countLabel.setText(evaluator == null ? "" : COUNTED_WHEN_COMPLETE);
             return;
         }
         countLabel.setText("Counting…");
@@ -614,37 +697,200 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         });
     }
 
-    /** Shows a count and, when asked for, the names of the concepts selected. */
+    /**
+     * Shows how many members the set has, the STAMP of the view they were counted under and, when
+     * asked for, their names.
+     */
     private void showCount(ConceptSetSpecificationResult result) {
         showing(showSelection, result != null && result.size() > 0);
+        // A set counted to have no members is saved too: it retires the members a saved set has.
+        showing(saveMembers, result != null && getSkinnable() != null && ecControl().getMemberSaver() != null);
+        if (savePanel.isVisible() && result != saveFor && !saving && !saveSaid) {
+            // the members the panel was opened for are not the members now
+            closeSave();
+        }
         boolean list = result != null && result.size() > 0 && showSelection.isSelected();
-        showing(selectionList, list);
+        showing(memberList, list);
+        showing(stampLabel, result != null);
         if (result == null) {
-            selectionList.setItems(FXCollections.observableArrayList());
+            stampLabel.setText("");
+            listed = null;
+            memberList.clear();
             return;
         }
-        int size = result.size();
-        countLabel.setText("Selects " + String.format("%,d", size) + (size == 1 ? " concept" : " concepts")
-                + " under this view" + (list && size > LISTED ? "; the first " + String.format("%,d", LISTED)
-                + " are listed" : "") + ".");
+        countLabel.setText(result.memberCount());
+        stampLabel.setText(result.viewStamp());
         if (!list) {
+            // Not listed: the names of a large set are not read until they are asked for.
+            listed = null;
+            memberList.clear();
             return;
         }
         LongFunction<String> names = getSkinnable().getDescriptionResolver();
-        long[] nids = result.conceptNids().toArray();
-        AtomicBoolean cancelled = countCancelled;
-        Thread.ofVirtual().name("concept-set-specification-names").start(() -> {
-            List<String> listed = new ArrayList<>(Math.min(nids.length, LISTED));
-            for (int i = 0; i < nids.length && i < LISTED && !cancelled.get(); i++) {
-                listed.add(names == null ? Long.toString(nids[i]) : names.apply(nids[i]));
+        if (listed != result || listedBy != names) {
+            listed = result;
+            listedBy = names;
+            memberList.show(result.conceptNids().toArray(), names == null ? ComponentText::identifier : names);
+        }
+    }
+
+    /*=========================================================================*
+     *                                                                         *
+     * Saving the members as an enumerated set                                 *
+     *                                                                         *
+     *=========================================================================*/
+
+    /** The work the panel starts next; the work it started before is no longer wanted. */
+    private AtomicBoolean nextSaveWork() {
+        saveCancelled.set(true);
+        saveCancelled = new AtomicBoolean();
+        return saveCancelled;
+    }
+
+    /**
+     * Opens the panel that saves the members as an enumerated set, and reads, off the application
+     * thread, the sets they can be saved to: the set being specified first, which is chosen.
+     */
+    private void openSave() {
+        ConceptSetSpecificationControl control = ecControl();
+        ConceptSetMemberSaver saver = control.getMemberSaver();
+        ConceptSetSpecificationResult members = control.getSelection();
+        if (saver == null || members == null) {
+            return;
+        }
+        saveFor = members;
+        saveSaid = false;
+        saveTo.getItems().clear();
+        saveTo.setValue(null);
+        saveTo.setDisable(true);
+        saveButton.setDisable(true);
+        showing(saveButton, true);
+        saveCancel.setText("Cancel");
+        saveCancel.setDisable(false);
+        saveSays.setText("Reading the sets of the knowledge base…");
+        saveMembers.setDisable(true);
+        showing(savePanel, true);
+        AtomicBoolean cancelled = nextSaveWork();
+        Thread.ofVirtual().name("concept-set-member-save-targets").start(() -> {
+            List<ConceptSetMemberSave.Target> targets;
+            String notRead = null;
+            try {
+                targets = saver.targets();
+            } catch (RuntimeException e) {
+                targets = List.of();
+                notRead = "The sets could not be read: " + e.getMessage();
             }
-            listed.sort(String.CASE_INSENSITIVE_ORDER);
+            List<ConceptSetMemberSave.Target> read = targets;
+            String said = notRead;
             Platform.runLater(() -> {
-                if (!cancelled.get() && ecControl().getSelection() == result) {
-                    selectionList.setItems(FXCollections.observableArrayList(listed));
+                if (cancelled.get()) {
+                    return;
+                }
+                if (read.isEmpty()) {
+                    saveSays.setText(said == null ? NAME_THE_SET_TO_SAVE : said);
+                    return;
+                }
+                saveTo.getItems().setAll(read);
+                saveTo.setDisable(false);
+                // Choosing the set works out what saving to it would change.
+                saveTo.setValue(read.getFirst());
+            });
+        });
+    }
+
+    /**
+     * Works out, off the application thread, what saving to the chosen set would change, and says
+     * it: how many members are added, how many retired and how many stay. Nothing is written.
+     */
+    private void planSave(ConceptSetMemberSave.Target target) {
+        ConceptSetMemberSaver saver = ecControl().getMemberSaver();
+        ConceptSetSpecificationResult members = saveFor;
+        if (target == null || saver == null || members == null || saving || !savePanel.isVisible()) {
+            return;
+        }
+        saveSaid = false;
+        showing(saveButton, true);
+        saveCancel.setText("Cancel");
+        saveButton.setDisable(true);
+        saveSays.setText("Working out what would change…");
+        AtomicBoolean cancelled = nextSaveWork();
+        Thread.ofVirtual().name("concept-set-member-save-plan").start(() -> {
+            ConceptSetMemberSave.Plan plan;
+            try {
+                plan = saver.plan(target, members, cancelled::get);
+            } catch (CancellationException stopped) {
+                return;
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    if (!cancelled.get()) {
+                        saveSays.setText("What would change could not be worked out: " + e.getMessage());
+                    }
+                });
+                return;
+            }
+            Platform.runLater(() -> {
+                if (!cancelled.get()) {
+                    saveSays.setText(plan.says());
+                    saveButton.setDisable(!plan.canSave());
                 }
             });
         });
+    }
+
+    /**
+     * Saves the members to the chosen set, off the application thread, as one unpublished change,
+     * and says what was saved. Cancel while it runs gives the save up, which leaves nothing written.
+     */
+    private void save() {
+        ConceptSetMemberSaver saver = ecControl().getMemberSaver();
+        ConceptSetMemberSave.Target target = saveTo.getValue();
+        ConceptSetSpecificationResult members = saveFor;
+        if (target == null || saver == null || members == null || saving) {
+            return;
+        }
+        saving = true;
+        saveTo.setDisable(true);
+        saveButton.setDisable(true);
+        saveSays.setText("Saving…");
+        AtomicBoolean cancelled = nextSaveWork();
+        Thread.ofVirtual().name("concept-set-member-save").start(() -> {
+            ConceptSetMemberSave.Saved saved;
+            try {
+                saved = saver.save(target, members, cancelled::get);
+            } catch (RuntimeException e) {
+                saved = new ConceptSetMemberSave.Saved(false, "The members could not be saved: " + e.getMessage());
+            }
+            ConceptSetMemberSave.Saved outcome = saved;
+            // What a save did is said whether or not the person gave it up: it may have finished first.
+            Platform.runLater(() -> {
+                saving = false;
+                saveSaid = true;
+                saveSays.setText(outcome.message());
+                showing(saveButton, false);
+                saveTo.setDisable(false);
+                saveCancel.setDisable(false);
+                saveCancel.setText("Close");
+            });
+        });
+    }
+
+    /** Cancel: gives up a save that is running, or closes the panel. */
+    private void cancelSave() {
+        if (saving) {
+            saveCancelled.set(true);
+            saveCancel.setDisable(true);
+            saveSays.setText("Giving up the save…");
+            return;
+        }
+        closeSave();
+    }
+
+    private void closeSave() {
+        saveCancelled.set(true);
+        saveFor = null;
+        saveSaid = false;
+        showing(savePanel, false);
+        saveMembers.setDisable(false);
     }
 
     /*=========================================================================*
@@ -1169,8 +1415,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     /** What Set AND or Set OR at the top does, in a sentence. */
     static String joinSentence(ConceptSetSpecificationSemantic join) {
         return join == ConceptSetSpecificationSemantic.SET_OR
-                ? "A concept is in the set when any clause selects it."
-                : "A concept is in the set when every clause selects it.";
+                ? "A concept is in the set when any clause matches it."
+                : "A concept is in the set when every clause matches it.";
     }
 
     /**

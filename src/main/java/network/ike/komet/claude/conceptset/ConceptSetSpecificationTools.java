@@ -74,7 +74,7 @@ public final class ConceptSetSpecificationTools {
 
     /** A badge token an identifier may be given as: {@code k:sctid=…[label]}. */
     private static final Pattern TOKEN = Pattern.compile("^k:\\s*(sctid|uuid|id)\\s*=\\s*([^\\[\\]=\\s]+)\\s*(?:\\[[^\\]]*])?$");
-    /** How many of the selected concepts are listed when the caller gives no limit. */
+    /** How many of the members are listed when the caller gives no limit. */
     private static final int LISTED = 25;
     /** The most concepts ever listed in one result. */
     private static final int MOST_LISTED = 200;
@@ -108,18 +108,21 @@ public final class ConceptSetSpecificationTools {
 
     private AnthropicTool readConceptSet() {
         return tool("read_concept_set",
-                "Read a concept set: the concepts a specification selects under the view. Give ONE of 'name', "
-                        + "'concept' or 'ecl'. 'name' or 'concept' reads the stored specification of a set (its names, "
-                        + "its ECL text, whether a version is waiting to be published and whose it is, and the "
-                        + "concepts it selects); 'ecl' shows what a piece of ECL text would select without writing "
-                        + "anything. Use it before proposing or changing a specification, and to answer which "
-                        + "concepts are in a set. Never state what a set contains from memory.",
+                "Read a concept set: its members, the concepts its specification matches under the view. Give "
+                        + "ONE of 'name', 'concept' or 'ecl'. 'name' or 'concept' reads the stored specification of a "
+                        + "set (its names, its ECL text, whether a version is waiting to be published and whose it "
+                        + "is, and its members); 'ecl' shows which concepts a piece of ECL text matches without "
+                        + "writing anything. The members are counted under the view, and the result names the "
+                        + "view's path, position on path, modules and allowed states: under another view the same specification may have "
+                        + "other members, so say which view a count is for. Use it before proposing or changing a "
+                        + "specification, and to answer which concepts are in a set. Never state what a set "
+                        + "contains from memory.",
                 obj("type", "object",
                         "properties", obj(
                                 "name", strProp("A name of the set, as the person gave it."),
                                 "concept", strProp("The concept that names the set: SCTID, UUID or badge token."),
                                 "ecl", strProp("ECL text to evaluate without writing it. " + ECL_FORM),
-                                "limit", obj("type", "integer", "description", "How many of the selected concepts to "
+                                "limit", obj("type", "integer", "description", "How many of the members to "
                                         + "list, " + LISTED + " by default and at most " + MOST_LISTED + ". The count is "
                                         + "always of all of them."))),
                 this::read);
@@ -139,7 +142,7 @@ public final class ConceptSetSpecificationTools {
         int listed = Math.clamp(input.get("limit") instanceof Number number ? number.intValue() : LISTED, 0, MOST_LISTED);
         if (byText) {
             DiTreeEntity tree = readEcl(ecl, calc);
-            return "Nothing is written. " + selection(tree, calc, listed);
+            return "Nothing is written. " + members(tree, calc, listed);
         }
         long concept;
         if (byName) {
@@ -162,7 +165,7 @@ public final class ConceptSetSpecificationTools {
         out.append("Specification: ").append(ComponentText.identified(calc, stored.get().nid())).append("\n");
         out.append(state(stored.get(), calc)).append("\n");
         out.append(eclOrNeeds(tree, calc)).append("\n");
-        out.append(selection(tree, calc, listed));
+        out.append(members(tree, calc, listed));
         return out.toString();
     }
 
@@ -182,7 +185,7 @@ public final class ConceptSetSpecificationTools {
                         + "specification is waiting. A 'name' that is the fully qualified name of a concept that is not a "
                         + "set is refused, since no second concept is made under it: to put the specification on that "
                         + "concept, pass it as 'concept'. The "
-                        + "result says how many concepts the specification selects under the view. Use it only when "
+                        + "result says how many members the set has under the view. Use it only when "
                         + "the person asks you to make or change a concept set, and name in the text only concepts a "
                         + "tool returned.",
                 obj("type", "object",
@@ -222,7 +225,7 @@ public final class ConceptSetSpecificationTools {
             String badge = AddConceptSet.named(name, calc).map(nid -> badge(calc, nid)).orElse("“" + name.strip() + "”");
             return "Proposed a new concept set, " + badge + ": " + made.message() + "\n"
                     + eclOrNeeds(tree, calc) + "\n"
-                    + selection(tree, calc, LISTED) + "\n"
+                    + members(tree, calc, LISTED) + "\n"
                     + pendingUnder(calc, edit);
         }
         long concept = named.getAsLong();
@@ -240,7 +243,7 @@ public final class ConceptSetSpecificationTools {
         }
         return "Proposed for " + badge(calc, concept) + ": " + result.message() + "\n"
                 + eclOrNeeds(tree, calc) + "\n"
-                + selection(tree, calc, LISTED) + "\n"
+                + members(tree, calc, LISTED) + "\n"
                 + pendingUnder(calc, edit);
     }
 
@@ -354,10 +357,13 @@ public final class ConceptSetSpecificationTools {
                 : "State: published, last written by " + author + ".";
     }
 
-    /** How many concepts the specification selects under the view, and the first of them by name. */
-    private static String selection(DiTreeEntity tree, ViewCalculator calc, int listed) {
+    /**
+     * How many members the set has, the STAMP of the view they were counted under, and the first of
+     * them by name.
+     */
+    private static String members(DiTreeEntity tree, ViewCalculator calc, int listed) {
         if (!new ConceptSetSpecificationBuilder(tree).completeness().isEmpty()) {
-            return "It selects nothing until it is complete.";
+            return "It has no members until it is complete.";
         }
         ConceptSetSpecificationResult result;
         try {
@@ -366,8 +372,8 @@ public final class ConceptSetSpecificationTools {
             return "Not evaluated: " + refusal.getMessage();
         }
         int size = result.size();
-        StringBuilder out = new StringBuilder("Selects ").append(size).append(size == 1 ? " concept" : " concepts")
-                .append(" under this view");
+        StringBuilder out = new StringBuilder(result.memberCount()).append(" under this view (")
+                .append(result.viewStamp()).append(')');
         if (size == 0 || listed == 0) {
             return out.append('.').toString();
         }

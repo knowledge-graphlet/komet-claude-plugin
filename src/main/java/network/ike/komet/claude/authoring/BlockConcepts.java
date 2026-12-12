@@ -25,9 +25,11 @@ import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
+import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
+import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.PatternFacade;
 import dev.ikm.tinkar.terms.State;
 import network.ike.komet.claude.authoring.ConceptProposalWriter.Synonym;
@@ -186,6 +188,51 @@ public final class BlockConcepts {
             return ConceptProposalWriter.versionIn(composer(),
                     (SemanticEntity<?>) EntityHandle.get(written.description()).expectEntity()).stamp();
         });
+    }
+
+    /**
+     * Writes a pattern with no fields the store lacks, uncommitted, in the concepts' transaction:
+     * its fully qualified name, which is also its regular name without the tag, its meaning and
+     * its purpose.
+     *
+     * @param pattern the pattern's identity
+     * @param fqn     its fully qualified name
+     * @param meaning its meaning
+     * @param purpose its purpose
+     */
+    public void pattern(PublicId pattern, String fqn, EntityFacade meaning, EntityFacade purpose) {
+        ConceptProposalTools.onFxThread(() -> PatternProposalWriter.write(composer(), view, pattern, fqn, meaning,
+                purpose, List.of(), List.of(), null));
+    }
+
+    /**
+     * Writes a comment on a component, new or a new version of the one it has under the identity,
+     * in the concepts' transaction.
+     *
+     * @param id   the comment's public id
+     * @param on   the component the comment is on
+     * @param text the comment
+     * @return whether it was written; false in a knowledge base whose comment pattern has no text field
+     */
+    public boolean comment(PublicId id, EntityFacade on, String text) {
+        int field = ConceptProposalWriter.firstStringField(view, KernelPattern.COMMENT_PATTERN);
+        if (field < 0) {
+            return false;
+        }
+        semantic(id, KernelPattern.COMMENT_PATTERN, on, fields -> fields.get(field).setObjectValue(text));
+        return true;
+    }
+
+    /**
+     * The transaction what is written here is in, for a writer of more versions than are written
+     * one at a time on the JavaFX application thread: it writes their records under the
+     * transaction's stamps ({@link Transaction#getStamp}) and adds each component to it, so they
+     * publish and are discarded with the rest.
+     *
+     * @return the transaction, opened if nothing was written yet
+     */
+    public Transaction transaction() {
+        return ConceptProposalTools.onFxThread(() -> composer().getOrCreateTransaction());
     }
 
     /**

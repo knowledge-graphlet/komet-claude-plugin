@@ -68,7 +68,8 @@ import java.util.stream.Stream;
  *
  * <p>Every vertex yields a concept set, so the evaluation is one walk of the tree.
  * <ul>
- * <li>A hierarchy operator, and Top of and Bottom of, ask the view's navigation.</li>
+ * <li>A hierarchy operator, and Top of and Bottom of, ask the view's navigation, walked with every
+ *     status allowed.</li>
  * <li>Member of reference set reads the membership semantics of the reference sets its operand
  *     names; Reference set containing any of reads them the other way. A reference set is a
  *     pattern whose purpose is Set membership, and the concept that names it is the pattern's
@@ -86,6 +87,17 @@ import java.util.stream.Stream;
  *     when the filter's time is a date, as ECL's effective time is, and by the instant
  *     otherwise.</li>
  * </ul>
+ *
+ * <p><b>The view's statuses decide which concepts are kept, and nothing else.</b> A view allows
+ * some statuses: active, retired, or both. Outside a status filter, each part of a specification
+ * is worked out with every status allowed, and of the concepts it yields those whose latest version
+ * has a status the view allows are kept. So the hierarchy is walked through a retired concept and
+ * through an active one alike, a concept that is named is found whatever its status, a membership
+ * and a definition are read as they last stood, and the concepts a specification yields under a
+ * view of active concepts and under a view of retired ones are, together, the concepts it yields
+ * under a view of both. The statuses of the vertices the view's navigation shows, which a view sets
+ * apart from its own, are not asked. Set AND, Set OR, a set less another and the filters only
+ * combine or narrow what their operands yield, so they add nothing to this.
  *
  * <p>A history extension is refused by name: it reads historical associations, and no knowledge
  * base here records any yet.
@@ -198,6 +210,22 @@ public final class ConceptSetSpecificationEvaluator {
                     && view.latest(nid).isPresent();
         }
 
+        /**
+         * Of some concepts, those this view sees: the ones whose latest version has a status it
+         * allows. Each concept's latest version is read once, several at a time.
+         */
+        LongSet seen(LongSet concepts) {
+            MutableLongSet kept = LongSets.mutable.empty();
+            Arrays.stream(concepts.toArray()).boxed()
+                    .gather(ConceptSetGatherers.untilCancelled(run.cancelled))
+                    .gather(Gatherers.mapConcurrent(READERS,
+                            nid -> sees(nid) ? Optional.of(nid) : Optional.<Long>empty()))
+                    .flatMap(Optional::stream)
+                    .forEach(kept::add);
+            run.check();
+            return kept;
+        }
+
         /** The latest version of a concept under this view, when it sees one. */
         Optional<StampEntity<?>> latestStamp(long nid) {
             if (!sees(nid)) {
@@ -273,11 +301,30 @@ public final class ConceptSetSpecificationEvaluator {
             }
         }
 
-        /** The concepts a vertex yields. The set is not changed by its caller. */
+        /**
+         * The concepts a vertex yields. The set is not changed by its caller.
+         *
+         * <p>Under a view that does not allow every status, a vertex that does more than combine or
+         * narrow its operands is worked out with every status allowed, and the concepts the view
+         * sees are kept: the view's statuses decide what is kept and never what is matched.
+         */
         LongSet concepts(ConceptSetSpecification vertex, Scope scope) {
             check();
             if (isTest(vertex)) {
-                return filter(scope.all(), definitionTest(vertex, scope), scope);
+                // The definitions are read, and the values they are tested against found, with every
+                // status allowed; the concepts tested are the ones the view sees.
+                Scope open = scope.withEveryStatus();
+                return filter(scope.all(), definitionTest(vertex, open), open);
+            }
+            if (vertex instanceof ConceptSetSpecification.AnyConcept) {
+                // Every concept the view sees: the same set, without a second pass over every concept.
+                return scope.all();
+            }
+            if (!scope.everyStatus && !combinesOrNarrows(vertex)) {
+                Scope open = scope.withEveryStatus();
+                return vertex instanceof ConceptSetSpecification.Hierarchy hierarchy
+                        ? hierarchy(hierarchy, open, scope)
+                        : scope.seen(concepts(vertex, open));
             }
             return switch (vertex) {
                 case ConceptSetSpecification.Root root -> concepts(child(root.expression(), root), scope);
@@ -286,7 +333,7 @@ public final class ConceptSetSpecificationEvaluator {
                     yield scope.sees(nid) ? LongSets.immutable.of(nid) : LongSets.immutable.empty();
                 }
                 case ConceptSetSpecification.AnyConcept _ -> scope.all();
-                case ConceptSetSpecification.Hierarchy hierarchy -> hierarchy(hierarchy, scope);
+                case ConceptSetSpecification.Hierarchy hierarchy -> hierarchy(hierarchy, scope, scope);
                 case ConceptSetSpecification.Extreme extreme -> extreme(extreme, scope);
                 case ConceptSetSpecification.Membership membership -> membership.yieldsReferenceSets()
                         ? referenceSetsContaining(membership, scope)
@@ -332,33 +379,59 @@ public final class ConceptSetSpecificationEvaluator {
             };
         }
 
+        /**
+         * Whether a vertex only combines or narrows what its operands yield: the root, Set AND and
+         * Set OR, a set less another, and the filters. Such a vertex yields no concept its operands
+         * did not, so the view's statuses are left to its operands; a status filter sets them for
+         * what it wraps.
+         */
+        private static boolean combinesOrNarrows(ConceptSetSpecification vertex) {
+            return vertex instanceof ConceptSetSpecification.Root
+                    || vertex instanceof ConceptSetSpecification.SetOperation
+                    || vertex instanceof ConceptSetSpecification.Difference
+                    || vertex instanceof ConceptSetSpecification.ValueFilter
+                    || vertex instanceof ConceptSetSpecification.TimeFilter;
+        }
+
         // ── Hierarchy ────────────────────────────────────────────────────────
 
-        private LongSet hierarchy(ConceptSetSpecification.Hierarchy operator, Scope scope) {
+        /**
+         * The concepts a hierarchy operator reaches. The hierarchy is walked with every status
+         * allowed, so that a retired concept is reached and an active concept below a retired one
+         * is too; the vertices a navigation shows are not asked.
+         *
+         * @param open a scope with every status allowed: the operand is found and the hierarchy
+         *             walked under it
+         * @param kept the scope whose view decides which of the concepts reached are yielded; it is
+         *             {@code open} itself inside a status filter
+         */
+        private LongSet hierarchy(ConceptSetSpecification.Hierarchy operator, Scope open, Scope kept) {
             ConceptSetSpecification operand = child(operator.operand(), operator);
             if (operand instanceof ConceptSetSpecification.AnyConcept) {
                 // Below any concept is every concept with a parent; above any is every concept with a child.
-                LongSet all = scope.all();
+                LongSet all = kept.all();
                 if (operator.orSelf()) {
                     return all;
                 }
                 return all.select(nid -> {
                     check();
-                    return (operator.upward() ? scope.view.childrenOf(nid) : scope.view.parentsOf(nid)).size() > 0;
+                    return (operator.upward() ? open.view.childrenOf(nid) : open.view.parentsOf(nid)).size() > 0;
                 });
             }
             MutableLongSet reached = LongSets.mutable.empty();
-            concepts(operand, scope).forEach(nid -> {
+            concepts(operand, open).forEach(nid -> {
                 check();
                 LongIdCollection from = operator.upward()
-                        ? (operator.oneLevel() ? scope.view.parentsOf(nid) : scope.view.ancestorsOf(nid))
-                        : (operator.oneLevel() ? scope.view.childrenOf(nid) : scope.view.descendentsOf(nid));
+                        ? (operator.oneLevel() ? open.view.parentsOf(nid) : open.view.ancestorsOf(nid))
+                        : (operator.oneLevel() ? open.view.childrenOf(nid) : open.view.descendentsOf(nid));
                 reached.addAll(from.toArray());
                 if (operator.orSelf()) {
                     reached.add(nid);
                 }
             });
-            return reached;
+            // A navigation that shows every status does not ask whether a concept is on the view's
+            // path, at its time and in its modules: that is asked here, with the status.
+            return kept.seen(reached);
         }
 
         /** Top of: the members with no other member above them. Bottom of: with none below. */
@@ -414,11 +487,14 @@ public final class ConceptSetSpecificationEvaluator {
          * the concepts the others yield, so a refinement reads the definitions of its focus alone.
          */
         private LongSet conjunction(ConceptSetSpecification.SetOperation and, Scope scope) {
+            // What is tested is what the other operands yield under the view; the definitions are
+            // read, and the values they are tested against found, with every status allowed.
+            Scope open = scope.withEveryStatus();
             List<Predicate<ConceptDefinition>> tests = new ArrayList<>();
             LongSet yielded = null;
             for (ConceptSetSpecification operand : and.operands()) {
                 if (isTest(operand)) {
-                    tests.add(definitionTest(operand, scope));
+                    tests.add(definitionTest(operand, open));
                 } else if (!(operand instanceof ConceptSetSpecification.AnyConcept)) {
                     LongSet next = concepts(operand, scope);
                     yielded = yielded == null ? next : intersection(yielded, next);
@@ -430,7 +506,7 @@ public final class ConceptSetSpecificationEvaluator {
             if (tests.isEmpty()) {
                 return yielded;
             }
-            return filter(yielded, definition -> tests.stream().allMatch(test -> test.test(definition)), scope);
+            return filter(yielded, definition -> tests.stream().allMatch(test -> test.test(definition)), open);
         }
 
         private static LongSet intersection(LongSet one, LongSet other) {
@@ -603,6 +679,9 @@ public final class ConceptSetSpecificationEvaluator {
             ConceptSetSpecification filtered = child(filter.filtered(), filter);
             ConceptSetSpecification allowed = child(filter.allowed(), filter);
             return switch (filter.semantic()) {
+                // The statuses, modules and paths a filter allows are concepts it names, and are
+                // found whatever their own status: a view of retired concepts still filters by a
+                // module, which is an active concept.
                 case STATUS_FILTER -> {
                     // The filter stands in place of the view's statuses.
                     Scope open = scope.withEveryStatus();
@@ -610,12 +689,12 @@ public final class ConceptSetSpecificationEvaluator {
                     if (allowed instanceof ConceptSetSpecification.AnyConcept) {
                         yield every;
                     }
-                    yield keep(every, open, membership(allowed, scope), StampEntity::stateNid);
+                    yield keep(every, open, membership(allowed, open), StampEntity::stateNid);
                 }
-                case MODULE_FILTER -> keep(concepts(filtered, scope), scope, membership(allowed, scope),
-                        StampEntity::moduleNid);
-                case PATH_FILTER -> keep(concepts(filtered, scope), scope, membership(allowed, scope),
-                        StampEntity::pathNid);
+                case MODULE_FILTER -> keep(concepts(filtered, scope), scope,
+                        membership(allowed, scope.withEveryStatus()), StampEntity::moduleNid);
+                case PATH_FILTER -> keep(concepts(filtered, scope), scope,
+                        membership(allowed, scope.withEveryStatus()), StampEntity::pathNid);
                 default -> throw new IllegalStateException("No evaluation for " + filter.semantic().describe());
             };
         }

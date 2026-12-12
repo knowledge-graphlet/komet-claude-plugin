@@ -76,6 +76,10 @@ class ConceptSetSpecificationToolsIT {
     private static final UUID NAMESPACE = UUID.fromString("2f6b8d04-c3a1-5e97-b0d2-8a4c6e1f3b75");
 
     private ViewProperties viewProperties;
+    /** What follows a count of members: the view they were counted under, by its STAMP. */
+    private static final String UNDER_THIS_VIEW = " members under this view (Path: Development path"
+            + " · Position on path: Latest · Modules: all · Allowed states: Active, Inactive)";
+
     private ViewCalculator view;
     private EditCoordinateRecord person;
     private Map<String, AnthropicTool> tools;
@@ -123,7 +127,7 @@ class ConceptSetSpecificationToolsIT {
         String proposed = call("propose_concept_set_specification", Map.of("name", called, "ecl", properties));
 
         assertTrue(proposed.startsWith("Proposed a new concept set, "), proposed);
-        assertTrue(proposed.contains("Selects 4 concepts under this view"), proposed);
+        assertTrue(proposed.contains("4" + UNDER_THIS_VIEW + ":"), proposed);
         String assistant = StampNames.name(view, IkeConcept.KOMET_ASSISTANT.nid());
         assertTrue(proposed.contains("It is pending under " + assistant), proposed);
         long concept = AddConceptSet.named(called, view).orElseThrow();
@@ -187,7 +191,7 @@ class ConceptSetSpecificationToolsIT {
 
         assertTrue(proposed.startsWith("Proposed for "), proposed);
         assertTrue(proposed.contains("ECL: << uuid#"), proposed);
-        assertTrue(proposed.contains("Selects 4 concepts under this view"), proposed);
+        assertTrue(proposed.contains("4" + UNDER_THIS_VIEW + ":"), proposed);
         String assistant = StampNames.name(view, IkeConcept.KOMET_ASSISTANT.nid());
         assertTrue(proposed.contains("It is pending under " + assistant), proposed);
         SemanticEntityVersion head = head(concept);
@@ -198,7 +202,7 @@ class ConceptSetSpecificationToolsIT {
 
         String read = call("read_concept_set", Map.of("concept", id(concept)));
         assertTrue(read.contains("a version written by " + assistant + " is waiting to be published"), read);
-        assertTrue(read.contains("ECL: << uuid#") && read.contains("Selects 4 concepts under this view:"), read);
+        assertTrue(read.contains("ECL: << uuid#") && read.contains("4" + UNDER_THIS_VIEW + ":"), read);
         assertEquals(4, read.lines().filter(line -> line.startsWith("- ")).count(), read);
 
         // The assistant's next text replaces its own waiting version: one change, not two.
@@ -223,7 +227,7 @@ class ConceptSetSpecificationToolsIT {
         assertTrue(edited.completed(), edited.message());
         assertEquals(person.getAuthorNidForChanges(), head(concept).stamp().authorNid(), "the edit is the person's");
         String afterEdit = call("read_concept_set", Map.of("concept", id(concept)));
-        assertTrue(afterEdit.contains("Selects 8 concepts under this view"), afterEdit);
+        assertTrue(afterEdit.contains("8" + UNDER_THIS_VIEW + ":"), afterEdit);
 
         // While the person's edit waits, the assistant's next proposal is refused, with the reason.
         String refused = call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", properties));
@@ -236,7 +240,7 @@ class ConceptSetSpecificationToolsIT {
         String read = call("read_concept_set", Map.of("ecl", "< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_MODEL),
                 "limit", 3));
 
-        assertTrue(read.startsWith("Nothing is written. Selects 12 concepts under this view, the first 3 by name:"), read);
+        assertTrue(read.startsWith("Nothing is written. 12" + UNDER_THIS_VIEW + ", the first 3 by name:"), read);
         assertEquals(3, read.lines().filter(line -> line.startsWith("- ")).count(), read);
     }
 

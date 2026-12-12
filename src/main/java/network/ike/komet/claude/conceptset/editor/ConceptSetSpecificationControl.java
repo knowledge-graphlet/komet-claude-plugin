@@ -23,6 +23,7 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.scene.Node;
 import javafx.scene.control.Skin;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
@@ -30,6 +31,8 @@ import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 
 import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * Edits a concept set specification as an outline: the DiTree control with the concept set specification
@@ -57,6 +60,11 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
     private final ObjectProperty<EclConcepts> eclConcepts = new SimpleObjectProperty<>(this, "eclConcepts");
     private final ObjectProperty<ConceptSetSpecificationEvaluator> evaluator = new SimpleObjectProperty<>(this, "evaluator");
     private final ObjectProperty<String> readOnlyReason = new SimpleObjectProperty<>(this, "readOnlyReason");
+    private final ObjectProperty<BiFunction<Long, String, Node>> memberRowFactory =
+            new SimpleObjectProperty<>(this, "memberRowFactory");
+    private final ObjectProperty<Function<String, ConceptSetMemberList.Found>> memberSearcher =
+            new SimpleObjectProperty<>(this, "memberSearcher");
+    private final ObjectProperty<ConceptSetMemberSaver> memberSaver = new SimpleObjectProperty<>(this, "memberSaver");
     private final ReadOnlyObjectWrapper<String> eclText = new ReadOnlyObjectWrapper<>(this, "eclText");
     private final ReadOnlyObjectWrapper<ConceptSetSpecificationResult> selection =
             new ReadOnlyObjectWrapper<>(this, "selection");
@@ -155,7 +163,7 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
     }
 
     /**
-     * What works out the concepts the specification selects, under its view. While unset the control
+     * What works out the members of the set, under its view. While unset the control
      * shows no count.
      *
      * @return the property
@@ -164,14 +172,75 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
         return evaluator;
     }
 
-    /** @return what works out the concepts the specification selects, or null */
+    /** @return what works out the members of the set, or null */
     public final ConceptSetSpecificationEvaluator getEvaluator() {
         return evaluator.get();
     }
 
-    /** @param evaluator what works out the concepts the specification selects, or null to show no count */
+    /** @param evaluator what works out the members of the set, or null to show no count */
     public final void setEvaluator(ConceptSetSpecificationEvaluator evaluator) {
         this.evaluator.set(evaluator);
+    }
+
+    /**
+     * What a row of the list of members is drawn as: given a member's nid and its name, its node,
+     * a concept badge where the host has a view to draw one by. While unset a row is the name.
+     *
+     * @return the property
+     */
+    public final ObjectProperty<BiFunction<Long, String, Node>> memberRowFactoryProperty() {
+        return memberRowFactory;
+    }
+
+    /** @return what a row of the list of members is drawn as, or null */
+    public final BiFunction<Long, String, Node> getMemberRowFactory() {
+        return memberRowFactory.get();
+    }
+
+    /** @param factory what a row of the list of members is drawn as, or null for the name alone */
+    public final void setMemberRowFactory(BiFunction<Long, String, Node> factory) {
+        memberRowFactory.set(factory);
+    }
+
+    /**
+     * Asks the knowledge base's text index which concepts it finds for what is typed in the search
+     * field of the list of members; called off the application thread. While unset the field
+     * searches only the names the rows show.
+     *
+     * @return the property
+     */
+    public final ObjectProperty<Function<String, ConceptSetMemberList.Found>> memberSearcherProperty() {
+        return memberSearcher;
+    }
+
+    /** @return what searches the text index for the list of members, or null */
+    public final Function<String, ConceptSetMemberList.Found> getMemberSearcher() {
+        return memberSearcher.get();
+    }
+
+    /** @param searcher what searches the text index for the list of members, or null */
+    public final void setMemberSearcher(Function<String, ConceptSetMemberList.Found> searcher) {
+        memberSearcher.set(searcher);
+    }
+
+    /**
+     * What Save members… saves the members of the set through, as an enumerated set: a membership
+     * on each member. While unset the editor offers no save.
+     *
+     * @return the property
+     */
+    public final ObjectProperty<ConceptSetMemberSaver> memberSaverProperty() {
+        return memberSaver;
+    }
+
+    /** @return what saves the members as an enumerated set, or null */
+    public final ConceptSetMemberSaver getMemberSaver() {
+        return memberSaver.get();
+    }
+
+    /** @param saver what saves the members as an enumerated set, or null to offer no save */
+    public final void setMemberSaver(ConceptSetMemberSaver saver) {
+        memberSaver.set(saver);
     }
 
     /**
@@ -194,17 +263,18 @@ public class ConceptSetSpecificationControl extends KLDiTreeControl {
     }
 
     /**
-     * The concepts the specification selects under the evaluator's view, or null while it is not
-     * worked out: the specification is not complete, no {@link #evaluatorProperty() evaluator} is
-     * set, or the count for the tree now shown is still running.
+     * The members of the set, the concepts the specification matches under the evaluator's view, or
+     * null while they are not worked out: the specification is not complete, no
+     * {@link #evaluatorProperty() evaluator} is set, or the count for the tree now shown is still
+     * running.
      *
-     * @return the selection property
+     * @return the property of the members; it keeps the name it was first given
      */
     public final ReadOnlyObjectProperty<ConceptSetSpecificationResult> selectionProperty() {
         return selection.getReadOnlyProperty();
     }
 
-    /** @return the concepts the specification selects, or null while not worked out */
+    /** @return the members of the set under the view, or null while not worked out */
     public final ConceptSetSpecificationResult getSelection() {
         return selection.get();
     }

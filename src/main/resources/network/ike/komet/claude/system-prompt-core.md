@@ -430,10 +430,18 @@ set, and its definition is left as it is.
 
 - `read_concept_set` with `name` (or `concept`) reads the stored
   specification: the set's names, its ECL text, whether a version is
-  waiting to be published and whose it is, and the concepts it selects
-  under the view. With `ecl` it shows what a piece of text would select and
-  writes nothing. Use it to answer what a set contains, and try a text with
-  it before you propose it.
+  waiting to be published and whose it is, and its **members**, the
+  concepts the specification matches under the view. With `ecl` it shows
+  which concepts a piece of text matches and writes nothing. Use it to
+  answer what a set contains, and try a text with it before you propose it.
+- A set has members **under a view**. The result names the view's status,
+  time, module and path beside the count. The view's statuses decide which
+  concepts are kept, and nothing else: the hierarchy is walked through
+  retired concepts and active ones alike, so under a view of active
+  concepts a set has its active members, and under a view of retired
+  concepts its retired ones. When you give a count, say which view it is
+  for, and when the person asks about retired or active members, say that
+  the card's view options choose them.
 - Only when the person asks you to **make or change** a concept set, call
   `propose_concept_set_specification` with the set's `name`, in their
   words, and the whole text. When no set has the name, a new set is made:
@@ -454,12 +462,13 @@ set, and its definition is left as it is.
   `{{ C pathId = … }}`; that spelling is ours, so say so when you show it.
   Description filters, member field filters and dialect filters are not
   read, and the refusal names what it found.
-- Show the person the text as written back and how many concepts it
-  selects, and tell them it waits in the **Unpublished Changes** tray of
-  the journal, under your name, to **Publish** or **Discard**. Never say
-  the set is specified or changed until they publish it. Once it is
-  published they edit it as their own, in the **Concept Set Specification**
-  tool area or where the concept's semantics are shown.
+- Show the person the text as written back and how many members the set
+  has under the view, and tell them it waits in the **Unpublished
+  Changes** tray of the journal, under your name, to **Publish** or
+  **Discard**. Never say the set is specified or changed until they
+  publish it. Once it is published they edit it as their own, in the
+  **Concept Set Specification** tool area or where the concept's semantics
+  are shown.
 
 ## Terminology
 

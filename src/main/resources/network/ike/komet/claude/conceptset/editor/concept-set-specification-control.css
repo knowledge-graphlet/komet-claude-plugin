@@ -100,7 +100,7 @@
 }
 
 /* Under the tree: what the specification still needs, the last refused edit, its ECL text, and the
-   concepts it selects. */
+   members of the set: how many, the STAMP of the view they were counted under, and their names. */
 .concept-set-specification-control .ec-status {
     -fx-padding: 6 0 0 6;
     -fx-spacing: 4;
@@ -115,15 +115,46 @@
     -fx-text-fill: #C92A2A;
     -fx-font-size: 0.916667em;
 }
+/* The list of members: a field that searches within them, how many are listed, and a row a member. */
+.concept-set-specification-control .ec-members {
+    -fx-padding: 2 0 0 0;
+}
+.concept-set-specification-control .ec-member-search {
+    -fx-font-size: 0.916667em;
+}
+.concept-set-specification-control .ec-member-message {
+    -fx-padding: 4 0 4 0;
+}
+.concept-set-specification-control .ec-selection .ec-member {
+    -fx-padding: 0 6 0 6;
+}
 .concept-set-specification-control .ec-ecl-text {
     -fx-font-family: "Monospaced";
     -fx-font-size: 0.916667em;
 }
 .concept-set-specification-control .ec-read-button,
 .concept-set-specification-control .ec-paste-button,
-.concept-set-specification-control .ec-show-selection {
+.concept-set-specification-control .ec-show-selection,
+.concept-set-specification-control .ec-save-members,
+.concept-set-specification-control .ec-save-button,
+.concept-set-specification-control .ec-save-cancel {
     -fx-font-size: 0.916667em;
     -fx-padding: 2 10 2 10;
+}
+/* Save members…: where the members are saved, what the save would change, and Save and Cancel. */
+.concept-set-specification-control .ec-save-panel {
+    -fx-padding: 6 8 8 8;
+    -fx-spacing: 6;
+    -fx-background-color: #F4F6FA;
+    -fx-background-radius: 4;
+    -fx-border-color: #D5DAE3;
+    -fx-border-radius: 4;
+}
+.concept-set-specification-control .ec-save-panel .ec-heading {
+    -fx-padding: 0;
+}
+.concept-set-specification-control .ec-save-to {
+    -fx-font-size: 0.916667em;
 }
 /* The heading of the ECL text: until the specification is complete it heads only a line that says
    where the text will be, so the box is not taken for the place to start. */

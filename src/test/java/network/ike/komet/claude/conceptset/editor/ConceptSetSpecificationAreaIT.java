@@ -15,6 +15,10 @@
  */
 package network.ike.komet.claude.conceptset.editor;
 
+import dev.ikm.komet.framework.controls.KonceptBadge;
+import dev.ikm.komet.framework.controls.KonceptStatus;
+import dev.ikm.komet.framework.settings.KometSettings;
+import dev.ikm.komet.framework.settings.KonceptGlyphSettings;
 import dev.ikm.komet.framework.view.ObservableViewNoOverride;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.controls.ControlSceneStylesheets;
@@ -23,6 +27,7 @@ import dev.ikm.komet.preferences.KometPreferencesImpl;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.coordinate.Coordinates;
+import dev.ikm.tinkar.coordinate.logic.PremiseType;
 import dev.ikm.tinkar.coordinate.stamp.StateSet;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.EntityService;
@@ -39,22 +44,29 @@ import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.util.Subscription;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.claude.conceptset.AddConceptSet;
+import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationTools;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
+import network.ike.komet.claude.conceptset.evaluation.ConceptSetMembers.Member;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 import network.ike.komet.claude.conceptset.text.EclReader;
 import network.ike.komet.claude.conceptset.text.EclWriter;
@@ -72,8 +84,11 @@ import org.junit.jupiter.api.TestInstance;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -81,9 +96,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -104,6 +122,9 @@ class ConceptSetSpecificationAreaIT {
 
     private static final File PB_STARTER_DATA = new File("target/data/ike-starter-set-reasoned-pb.zip");
     private static final UUID NAMESPACE = UUID.fromString("5c1e7a39-d2b4-5f06-8e9a-3b7c0d4f6a12");
+    /** The line under the count for the view of the tests, as the STAMP coordinate menu names its parts, up to the states. */
+    private static final String STAMP_OF_THE_VIEW =
+            "Path: Development path · Position on path: Latest · Modules: all · Allowed states: ";
 
     private ViewProperties viewProperties;
     private ViewCalculator view;
@@ -488,26 +509,148 @@ class ConceptSetSpecificationAreaIT {
     }
 
     @Test
-    void theCountFollowsTheViewOfTheCardWhenItsStatusesChange() throws Exception {
+    void theCountAndTheStampSaidWithItFollowTheViewOfTheCardWhenItsStatusesChange() throws Exception {
         EntityFacade kept = written("kept under a view of active concepts", State.ACTIVE);
         EntityFacade retired = written("retired from a view of active concepts", State.INACTIVE);
         ConceptSetSpecificationArea area = area();
         String both = "(" + ecl(kept) + " OR " + ecl(retired) + ")";
         assertTrue(onFx(() -> area.editor().replace(read(both))), "the outline takes the specification");
         // The view of the tests allows retired versions, as a journal's view does until a person changes it.
-        await("both concepts are counted", () -> counted(area).startsWith("Selects 2 concepts"));
+        await("both concepts are counted", () -> counted(area).equals("2 members"));
+        assertEquals(STAMP_OF_THE_VIEW + "Active, Inactive", countedUnder(area));
         try {
             // What Apply in a card's view options does: the statuses of the card's own view, and nothing else.
             fx(() -> viewProperties.nodeView().stampCoordinate().allowedStatesProperty().setValue(StateSet.ACTIVE));
-            await("the count is under the view of active concepts",
-                    () -> counted(area).startsWith("Selects 1 concept "));
+            await("the count is under the view of active concepts", () -> counted(area).equals("1 member"));
+            assertEquals(STAMP_OF_THE_VIEW + "Active", countedUnder(area),
+                    "the line under the count names the statuses the members were counted under");
+            // A view of retired concepts only: the other member, and a line that still reads by names,
+            // though that view sees no description of its own status or path.
+            fx(() -> viewProperties.nodeView().stampCoordinate().allowedStatesProperty().setValue(StateSet.INACTIVE));
+            await("the count is under the view of retired concepts",
+                    () -> counted(area).equals("1 member") && stampShown(area).endsWith(" · Allowed states: Inactive"));
+            assertEquals(STAMP_OF_THE_VIEW + "Inactive", countedUnder(area));
             assertEquals(text(read(both)), shown(area), "the outline keeps the specification");
         } finally {
             fx(() -> viewProperties.nodeView().stampCoordinate().allowedStatesProperty()
                     .setValue(StateSet.ACTIVE_AND_INACTIVE));
         }
         await("the count is under the view that allows retired concepts again",
-                () -> counted(area).startsWith("Selects 2 concepts"));
+                () -> counted(area).equals("2 members"));
+        assertEquals(STAMP_OF_THE_VIEW + "Active, Inactive", countedUnder(area));
+    }
+
+    @Test
+    void aCardOfRetiredConceptsOnlyStillReadsTheSetItsSpecificationAndTheNamesOfItsMembers() throws Exception {
+        EntityFacade kept = described("kept beside a retired member", State.ACTIVE);
+        EntityFacade retired = described("the retired member of a stored set", State.INACTIVE);
+        EntityFacade concept = namedSet("a stored set with a retired member");
+        ConceptSetSpecificationArea area = area();
+        String both = "(" + ecl(kept) + " OR " + ecl(retired) + ")";
+        fx(() -> area.editor().replace(read(both)));
+        fx(() -> area.show(concept));
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        await("both members are counted", () -> counted(area).equals("2 members"));
+        try {
+            fx(() -> viewProperties.nodeView().stampCoordinate().allowedStatesProperty().setValue(StateSet.INACTIVE));
+            await("the retired member alone is counted",
+                    () -> counted(area).equals("1 member") && stampShown(area).endsWith(" · Allowed states: Inactive"));
+            // The set's specification is an active semantic, which the card's view does not see: the
+            // tool reads it with active versions allowed, and counts under the card's own view.
+            assertEquals(text(read(both)), shown(area), "the outline keeps the stored specification");
+            assertFalse(said(area).contains("has no concept set specification"), said(area));
+            // The member's description was retired with it; the view sees it and not its pattern.
+            fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+            await("the member is listed by its name",
+                    () -> listed(area).equals(List.of("the retired member of a stored set")));
+            // Its row is its badge, read with active versions allowed as its name is: struck through as retired.
+            assertEquals(List.of(retired.nid()), onFx(() -> members(area).getShown().stream().map(Member::nid).toList()));
+            KonceptBadge row = onFx(() -> rows(area).getFirst());
+            assertTrue(onFx(row::isInactive), "the row shows the member is retired");
+        } finally {
+            fx(() -> viewProperties.nodeView().stampCoordinate().allowedStatesProperty()
+                    .setValue(StateSet.ACTIVE_AND_INACTIVE));
+        }
+        await("both members are counted again", () -> counted(area).equals("2 members"));
+    }
+
+    @Test
+    void aMemberIsListedAsItsConceptBadgeWhoseIdenticonFollowsTheIdenticonsSetting() throws Exception {
+        ConceptSetSpecificationArea area = area();
+        assertTrue(onFx(() -> area.editor().replace(read(properties()))), "the outline takes the specification");
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+        await("the members are listed", () -> listed(area).size() == 4);
+
+        // A row is the member's badge: the mark of its definition status, its identicon, its name.
+        List<KonceptBadge> rows = onFx(() -> rows(area));
+        assertEquals(4, rows.size());
+        long first = onFx(() -> members(area).getShown().getFirst().nid());
+        assertEquals(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid(), first, "the rows are by name");
+        KonceptStatus status = KonceptBadge.computeStatus(first, view, PremiseType.INFERRED);
+        assertNotEquals(KonceptStatus.NONE, status);
+        assertEquals(status, onFx(() -> rows.getFirst().getStatus()));
+        assertFalse(onFx(() -> rows.getFirst().isInactive()));
+        assertTrue(onFx(() -> rows(area).stream().allMatch(KonceptBadge::isShowIdenticon)),
+                "with no settings in effect every mark is shown");
+
+        // The identicon is the Identicons setting of Komet's settings, which its shortcut turns on and off.
+        KometPreferences node = KometPreferencesImpl.getConfigurationRootPreferences()
+                .node("concept-set-members-settings-" + UUID.randomUUID());
+        nodes.add(node);
+        KometSettings settings = KometSettings.backedBy(node);
+        Subscription inEffect = onFx(() -> KonceptGlyphSettings.install(settings));
+        try {
+            assertFalse(settings.isShowSidePanelIdenticons(), "the setting is off until a person turns it on");
+            assertTrue(onFx(() -> rows(area).stream().noneMatch(KonceptBadge::isShowIdenticon)));
+            fx(() -> settings.setShowSidePanelIdenticons(true));
+            assertTrue(onFx(() -> rows(area).stream().allMatch(KonceptBadge::isShowIdenticon)));
+            fx(() -> settings.setShowSidePanelIdenticons(false));
+            assertTrue(onFx(() -> rows(area).stream().noneMatch(KonceptBadge::isShowIdenticon)));
+            // The mark of the definition status is the Definition status setting, as on every badge.
+            assertEquals(status, onFx(() -> rows(area).getFirst().getStatus()));
+        } finally {
+            fx(inEffect::unsubscribe);
+        }
+        assertTrue(onFx(() -> rows(area).stream().allMatch(KonceptBadge::isShowIdenticon)));
+    }
+
+    @Test
+    void theSearchWithinTheMembersFindsAMemberByANameItsRowDoesNotShow() throws Exception {
+        String name = "Quinquereme listed for the member search";
+        String other = "Zygomorphic";
+        long member = conceptOfTwoNames(name, other);
+        ConceptSetSpecificationArea area = area();
+        String specification = "(" + properties() + " OR " + ecl(EntityProxy.Concept.make(PrimitiveData.publicId(member))) + ")";
+        assertTrue(onFx(() -> area.editor().replace(read(specification))), "the outline takes the specification");
+        await("the members are counted", () -> counted(area).equals("5 members"));
+        fx(() -> ((ToggleButton) area.fxObject().lookup(".ec-show-selection")).fire());
+        await("the members are listed", () -> listed(area).size() == 5);
+
+        String shown = onFx(() -> members(area).getShown().stream().filter(row -> row.nid() == member)
+                .map(Member::name).findFirst().orElseThrow());
+        assertTrue(shown.equals(name) || shown.equals(other), shown);
+        // Typed: the start of a word of the name the row does not show.
+        String typed = shown.equals(name) ? "zygomor" : "quinquer";
+        assertFalse(shown.toLowerCase(Locale.ROOT).contains(typed));
+        TextField search = onFx(() -> (TextField) area.fxObject().lookup(".ec-member-search"));
+        assertEquals("Search the members", onFx(search::getPromptText));
+        fx(() -> search.setText(typed));
+        await("the member the text index finds", () -> listed(area).equals(List.of(shown)));
+        assertEquals("1 of 5 · A–Z", onFx(() -> ((Label) area.fxObject().lookup(".ec-member-summary")).getText()));
+
+        // The index is asked for every word typed, the last as the start of a word, over the whole knowledge base.
+        assertTrue(ConceptSetMemberSearch.found("Zygomorphic").concepts().contains(member));
+        assertTrue(ConceptSetMemberSearch.found("zygo").concepts().contains(member));
+        assertTrue(ConceptSetMemberSearch.found("listed quinquereme (sear").concepts().contains(member));
+        assertFalse(ConceptSetMemberSearch.found("quinquereme zygomorphic").concepts().contains(member),
+                "no one name of the member has both words");
+        assertFalse(ConceptSetMemberSearch.found("zygomorphic").cut());
+        assertTrue(ConceptSetMemberSearch.found("  ").concepts().isEmpty());
+        // Asked for fewer descriptions than it has, it says its answer is cut short.
+        ConceptSetMemberList.Found one = ConceptSetMemberSearch.found("path", 1);
+        assertTrue(one.cut());
+        assertEquals(1, one.concepts().size());
     }
 
     @Test
@@ -558,6 +701,165 @@ class ConceptSetSpecificationAreaIT {
         assertEquals(changed, shown(area), "the first Undo closed the search, and the change stands");
         fx(undo::fire);
         assertEquals(given, shown(area), "the second Undo takes the change back");
+    }
+
+    @Test
+    void theMembersAreSavedAsAnEnumeratedSetAndASavedSetIsUpdatedByTheDifference() throws Exception {
+        EntityFacade concept = described("Saved from the editor", State.ACTIVE);
+        ConceptSetSpecificationArea area = area();
+        fx(() -> area.editor().replace(read(properties())));
+        fx(() -> area.show(concept));
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        Button open = onFx(() -> (Button) area.fxObject().lookup(".ec-save-members"));
+        assertEquals("Save members…", onFx(open::getText));
+        assertTrue(onFx(open::isVisible), "a counted set offers to save its members");
+        assertFalse(onFx(() -> savePanel(area).isVisible()));
+
+        // The specification is still the person's unpublished change: nothing is saved from it.
+        fx(open::fire);
+        await("the panel says why nothing is saved", () -> saveSays(area).equals("The specification of Saved from the"
+                + " editor has a change waiting in Unpublished Changes. Publish or discard it first: a saved set says"
+                + " which published specification its members were worked out from."));
+        assertTrue(onFx(() -> savePanel(area).isVisible() && open.isDisabled()));
+        assertEquals("Saved from the editor", onFx(() -> saveTo(area).getItems().getFirst().name()),
+                "the set being specified is the first set offered");
+        assertEquals(concept.nid(), onFx(() -> saveTo(area).getValue().concept()), "and the one chosen");
+        assertTrue(onFx(() -> saveButton(area).isDisabled()));
+        fx(() -> saveCancel(area).fire());
+        assertFalse(onFx(() -> savePanel(area).isVisible() || open.isDisabled()));
+        assertFalse(PrimitiveData.get().hasPublicId(ConceptSetMemberSave.patternId(concept.publicId())),
+                "nothing was written");
+
+        // Published, its members are saved: the panel says what the save does, and Save does it.
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        fx(open::fire);
+        await("the panel says what is saved", () -> saveSays(area).equals("Saved from the editor has no enumerated"
+                + " members yet. 4 members are saved."));
+        assertFalse(onFx(() -> saveButton(area).isDisabled()));
+        fx(() -> saveButton(area).fire());
+        await("the members are saved", () -> saveSays(area).equals("Saved the members of Saved from the editor:"
+                + " 4 members added. The change is waiting in Unpublished Changes, to publish or discard."));
+        assertEquals("Close", onFx(() -> saveCancel(area).getText()));
+        assertFalse(onFx(() -> saveButton(area).isVisible()));
+        long pattern = PrimitiveData.nid(ConceptSetMemberSave.patternId(concept.publicId()));
+        List<SemanticEntity<SemanticEntityVersion>> saved = memberships(pattern);
+        assertEquals(4, saved.size(), "a membership on each member");
+        assertTrue(saved.stream().allMatch(membership -> membership.versions().getLast().uncommitted()
+                && membership.versions().getLast().stamp().authorNid() == person), "unpublished, and the person's own");
+        long[] members = saved.stream().mapToLong(SemanticEntity::referencedComponentNid).sorted().toArray();
+        assertTrue(Arrays.stream(members).anyMatch(member ->
+                member == IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()));
+        fx(() -> saveCancel(area).fire());
+        assertFalse(onFx(() -> savePanel(area).isVisible()));
+
+        // Until that change is published or discarded, the set is not saved again.
+        fx(open::fire);
+        await("the panel says the set has a change waiting", () -> saveSays(area).equals("Saved from the editor has"
+                + " changes to its enumerated members waiting in Unpublished Changes. Publish or discard them first."));
+        fx(() -> saveCancel(area).fire());
+        publishMembers(pattern);
+
+        // Member of reads the saved members, with no specification worked out.
+        ConceptSetSpecificationArea reader = area();
+        assertTrue(onFx(() -> reader.editor().replace(read("^ " + ecl(concept)))), "the outline takes Member of");
+        await("Member of counts the saved members", () -> counted(reader).equals("4 members"));
+
+        // The specification changes and is published: a save writes the difference, and nothing else.
+        assertTrue(onFx(() -> area.editor().replace(read(properties() + " OR " + values()))));
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        await("the members are counted again", () -> counted(area).matches("\\d+ members") && !counted(area).equals("4 members"));
+        int now = Integer.parseInt(onFx(() -> counted(area)).replace(" members", ""));
+        fx(open::fire);
+        await("the panel says the difference", () -> saveSays(area).equals("Of the 4 members Saved from the editor has"
+                + " now, 0 are retired and 4 stay; " + (now - 4) + " are added."));
+        fx(() -> saveButton(area).fire());
+        await("the difference is saved", () -> saveSays(area).startsWith("Saved the members of Saved from the editor: "
+                + (now - 4) + " members added, 0 retired, 4 left as they were."));
+        fx(() -> saveCancel(area).fire());
+        assertEquals(now, memberships(pattern).size());
+        assertEquals(4, memberships(pattern).stream().filter(membership -> membership.versions().size() == 1
+                && !membership.versions().getLast().uncommitted()).count(), "the members that stay were not written again");
+        publishMembers(pattern);
+        // A count is worked out for a specification and a view, and is not worked out again when the
+        // knowledge base changes under it: Member of is read again by an area that reads it new.
+        ConceptSetSpecificationArea readerNow = area();
+        assertTrue(onFx(() -> readerNow.editor().replace(read("^ " + ecl(concept)))));
+        await("Member of counts the members now", () -> counted(readerNow).equals(now + " members"));
+
+        // Another set offers this one to save to: an enumerated set of the knowledge base.
+        EntityFacade other = described("Another set saved from the editor", State.ACTIVE);
+        ConceptSetSpecificationArea second = area();
+        fx(() -> second.editor().replace(read(properties())));
+        fx(() -> second.show(other));
+        Transaction.forVersion(head(other)).orElseThrow().commit();
+        await("the members are counted", () -> counted(second).equals("4 members"));
+        fx(() -> ((Button) second.fxObject().lookup(".ec-save-members")).fire());
+        await("the sets are read", () -> saveSays(second).equals("Another set saved from the editor has no enumerated"
+                + " members yet. 4 members are saved."));
+        assertEquals("Another set saved from the editor", onFx(() -> saveTo(second).getItems().getFirst().name()));
+        ConceptSetMemberSave.Target first = onFx(() -> saveTo(second).getItems().stream()
+                .filter(target -> target.concept() == concept.nid()).findFirst().orElseThrow());
+        assertEquals("Saved from the editor", first.name());
+        // Chosen, the panel says what saving these members to that set would change.
+        fx(() -> saveTo(second).setValue(first));
+        await("the panel says the difference for the other set", () -> saveSays(second).equals("Of the " + now
+                + " members Saved from the editor has now, " + (now - 4) + " are retired and 4 stay; 0 are added."));
+        fx(() -> saveCancel(second).fire());
+        assertEquals(now, memberships(pattern).stream().filter(membership ->
+                !membership.versions().getLast().uncommitted()).count(), "looking wrote nothing");
+    }
+
+    @Test
+    void aSpecificationOfNoNamedSetHasNowhereToSaveItsMembers() throws Exception {
+        ConceptSetSpecificationArea area = area();
+        assertTrue(onFx(() -> area.editor().replace(read(properties()))), "the outline takes the specification");
+        await("the members are counted", () -> counted(area).equals("4 members"));
+
+        fx(() -> ((Button) area.fxObject().lookup(".ec-save-members")).fire());
+
+        await("the panel says the set is to be named first", () -> saveSays(area).equals("This specification is of no"
+                + " named set yet, so there is nowhere to save its members. Name the set first."));
+        assertTrue(onFx(() -> saveButton(area).isDisabled() && saveTo(area).getItems().isEmpty()));
+        fx(() -> saveCancel(area).fire());
+        assertFalse(onFx(() -> savePanel(area).isVisible()));
+    }
+
+    /** The memberships of a set's pattern that have a version; none when the store has no such pattern. */
+    private static List<SemanticEntity<SemanticEntityVersion>> memberships(long pattern) {
+        try (Stream<SemanticEntity<SemanticEntityVersion>> semantics = EntityService.get().semanticsOfPattern(pattern)) {
+            return semantics.filter(membership -> !membership.versions().isEmpty()).toList();
+        }
+    }
+
+    /** Publishes the one unpublished change the memberships of a set are waiting in. */
+    private static void publishMembers(long pattern) {
+        SemanticEntityVersion waiting = memberships(pattern).stream().map(membership -> membership.versions().getLast())
+                .filter(SemanticEntityVersion::uncommitted).findFirst().orElseThrow();
+        Transaction.forVersion(waiting).orElseThrow().commit();
+    }
+
+    private static Node savePanel(ConceptSetSpecificationArea area) {
+        return area.fxObject().lookup(".ec-save-panel");
+    }
+
+    /** What the save panel says; read on the application thread. */
+    private static String saveSays(ConceptSetSpecificationArea area) {
+        Label says = (Label) area.fxObject().lookup(".ec-save-says");
+        return says == null || says.getText() == null ? "" : says.getText();
+    }
+
+    private static Button saveButton(ConceptSetSpecificationArea area) {
+        return (Button) area.fxObject().lookup(".ec-save-button");
+    }
+
+    private static Button saveCancel(ConceptSetSpecificationArea area) {
+        return (Button) area.fxObject().lookup(".ec-save-cancel");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<ConceptSetMemberSave.Target> saveTo(ConceptSetSpecificationArea area) {
+        return (ComboBox<ConceptSetMemberSave.Target>) area.fxObject().lookup(".ec-save-to");
     }
 
     /** A click that stayed where it was pressed: what a chip opens its search on. */
@@ -638,10 +940,47 @@ class ConceptSetSpecificationAreaIT {
         });
     }
 
-    /** What the outline says about how many concepts its specification selects; read on the application thread. */
+    /** What the outline says about how many members the set has; read on the application thread. */
     private static String counted(ConceptSetSpecificationArea area) {
         Label count = (Label) area.fxObject().lookup(".ec-count");
         return count == null || count.getText() == null ? "" : count.getText();
+    }
+
+    /** The list of the members; read on the application thread. */
+    private static ConceptSetMemberList members(ConceptSetSpecificationArea area) {
+        return (ConceptSetMemberList) area.fxObject().lookup(".ec-members");
+    }
+
+    /** The names of the members listed, in the order of the rows, none while the list is not shown; read on the application thread. */
+    private static List<String> listed(ConceptSetSpecificationArea area) {
+        ConceptSetMemberList list = members(area);
+        return list == null || !list.isVisible() ? List.of() : list.getShown().stream().map(Member::name).toList();
+    }
+
+    /** The badges of the rows in view, top to bottom; read on the application thread. */
+    private static List<KonceptBadge> rows(ConceptSetSpecificationArea area) {
+        // The scene is never shown, so nothing gives its root a size or lays it out but this.
+        Parent root = area.fxObject().getScene().getRoot();
+        root.resize(root.getScene().getWidth(), root.getScene().getHeight());
+        for (int pass = 0; pass < 2; pass++) {
+            root.applyCss();
+            root.layout();
+        }
+        return area.fxObject().lookupAll(".ec-member").stream().map(ListCell.class::cast)
+                .filter(cell -> !cell.isEmpty() && cell.isVisible())
+                .sorted(Comparator.comparingInt(ListCell::getIndex))
+                .map(cell -> assertInstanceOf(KonceptBadge.class, cell.getGraphic())).toList();
+    }
+
+    /** The STAMP of the view the outline says the members were counted under. */
+    private static String countedUnder(ConceptSetSpecificationArea area) throws Exception {
+        return onFx(() -> stampShown(area));
+    }
+
+    /** The line under the count, when it is shown; read on the application thread. */
+    private static String stampShown(ConceptSetSpecificationArea area) {
+        Label stamp = (Label) area.fxObject().lookup(".ec-view-stamp");
+        return stamp == null || !stamp.isVisible() || stamp.getText() == null ? "" : stamp.getText();
     }
 
     /** Why the outline is read-only, or null when it is not. */
@@ -671,6 +1010,18 @@ class ConceptSetSpecificationAreaIT {
         return concept;
     }
 
+    /** A published concept that goes by two names, each a preferred regular name; its nid. */
+    private long conceptOfTwoNames(String name, String other) {
+        new BlockConcepts("A concept of two names", view, ConceptFacade.make(person),
+                ConceptFacade.make(view.viewCoordinateRecord().getDefaultModuleNid()),
+                ConceptFacade.make(view.viewCoordinateRecord().getDefaultPathNid()))
+                .concept(LocalConcepts.identity(name, view), name, List.of(other),
+                        BlockConcepts.primitiveBelow(IkeConcept.HISTORY_PROFILE_VALUE));
+        long concept = AddConceptSet.named(name, view).orElseThrow();
+        Transaction.forVersion(view.latestNoCache(concept).get()).orElseThrow().commit();
+        return concept;
+    }
+
     /** A committed concept that names a set. */
     private EntityFacade namedSet(String name) {
         return written(name, State.ACTIVE);
@@ -684,6 +1035,19 @@ class ConceptSetSpecificationAreaIT {
                 ConceptFacade.make(person), ConceptFacade.make(view.viewCoordinateRecord().getDefaultModuleNid()),
                 ConceptFacade.make(view.viewCoordinateRecord().getDefaultPathNid()));
         writer.concept(concept.publicId());
+        writer.commit();
+        return concept;
+    }
+
+    /** A committed concept with a fully qualified name, both of the status given. */
+    private EntityFacade described(String name, State status) {
+        EntityProxy.Concept concept = EntityProxy.Concept.make(name,
+                UuidT5Generator.get(NAMESPACE, "concept-set-specification-area:" + name));
+        StampedWriter writer = StampedWriter.open("A named concept for the area's tests: " + name, status,
+                ConceptFacade.make(person), ConceptFacade.make(view.viewCoordinateRecord().getDefaultModuleNid()),
+                ConceptFacade.make(view.viewCoordinateRecord().getDefaultPathNid()));
+        writer.concept(concept.publicId());
+        writer.fullyQualifiedName(concept.publicId(), name);
         writer.commit();
         return concept;
     }

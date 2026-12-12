@@ -46,10 +46,11 @@ import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
@@ -76,6 +77,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.io.File;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -96,8 +98,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The concept set specification editor on the starter set (IKE-Network/ike-issues#1445): its
- * operators read by the names of the view or as ECL spells them, the concepts a specification
- * selects are counted and listed, and a specification stored as a semantic of the Concept set
+ * operators read by the names of the view or as ECL spells them, the members of the set a
+ * specification gives are counted and listed, and a specification stored as a semantic of the Concept set
  * specification pattern is edited where the semantic is shown, through the lookup by pattern that
  * the field helper makes for a tree field.
  *
@@ -261,24 +263,44 @@ class ConceptSetSpecificationEditorIT {
     }
 
     @Test
-    @DisplayName("The concepts a complete specification selects are counted under the view, and listed when asked")
-    void theConceptsSelectedAreCountedAndListed() throws Exception {
+    @DisplayName("The members a complete specification gives are counted under the view, which is named, and listed when asked")
+    void theMembersAreCountedUnderTheViewAndListed() throws Exception {
         DiTreeEntity tree = EclReader.read("<< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY), concepts);
         ConceptSetSpecificationControl control = render(tree, OperatorNames.VIEW);
         await("the count", () -> control.getSelection() != null);
         assertEquals(4, onFx(() -> control.getSelection().size()),
                 "Concept set specification property and its three kinds");
-        assertEquals("Selects 4 concepts under this view.", onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
+        assertEquals("4 members", onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
+        // The count is of the members under a view, so the view's STAMP is said with it.
+        Label stamp = onFx(() -> (Label) control.lookup(".ec-view-stamp"));
+        assertTrue(onFx(stamp::isVisible));
+        // It reads as the STAMP coordinate menu of the view does: the same names of its parts, in its order.
+        assertEquals("Path: Development path · Position on path: Latest · Modules: all · Allowed states: Active, Inactive",
+                onFx(stamp::getText));
 
         ToggleButton show = onFx(() -> (ToggleButton) control.lookup(".ec-show-selection"));
-        @SuppressWarnings("unchecked")
-        ListView<String> list = onFx(() -> (ListView<String>) control.lookup(".ec-selection"));
+        assertEquals("List", onFx(show::getText));
+        ConceptSetMemberList list = onFx(() -> (ConceptSetMemberList) control.lookup(".ec-members"));
         assertFalse(onFx(list::isVisible), "the concepts are listed only when asked for");
         fx(show::fire);
-        await("the names of the concepts selected", () -> list.getItems().size() == 4);
+        await("the names of the members", () -> list.getShown().size() == 4);
         assertTrue(onFx(list::isVisible));
         assertEquals(List.of("Concept set specification property", "Greatest count", "History profile", "Least count"),
-                onFx(() -> list.getItems().stream().map(ConceptSetSpecificationEditorIT::plain).toList()));
+                onFx(() -> list.getShown().stream().map(member -> plain(member.name())).toList()));
+        // With no host to draw a badge, a row is the member's name.
+        fx(() -> {
+            // The scene is never shown, so nothing gives its root a size or lays it out but this.
+            Parent root = control.getScene().getRoot();
+            root.resize(control.getScene().getWidth(), control.getScene().getHeight());
+            for (int pass = 0; pass < 2; pass++) {
+                root.applyCss();
+                root.layout();
+            }
+        });
+        assertEquals(List.of("Concept set specification property", "Greatest count", "History profile", "Least count"),
+                onFx(() -> control.lookupAll(".ec-member").stream().map(ListCell.class::cast)
+                        .filter(cell -> !cell.isEmpty()).sorted(Comparator.comparingInt(ListCell::getIndex))
+                        .map(cell -> plain(((Label) cell.getGraphic()).getText())).toList()));
 
         // A specification that is not complete is not counted.
         Hierarchy operator = assertInstanceOf(Hierarchy.class,
@@ -286,8 +308,9 @@ class ConceptSetSpecificationEditorIT {
         ConceptSetSpecificationControlSkin skin = onFx(() -> (ConceptSetSpecificationControlSkin) control.getSkin());
         assertTrue(onFx(() -> skin.remove(operator.operand().orElseThrow().vertexUUID())));
         assertNull(onFx(control::getSelection));
-        assertEquals("The concepts selected are counted once the specification is complete.",
+        assertEquals("The members are counted once the specification is complete.",
                 onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
+        assertFalse(onFx(stamp::isVisible), "no view is named while nothing is counted under it");
         assertFalse(onFx(list::isVisible));
     }
 

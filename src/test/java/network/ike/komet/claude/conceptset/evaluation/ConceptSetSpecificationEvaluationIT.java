@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
+import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -29,11 +30,13 @@ import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculatorWithCache;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
+import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.StampedWriter;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
+import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.evaluation.EvaluationTestSupport.Names;
@@ -49,6 +52,7 @@ import org.junit.jupiter.api.TestInstance;
 
 import java.io.File;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -84,7 +88,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   Concept set specification tree
  * </pre>
  * Reference sets, and versions with a status, a module, a path and a time of their own, are
- * written by the test: the starter set has none whose answer is known beforehand.
+ * written by the test: the starter set has none whose answer is known beforehand. So is a hierarchy
+ * where status and place differ, a retired concept below an active one and an active concept below
+ * a retired one:
+ * <pre>
+ * Status top
+ *   Status active child
+ *     Status retired leaf (retired)
+ *   Status retired child (retired)
+ *     Status active grandchild
+ * </pre>
+ * and two concepts defined by an attribute whose value is in that hierarchy: an active concept whose
+ * value is retired, and a retired concept whose definition was retired with it.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ConceptSetSpecificationEvaluationIT {
@@ -156,6 +171,46 @@ class ConceptSetSpecificationEvaluationIT {
         StampedWriter retired = writer("A member retired from a reference set", State.INACTIVE);
         retired.semantic(membership("three in first"), firstPattern, three.publicId());
         retired.commit();
+
+        // A hierarchy where status and place differ. The navigation of a retired concept was
+        // retired with it, and still says where the concept was.
+        ConceptFacade top = written("Status top", State.ACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade activeChild = written("Status active child", State.ACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade retiredLeaf = written("Status retired leaf", State.INACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade retiredChild = written("Status retired child", State.INACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade activeGrandchild = written("Status active grandchild", State.ACTIVE, Long.MAX_VALUE, module, path);
+        StampedWriter places = writer("Where the active status concepts are", State.ACTIVE);
+        navigation(places, top, List.of(activeChild, retiredChild), List.of());
+        navigation(places, activeChild, List.of(retiredLeaf), List.of(top));
+        navigation(places, activeGrandchild, List.of(), List.of(retiredChild));
+        places.commit();
+        StampedWriter retiredPlaces = writer("Where the retired status concepts were", State.INACTIVE);
+        navigation(retiredPlaces, retiredLeaf, List.of(), List.of(activeChild));
+        navigation(retiredPlaces, retiredChild, List.of(activeGrandchild), List.of(top));
+        retiredPlaces.commit();
+
+        // A reference set that lists a retired concept: the membership is active, the concept is not.
+        ConceptFacade statusSet = written("Status reference set", State.ACTIVE, Long.MAX_VALUE, module, path);
+        PublicId statusPattern = PublicIds.of(UuidT5Generator.get(NAMESPACE, "pattern of the status reference set"));
+        StampedWriter statusMembers = writer("A reference set with a retired concept in it", State.ACTIVE);
+        statusMembers.pattern(statusPattern, statusSet, IkeConcept.SET_MEMBERSHIP);
+        statusMembers.semantic(membership("active child in status set"), statusPattern, activeChild.publicId());
+        statusMembers.semantic(membership("retired child in status set"), statusPattern, retiredChild.publicId());
+        statusMembers.commit();
+
+        // Two concepts defined by an attribute: an active one whose value is a retired concept, and
+        // a retired one, whose definition was retired with it and whose value is an active concept.
+        ConceptFacade attribute = written("Status attribute", State.ACTIVE, Long.MAX_VALUE, module, path);
+        ConceptFacade activeDefined = written("Status active concept with a retired value", State.ACTIVE,
+                Long.MAX_VALUE, module, path);
+        ConceptFacade retiredDefined = written("Status retired concept with an active value", State.INACTIVE,
+                Long.MAX_VALUE, module, path);
+        StampedWriter defined = writer("The definition of an active status concept", State.ACTIVE);
+        definition(defined, activeDefined, attribute, retiredLeaf);
+        defined.commit();
+        StampedWriter retiredDefinition = writer("The definition of a retired status concept", State.INACTIVE);
+        definition(retiredDefinition, retiredDefined, attribute, activeChild);
+        retiredDefinition.commit();
     }
 
     @AfterAll
@@ -391,6 +446,169 @@ class ConceptSetSpecificationEvaluationIT {
         return builder.asDiTree();
     }
 
+    // ── The view's statuses ──────────────────────────────────────────────────
+
+    private static final String TOP = "`Status top`";
+
+    @Test
+    void theViewsStatusesDecideWhatAHierarchyOperatorYields() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+
+        // Descendant of: the hierarchy is walked through a retired concept and through an active one
+        // alike, and the concepts whose status the view allows are kept.
+        assertYields(both, names, "< " + TOP, "Status active child", "Status retired leaf", "Status retired child",
+                "Status active grandchild");
+        assertYields(active, names, "< " + TOP, "Status active child", "Status active grandchild");
+        assertYields(inactive, names, "< " + TOP, "Status retired leaf", "Status retired child");
+
+        // Descendant or self of: the concept itself is kept when the view allows its status.
+        assertYields(both, names, "<< " + TOP, "Status top", "Status active child", "Status retired leaf",
+                "Status retired child", "Status active grandchild");
+        assertYields(active, names, "<< " + TOP, "Status top", "Status active child", "Status active grandchild");
+        assertYields(inactive, names, "<< " + TOP, "Status retired leaf", "Status retired child");
+
+        // Child of.
+        assertYields(both, names, "<! " + TOP, "Status active child", "Status retired child");
+        assertYields(active, names, "<! " + TOP, "Status active child");
+        assertYields(inactive, names, "<! " + TOP, "Status retired child");
+
+        // A concept that is named is found whatever its status: the children of a retired concept.
+        assertYields(both, names, "<! `Status retired child`", "Status active grandchild");
+        assertYields(active, names, "<! `Status retired child`", "Status active grandchild");
+        assertYields(inactive, names, "<! `Status retired child`");
+
+        // Ancestor of, ancestor or self of, parent of.
+        assertYields(both, names, "> `Status active grandchild`", "Status retired child", "Status top");
+        assertYields(active, names, "> `Status active grandchild`", "Status top");
+        assertYields(inactive, names, "> `Status active grandchild`", "Status retired child");
+        assertYields(both, names, ">> `Status retired leaf`", "Status retired leaf", "Status active child", "Status top");
+        assertYields(active, names, ">> `Status retired leaf`", "Status active child", "Status top");
+        assertYields(inactive, names, ">> `Status retired leaf`", "Status retired leaf");
+        assertYields(both, names, ">! `Status active grandchild`", "Status retired child");
+        assertYields(active, names, ">! `Status active grandchild`");
+        assertYields(inactive, names, ">! `Status active grandchild`", "Status retired child");
+    }
+
+    @Test
+    void theViewsStatusesDecideWhatTheTopAndTheBottomOfASetYield() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+
+        // The top and the bottom are found among the concepts of every status, and then kept by
+        // status: an active concept below a retired member is not at the top of the set.
+        assertYields(both, names, "!!> (< " + TOP + ")", "Status active child", "Status retired child");
+        assertYields(active, names, "!!> (< " + TOP + ")", "Status active child");
+        assertYields(inactive, names, "!!> (< " + TOP + ")", "Status retired child");
+        assertYields(both, names, "!!< (<< " + TOP + ")", "Status retired leaf", "Status active grandchild");
+        assertYields(active, names, "!!< (<< " + TOP + ")", "Status active grandchild");
+        assertYields(inactive, names, "!!< (<< " + TOP + ")", "Status retired leaf");
+    }
+
+    @Test
+    void theViewsStatusesDecideWhatIsBelowAndAboveAnyConcept() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+
+        assertYields(both, names, "< * AND << " + TOP, "Status active child", "Status retired leaf",
+                "Status retired child", "Status active grandchild");
+        assertYields(active, names, "< * AND << " + TOP, "Status active child", "Status active grandchild");
+        assertYields(inactive, names, "< * AND << " + TOP, "Status retired leaf", "Status retired child");
+        assertYields(both, names, "> * AND << " + TOP, "Status top", "Status active child", "Status retired child");
+        assertYields(active, names, "> * AND << " + TOP, "Status top", "Status active child");
+        assertYields(inactive, names, "> * AND << " + TOP, "Status retired child");
+    }
+
+    @Test
+    void theViewsStatusesDecideWhichMembersOfAReferenceSetAreYielded() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+
+        // The membership is active in each; what differs is the status of the concept it lists.
+        assertYields(both, names, "^ `Status reference set`", "Status active child", "Status retired child");
+        assertYields(active, names, "^ `Status reference set`", "Status active child");
+        assertYields(inactive, names, "^ `Status reference set`", "Status retired child");
+        // The reference set is itself an active concept, so a view of retired concepts leaves it out.
+        assertYields(both, names, "^R `Status retired child`", "Status reference set");
+        assertYields(active, names, "^R `Status retired child`", "Status reference set");
+        assertYields(inactive, names, "^R `Status retired child`");
+    }
+
+    @Test
+    void theViewsStatusesDecideWhichConceptsAnAttributeRefinementYields() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+
+        // A definition is read as it last stood, and the value it is tested against is found
+        // whatever its status; the concepts kept are the ones whose status the view allows.
+        String everyConcept = "* : `Status attribute` = < " + TOP;
+        assertYields(both, names, everyConcept, "Status active concept with a retired value",
+                "Status retired concept with an active value");
+        assertYields(active, names, everyConcept, "Status active concept with a retired value");
+        assertYields(inactive, names, everyConcept, "Status retired concept with an active value");
+
+        // The same with a focus: the refinement tests the concepts the focus yields under the view.
+        String focused = "(`Status active concept with a retired value` OR `Status retired concept with an active value`"
+                + " OR `Kept concept`) : `Status attribute` = < " + TOP;
+        assertYields(both, names, focused, "Status active concept with a retired value",
+                "Status retired concept with an active value");
+        assertYields(active, names, focused, "Status active concept with a retired value");
+        assertYields(inactive, names, focused, "Status retired concept with an active value");
+    }
+
+    @Test
+    void aFilterNamesItsModulesAndPathsWhateverTheirStatus() {
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+        // The module and the path are active concepts; a view of retired concepts still filters by them.
+        assertYields(inactive, names, "(< " + TOP + ") {{ C moduleId = `Module written in` }}",
+                "Status retired leaf", "Status retired child");
+        assertYields(inactive, names, "(< " + TOP + ") {{ C moduleId = `Primordial module` }}");
+        assertYields(inactive, names, "(< " + TOP + ") {{ C pathId = `Development path` }}",
+                "Status retired leaf", "Status retired child");
+    }
+
+    @Test
+    void theNavigationsVertexStatusesDoNotDecide() {
+        // A view has a second status setting, for the vertices its navigation shows. It is not asked:
+        // the view's statuses decide alone.
+        ViewCoordinateRecord coordinate = view.viewCoordinateRecord();
+        ViewCalculator activeVertices = ViewCalculatorWithCache.getCalculator(coordinate.withNavigationCoordinate(
+                coordinate.navigationCoordinate().withVertexStates(StateSet.ACTIVE)));
+        assertYields(activeVertices, names, "< " + TOP, "Status active child", "Status retired leaf",
+                "Status retired child", "Status active grandchild");
+        ViewCalculator activeConcepts = ViewCalculatorWithCache.getCalculator(coordinate
+                .withStampCoordinate(coordinate.stampCoordinate().withAllowedStates(StateSet.ACTIVE))
+                .withNavigationCoordinate(coordinate.navigationCoordinate().withVertexStates(StateSet.INACTIVE)));
+        assertYields(activeConcepts, names, "< " + TOP, "Status active child", "Status active grandchild");
+    }
+
+    @Test
+    void theConceptsUnderActiveAndUnderInactiveAreTogetherTheConceptsUnderBoth() {
+        ViewCalculator both = withStatuses(StateSet.ACTIVE_AND_INACTIVE);
+        ViewCalculator active = withStatuses(StateSet.ACTIVE);
+        ViewCalculator inactive = withStatuses(StateSet.INACTIVE);
+        // A status never changes which concepts a specification matches, only which of them are kept.
+        for (String template : new String[] {"*", "< *", "> *", "<< " + TOP, "<! " + TOP, "> `Status retired leaf`",
+                "!!> (< " + TOP + ")", "!!< (<< " + TOP + ")", "(<< " + TOP + ") MINUS (<! " + TOP + ")",
+                "< " + TOP + " AND ^ `Status reference set`", "^ *", "^R (<< " + TOP + ")",
+                "(`Kept concept` OR `Retired concept`)", "<< " + MODEL, "* : `Status attribute` = < " + TOP,
+                "* : `Status attribute` = `Status retired leaf`",
+                "(<< " + TOP + ") {{ C moduleId = `Module written in` }}"}) {
+            Set<Long> underActive = yielded(active, template);
+            Set<Long> underInactive = yielded(inactive, template);
+            Set<Long> together = new TreeSet<>(underActive);
+            together.addAll(underInactive);
+            assertEquals(underActive.size() + underInactive.size(), together.size(),
+                    "no concept is both active and retired: " + template);
+            assertEquals(yielded(both, template), together, template);
+        }
+    }
+
     // ── Cancelling and refusing ──────────────────────────────────────────────
 
     @Test
@@ -465,6 +683,44 @@ class ConceptSetSpecificationEvaluationIT {
         Set<Long> yielded = new TreeSet<>();
         new ConceptSetSpecificationEvaluator(view).evaluate(tree).conceptNids().forEach(yielded::add);
         return yielded;
+    }
+
+    private Set<Long> yielded(ViewCalculator under, String template) {
+        Set<Long> yielded = new TreeSet<>();
+        new ConceptSetSpecificationEvaluator(under).evaluate(specification(under, template, names)).conceptNids()
+                .forEach(yielded::add);
+        return yielded;
+    }
+
+    /** The view of the tests with other statuses allowed, and nothing else changed: what a card's view options set. */
+    private ViewCalculator withStatuses(StateSet statuses) {
+        ViewCoordinateRecord coordinate = view.viewCoordinateRecord();
+        return ViewCalculatorWithCache.getCalculator(coordinate.withStampCoordinate(
+                coordinate.stampCoordinate().withAllowedStates(statuses)));
+    }
+
+    /** Writes a concept's inferred definition: one attribute, with one concept as its value. */
+    private static void definition(StampedWriter writer, ConceptFacade concept, ConceptFacade attribute,
+                                   ConceptFacade value) {
+        UUID conceptUuid = concept.publicId().asUuidArray()[0];
+        int[] ordinal = {0};
+        LogicalExpressionBuilder builder = new LogicalExpressionBuilder(
+                UuidT5Generator.get(conceptUuid, "definition root"),
+                () -> UuidT5Generator.get(conceptUuid, "axiom vertex " + ordinal[0]++));
+        builder.NecessarySet(builder.And(builder.SomeRole(attribute, builder.ConceptAxiom(value))));
+        writer.semantic(PublicIds.of(UuidT5Generator.get(conceptUuid, "inferred axioms")),
+                KernelPattern.EL_PLUS_PLUS_INFERRED_AXIOMS_PATTERN.publicId(), concept.publicId(),
+                (DiTreeEntity) builder.build().sourceGraph());
+    }
+
+    /** Writes where a concept is in the inferred hierarchy: the concepts below it and above it. */
+    private static void navigation(StampedWriter writer, ConceptFacade concept, List<ConceptFacade> children,
+                                   List<ConceptFacade> parents) {
+        writer.semantic(PublicIds.of(UuidT5Generator.singleSemanticUuid(
+                        KernelPattern.INFERRED_NAVIGATION_PATTERN.publicId(), concept.publicId())),
+                KernelPattern.INFERRED_NAVIGATION_PATTERN.publicId(), concept.publicId(),
+                LongIds.set.of(children.stream().mapToLong(ConceptFacade::nid).toArray()),
+                LongIds.set.of(parents.stream().mapToLong(ConceptFacade::nid).toArray()));
     }
 
     /** Writes a concept with one version, and names it. */
