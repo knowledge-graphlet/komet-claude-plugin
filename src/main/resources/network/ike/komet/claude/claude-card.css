@@ -88,8 +88,11 @@
     -fx-text-fill: white;
 }
 
-/* The compose surface's scroll pane: only there to cap the height, so it paints nothing of its own. */
-.claude-card .scroll-pane.claude-compose-scroll {
+/* The compose surface's scroll pane: only there to cap the height, so it paints nothing of its own.
+   Not under .claude-card, which the sidebar takes off the card: with a scroll pane's usual padding
+   its room is 2px less than the compose surface's least height, so the bar shows with one line of
+   text, and a bar that changes where the text wraps never comes to rest (ike-issues#1465). */
+.scroll-pane.claude-compose-scroll {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-padding: 0;
