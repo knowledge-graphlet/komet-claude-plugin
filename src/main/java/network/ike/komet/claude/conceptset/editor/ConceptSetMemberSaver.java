@@ -19,6 +19,7 @@ import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -59,4 +60,16 @@ public interface ConceptSetMemberSaver {
      */
     ConceptSetMemberSave.Saved save(ConceptSetMemberSave.Target target, ConceptSetSpecificationResult members,
                                     BooleanSupplier cancelled);
+
+    /**
+     * The members the set that is being specified has saved: how many, when they were counted, and
+     * whether the view sees changes published after that, which may make them out of date.
+     *
+     * @param cancelled whether the person gave up waiting
+     * @return the saved members; empty while the specification is of no named set, or while that
+     *         set has no published enumerated members
+     */
+    default Optional<ConceptSetMemberSave.SavedMembers> saved(BooleanSupplier cancelled) {
+        return Optional.empty();
+    }
 }

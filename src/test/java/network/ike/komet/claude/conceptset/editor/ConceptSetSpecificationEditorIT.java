@@ -270,7 +270,9 @@ class ConceptSetSpecificationEditorIT {
         await("the count", () -> control.getSelection() != null);
         assertEquals(4, onFx(() -> control.getSelection().size()),
                 "Concept set specification property and its three kinds");
-        assertEquals("4 members", onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
+        // with when they were counted, to the minute, as the view's STAMP line writes a time
+        assertEquals("4 members · counted " + onFx(() -> control.getSelection().countedAtShown()),
+                onFx(() -> ((Label) control.lookup(".ec-count")).getText()));
         // The count is of the members under a view, so the view's STAMP is said with it.
         Label stamp = onFx(() -> (Label) control.lookup(".ec-view-stamp"));
         assertTrue(onFx(stamp::isVisible));

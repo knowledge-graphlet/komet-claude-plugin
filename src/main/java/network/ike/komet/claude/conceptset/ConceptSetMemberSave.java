@@ -38,13 +38,16 @@ import dev.ikm.tinkar.entity.SemanticRecordBuilder;
 import dev.ikm.tinkar.entity.SemanticVersionRecord;
 import dev.ikm.tinkar.entity.SemanticVersionRecordBuilder;
 import dev.ikm.tinkar.entity.boundary.CommitBoundary;
+import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.authoring.BlockConcepts;
+import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
+import network.ike.komet.claude.conceptset.evaluation.LaterChanges;
 import network.ike.komet.document.ComponentText;
 import network.ike.komet.document.LocalConcepts;
 import org.eclipse.collections.api.factory.Lists;
@@ -60,8 +63,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
@@ -80,7 +86,8 @@ import java.util.stream.Stream;
  *
  * <p>What is written is one unpublished change of its own: the pattern, when it is new, the
  * memberships, and a comment on the pattern that says which version of which specification the
- * members were worked out from and under which view. One Publish publishes all of it and one
+ * members were worked out from, under which view, and when they were counted, so that whether
+ * changes were published after them can be told later ({@link #saved}). One Publish publishes all of it and one
  * Discard leaves none of it. The memberships are written as records under the change's stamps,
  * off the JavaFX application thread and several at a time: a set can have hundreds of thousands.
  *
@@ -318,7 +325,7 @@ public final class ConceptSetMemberSave {
                         IkeConcept.SET_MEMBERSHIP);
             }
             long patternNid = PrimitiveData.nid(patternId);
-            writer.comment(LocalConcepts.derived(patternId, "members-worked-out-from"),
+            writer.comment(workedOutFromId(patternId),
                     EntityProxy.Pattern.make(patternName(name), patternId), workedOutFrom(specified, members, plan, view));
             Transaction transaction = writer.transaction();
             long active = transaction.getStamp(State.ACTIVE, Long.MAX_VALUE, author.nid(), module.nid(), path.nid()).nid();
@@ -358,6 +365,143 @@ public final class ConceptSetMemberSave {
      */
     public static String patternName(String set) {
         return set.replaceFirst("\\s*\\([^()]*\\)\\s*$", "") + " membership pattern";
+    }
+
+    // ── Saved members, and whether they may be out of date ───────────────────
+
+    /** What the comment on a set's pattern says before the time its members were counted at. */
+    private static final String COUNTED_AT = "counted at ";
+
+    /** The time in that comment: written as {@link ConceptSetSpecificationResult#written} writes it. */
+    private static final Pattern COUNTED_AT_TIME =
+            Pattern.compile(COUNTED_AT + "(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) UTC");
+
+    /**
+     * The members a set has saved, when they were counted, and the newest change the view sees that
+     * was published after that: if there is one, the saved members may be out of date.
+     *
+     * @param target       the set
+     * @param members      how many members it has: its memberships active under the view
+     * @param countedAt    when the saved members were counted, in epoch milliseconds; for members
+     *                     saved before a save said when they were counted, when they were published
+     * @param counted      whether {@code countedAt} is when they were counted, rather than published
+     * @param newestChange the commit time of the newest change the view sees published after
+     *                     {@code countedAt}; empty when there is none
+     */
+    public record SavedMembers(Target target, int members, long countedAt, boolean counted,
+                               OptionalLong newestChange) {
+
+        /** @return whether changes were published after the saved members that may make them out of date */
+        public boolean mayBeOutOfDate() {
+            return newestChange.isPresent();
+        }
+
+        /**
+         * What the saved members are, in words, with times in the time zone of this machine.
+         *
+         * @return the line, as {@code Saved members: 1,234, counted 2026-12-11 22:10. Changes were
+         *         published after them (the newest 2026-12-12 14:40), so they may be out of date.}
+         */
+        public String says() {
+            String line = "Saved members: " + String.format("%,d", members) + ", "
+                    + (counted ? "counted " : "published ") + ConceptSetSpecificationResult.shown(countedAt) + ".";
+            return line + newestChange.stream().mapToObj(newest -> " Changes were published after them (the newest "
+                    + ConceptSetSpecificationResult.shown(newest) + "), so they may be out of date.").findFirst()
+                    .orElse(" Nothing this view sees was published after them.");
+        }
+    }
+
+    /**
+     * The members the set a concept names has saved, read under a view: how many there are, when
+     * they were counted, and whether the view sees changes published after that. The time is the
+     * one the save's comment gives; a set saved before saves gave it is timed by when its comment
+     * was published, which is no earlier than the count.
+     *
+     * @param concept   the concept that names the set
+     * @param view      the view the members and later changes are read under
+     * @param cancelled whether the person gave up waiting
+     * @return the saved members; empty when the set has no published enumerated members, or names
+     *         more than one enumerated set
+     */
+    public static Optional<SavedMembers> saved(long concept, ViewCalculator view, BooleanSupplier cancelled) {
+        ViewCalculator whateverStatus = whateverStatus(view.viewCoordinateRecord());
+        List<PatternEntityVersion> patterns = patternsOf(concept, whateverStatus);
+        if (patterns.size() != 1 || patterns.getFirst().uncommitted() || !patterns.getFirst().active()) {
+            return Optional.empty();
+        }
+        PatternEntityVersion pattern = patterns.getFirst();
+        PublicId commentId = workedOutFromId(PrimitiveData.publicId(pattern.nid()));
+        if (!PrimitiveData.get().hasPublicId(commentId)) {
+            return Optional.empty();
+        }
+        Latest<SemanticEntityVersion> comment = whateverStatus.latest(PrimitiveData.nid(commentId));
+        if (!comment.isPresent() || comment.get().uncommitted()) {
+            return Optional.empty();
+        }
+        long published = comment.get().stamp().time();
+        long countedAt = published;
+        boolean counted = false;
+        for (Object value : comment.get().fieldValues()) {
+            if (value instanceof String text) {
+                Matcher time = COUNTED_AT_TIME.matcher(text);
+                if (time.find()) {
+                    countedAt = ConceptSetSpecificationResult.readWritten(time.group(1));
+                    counted = true;
+                }
+            }
+        }
+        int[] members = {0};
+        try (Stream<SemanticEntity<SemanticEntityVersion>> memberships =
+                     EntityService.get().semanticsOfPattern(pattern.nid())) {
+            memberships.sequential().forEach(membership -> {
+                if (cancelled.getAsBoolean()) {
+                    throw new CancellationException("Reading the saved members was cancelled");
+                }
+                // read with every status, so a retired membership is not taken for the active version before it
+                Latest<SemanticEntityVersion> latest = whateverStatus.latest(membership);
+                if (latest.isPresent() && latest.get().active() && !latest.get().uncommitted()) {
+                    members[0]++;
+                }
+            });
+        }
+        Target target = new Target(concept, ComponentText.name(view, concept));
+        return Optional.of(new SavedMembers(target, members[0], countedAt, counted,
+                newestChange(concept, countedAt, published, whateverStatus)));
+    }
+
+    /**
+     * The newest change the view sees, published after saved members were counted, that may make
+     * them out of date. The publishing of the save itself is passed over: it is the saved members.
+     * A change only to sets is passed over too, unless the set's specification reads the members
+     * of sets. A version of the set's own specification published after the save is never passed
+     * over: the members were worked out from an earlier one. One published before the save, even
+     * after the count, is the one they were worked out from, since a save waits for its
+     * specification to be published.
+     *
+     * @param concept        the concept that names the set
+     * @param countedAt      when the saved members were counted
+     * @param published      when the save was published
+     * @param whateverStatus the view, with every status read
+     * @return the commit time of the newest such change; empty when there is none
+     */
+    private static OptionalLong newestChange(long concept, long countedAt, long published, ViewCalculator whateverStatus) {
+        Optional<SemanticEntityVersion> specification = ConceptSetSpecificationWrites.specificationOf(concept,
+                whateverStatus);
+        boolean setsMatter = specification.flatMap(version -> version.fieldValues().stream()
+                        .filter(DiTreeEntity.class::isInstance).map(DiTreeEntity.class::cast).findFirst())
+                .map(ConceptSetSpecificationEvaluator::readsSets).orElse(true);
+        OptionalLong later = LaterChanges.newestSeenAfter(whateverStatus.viewCoordinateRecord(), countedAt,
+                setsMatter, published);
+        long specified = specification.map(version -> version.stamp().time()).orElse(Long.MIN_VALUE);
+        if (specified != Long.MAX_VALUE && specified > published && specified > later.orElse(Long.MIN_VALUE)) {
+            return OptionalLong.of(specified);
+        }
+        return later;
+    }
+
+    /** The identity of the comment on a set's pattern that says what its members were worked out from. */
+    private static PublicId workedOutFromId(PublicId pattern) {
+        return LocalConcepts.derived(pattern, "members-worked-out-from");
     }
 
     // ── Reading ──────────────────────────────────────────────────────────────
@@ -458,7 +602,8 @@ public final class ConceptSetMemberSave {
         return "Members worked out from the concept set specification of " + ComponentText.name(view, specified)
                 + " (" + specification.publicId().idString() + ", the version of "
                 + DateTimeUtil.format(specification.stamp().time(), DateTimeUtil.FORMATTER, ZoneOffset.UTC) + " UTC)"
-                + " under the view " + members.viewStamp() + ". " + counted(plan.add().length, "member") + " added, "
+                + " under the view " + members.viewStamp() + ", " + COUNTED_AT + members.countedAtWritten() + ". "
+                + counted(plan.add().length, "member") + " added, "
                 + plan.retire().length + " retired, " + String.format("%,d", plan.unchanged()) + " left as they were.";
     }
 

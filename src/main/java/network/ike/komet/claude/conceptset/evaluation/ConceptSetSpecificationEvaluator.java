@@ -32,12 +32,14 @@ import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
+import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationExpression;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationRefusal;
+import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationSemantic;
 import org.eclipse.collections.api.factory.primitive.LongSets;
 
 import java.math.BigDecimal;
@@ -160,11 +162,35 @@ public final class ConceptSetSpecificationEvaluator {
             throw new ConceptSetSpecificationRefusal("A specification that is not complete is not evaluated. It still"
                     + " needs " + String.join("; ", needed));
         }
+        // Commits are heard from before the store is read, so a change published during the count is
+        // one a later check finds; the count's time is when it began to read.
+        LaterChanges.listen();
+        long countedAt = System.currentTimeMillis();
         Run run = new Run(cancelled);
         ConceptSetSpecification.Root root = ConceptSetSpecificationExpression.from(tree).root();
         ConceptBitSet concepts = run.concepts(root, new Scope(view, false, run));
         run.check();
-        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.of(concepts.toArray()));
+        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.of(concepts.toArray()),
+                countedAt, readsSets(tree));
+    }
+
+    /**
+     * Whether a specification reads the members of sets: it has a Member of, or a reference set
+     * containing. Only such a specification can be changed by a set's saved members or its
+     * specification, both of which are only read through a membership.
+     *
+     * @param tree the specification
+     * @return whether it does
+     */
+    public static boolean readsSets(DiTreeEntity tree) {
+        for (EntityVertex vertex : tree.vertexMap()) {
+            long meaning = vertex.getMeaningNid();
+            if (ConceptSetSpecificationSemantic.covers(meaning)
+                    && ConceptSetSpecificationSemantic.get(meaning).shape == ConceptSetSpecificationSemantic.Shape.MEMBERSHIP) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ── The view a part of the tree is evaluated under ───────────────────────

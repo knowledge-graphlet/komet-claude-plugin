@@ -163,7 +163,9 @@ class ConceptSetMemberExportIT {
         long apple = concept("Export: Apple");
         long mango = concept("Export: mango");
         retire(mango);
-        ConceptSetSpecificationResult members = members(withRetired, zebra, apple, mango);
+        // counted at 2026-12-12 22:32:05 UTC
+        ConceptSetSpecificationResult members = new ConceptSetSpecificationResult(withRetired.viewCoordinateRecord(),
+                LongSets.immutable.of(zebra, apple, mango), 1_797_114_725_000L);
         LongFunction<String> names = ViewNames.of(withRetired);
         Path file = folder.resolve("three.tsv");
 
@@ -173,7 +175,7 @@ class ConceptSetMemberExportIT {
         assertTrue(exported.completed(), exported.message());
         assertEquals("Wrote 3 members to three.tsv, in " + folder.toAbsolutePath() + ".", exported.message());
         List<String> lines = lines(file);
-        assertEquals(10, lines.size(), String.join("\n", lines));
+        assertEquals(11, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).matches("# Members of a concept set, written by Komet on"
                 + " \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC"), lines.get(0));
         assertEquals("# Set: Exported set of three", lines.get(1));
@@ -183,12 +185,14 @@ class ConceptSetMemberExportIT {
                 + ", the version of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC"), lines.get(2));
         assertEquals("# ECL text: << `Concept set`", lines.get(3));
         assertEquals("# View: " + members.viewStamp(), lines.get(4));
-        assertEquals("# Members: 3", lines.get(5));
-        assertEquals("Public identifier\tName\tStatus", lines.get(6));
+        // when the members were counted, which may be well before the file is written
+        assertEquals("# Counted at: 2026-12-12 22:32 UTC", lines.get(5));
+        assertEquals("# Members: 3", lines.get(6));
+        assertEquals("Public identifier\tName\tStatus", lines.get(7));
         // By name, letter case aside: Apple, mango, zebra.
-        assertEquals(identifier(apple) + "\tExport: Apple\tActive", lines.get(7));
-        assertEquals(identifier(mango) + "\tExport: mango\tInactive", lines.get(8));
-        assertEquals(identifier(zebra) + "\tExport: zebra\tActive", lines.get(9));
+        assertEquals(identifier(apple) + "\tExport: Apple\tActive", lines.get(8));
+        assertEquals(identifier(mango) + "\tExport: mango\tInactive", lines.get(9));
+        assertEquals(identifier(zebra) + "\tExport: zebra\tActive", lines.get(10));
         for (String line : lines) {
             for (long member : new long[] {zebra, apple, mango, set}) {
                 assertFalse(line.contains(Long.toString(member)), "a line names no nid: " + line);
@@ -218,7 +222,7 @@ class ConceptSetMemberExportIT {
         assertEquals("# Set: A set of one", lines.get(1));
         assertEquals("# Specification: of a test", lines.get(2));
         assertEquals("# ECL text: << a b", lines.get(3));
-        assertEquals("# Members: 1", lines.get(5));
+        assertEquals("# Members: 1", lines.get(6));
         assertEquals(identifier(one) + "\ta name with a tab and a line end\tActive", lines.getLast());
         assertEquals(3, lines.getLast().split("\t").length);
     }
@@ -228,11 +232,14 @@ class ConceptSetMemberExportIT {
         // A specification that is of no named set.
         Source unnamed = ConceptSetMemberExport.source(0, null, view);
         assertEquals(new Source(null, "of no named set, and not stored in the knowledge base", null), unnamed);
-        List<String> heading = ConceptSetMemberExport.heading(unnamed, members(view), java.time.Instant.EPOCH);
+        ConceptSetSpecificationResult none = new ConceptSetSpecificationResult(view.viewCoordinateRecord(),
+                LongSets.immutable.empty(), 0L);
+        List<String> heading = ConceptSetMemberExport.heading(unnamed, none, java.time.Instant.EPOCH);
         assertEquals(List.of("# Members of a concept set, written by Komet on 1970-01-01 00:00 UTC",
                 "# Set: not named",
                 "# Specification: of no named set, and not stored in the knowledge base",
-                "# View: " + members(view).viewStamp(),
+                "# View: " + none.viewStamp(),
+                "# Counted at: 1970-01-01 00:00 UTC",
                 "# Members: 0",
                 "Public identifier\tName\tStatus"), heading);
 

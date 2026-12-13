@@ -115,6 +115,11 @@
     -fx-text-fill: #C92A2A;
     -fx-font-size: 0.916667em;
 }
+/* A count, or saved members, that changes published since may have made out of date. */
+.concept-set-specification-control .ec-count.ec-stale,
+.concept-set-specification-control .ec-count.ec-saved-members:out-of-date {
+    -fx-text-fill: #B35C00;
+}
 /* The list of members: a field that searches within them, how many are listed, and a row a member. */
 .concept-set-specification-control .ec-members {
     -fx-padding: 2 0 0 0;
@@ -147,6 +152,7 @@
 .concept-set-specification-control .ec-show-selection,
 .concept-set-specification-control .ec-save-members,
 .concept-set-specification-control .ec-export-members,
+.concept-set-specification-control .ec-count-again,
 .concept-set-specification-control .ec-search-start-again,
 .concept-set-specification-control .ec-save-button,
 .concept-set-specification-control .ec-save-cancel {

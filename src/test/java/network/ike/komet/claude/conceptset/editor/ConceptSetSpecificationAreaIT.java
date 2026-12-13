@@ -30,6 +30,7 @@ import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.coordinate.logic.PremiseType;
 import dev.ikm.tinkar.coordinate.stamp.StateSet;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
+import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
@@ -68,6 +69,7 @@ import network.ike.komet.claude.conceptset.ConceptSetSpecificationTools;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetMembers.Member;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
+import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
 import network.ike.komet.claude.conceptset.text.EclConcepts;
 import network.ike.komet.claude.conceptset.text.EclReader;
 import network.ike.komet.claude.conceptset.text.EclWriter;
@@ -862,7 +864,7 @@ class ConceptSetSpecificationAreaIT {
         assertEquals("Wrote 4 members to members.tsv, in " + folder.toAbsolutePath() + ".", onFx(() -> exportSays(area)));
         assertFalse(onFx(export::isDisabled));
         List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-        assertEquals(11, lines.size(), String.join("\n", lines));
+        assertEquals(12, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).startsWith("# Members of a concept set, written by Komet on "), lines.get(0));
         assertEquals("# Set: Exported from the editor", lines.get(1));
         // The specification is still the person's unpublished change, and the file says so.
@@ -870,14 +872,16 @@ class ConceptSetSpecificationAreaIT {
         assertEquals("# Specification: " + specification + ", a version not yet published", lines.get(2));
         assertEquals("# ECL text: " + onFx(() -> area.editor().getEclText()), lines.get(3));
         assertEquals("# View: " + countedUnder(area), lines.get(4));
-        assertEquals("# Members: 4", lines.get(5));
-        assertEquals("Public identifier\tName\tStatus", lines.get(6));
+        // when the members were counted, to the minute, in UTC as the first line writes a time
+        assertTrue(lines.get(5).matches("# Counted at: \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC"), lines.get(5));
+        assertEquals("# Members: 4", lines.get(6));
+        assertEquals("Public identifier\tName\tStatus", lines.get(7));
         // A line a member, in the order of the list: its public identifier, the name its row shows, its status.
         for (int row = 0; row < 4; row++) {
             Member member = byName.get(row);
             assertEquals(ComponentText.publicIdKey(member.nid()).orElseThrow() + "\t" + member.name() + "\tActive",
-                    lines.get(7 + row));
-            assertFalse(lines.get(7 + row).contains(Long.toString(member.nid())), "a line names no nid");
+                    lines.get(8 + row));
+            assertFalse(lines.get(8 + row).contains(Long.toString(member.nid())), "a line names no nid");
         }
 
         // Published, the file says which version of the specification the members are of.
@@ -888,7 +892,7 @@ class ConceptSetSpecificationAreaIT {
         List<String> published = Files.readAllLines(again, StandardCharsets.UTF_8);
         assertTrue(published.get(2).matches("# Specification: " + specification
                 + ", the version of \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} UTC"), published.get(2));
-        assertEquals(lines.subList(3, 11), published.subList(3, 11));
+        assertEquals(lines.subList(3, 12), published.subList(3, 12));
 
         // What the export said was of these members: it goes when the specification is another.
         String wider = "(" + properties() + " OR " + values() + ")";
@@ -997,6 +1001,96 @@ class ConceptSetSpecificationAreaIT {
     private static String exportSays(ConceptSetSpecificationArea area) {
         Label says = (Label) area.fxObject().lookup(".ec-export-says");
         return says == null || !says.isVisible() || says.getText() == null ? "" : says.getText();
+    }
+
+    @Test
+    void theCountSaysWhenItWasCountedAndThatAChangePublishedAfterItMayMakeItOutOfDate() throws Exception {
+        EntityFacade concept = described("Counted at a time", State.ACTIVE);
+        ConceptSetSpecificationArea area = area();
+        fx(() -> area.editor().replace(read(properties())));
+        fx(() -> area.show(concept));
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        ConceptSetSpecificationResult first = onFx(() -> area.editor().getSelection());
+        assertEquals("4 members · counted " + first.countedAtShown(), onFx(() -> countLine(area)),
+                "the count says when it was counted, as the view's STAMP line writes a time");
+        assertEquals("", onFx(() -> staleLine(area)), "nothing was published after the count");
+
+        // Publishing the specification just counted changes nothing it counted: nothing is said of it.
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        settle();
+        assertEquals("", onFx(() -> staleLine(area)), "the specification's own publishing is no later change");
+
+        // A change the view sees, published after the count, may make it out of date: it is said, with when.
+        EntityFacade later = described("Published after the count", State.ACTIVE);
+        long published = EntityHandle.get(later.nid()).expectEntity().versions().getLast().stamp().time();
+        await("the count may be out of date", () -> !staleLine(area).isEmpty());
+        assertEquals("May be out of date: changes were published at " + ConceptSetSpecificationResult.shown(published)
+                + ", after the count.", onFx(() -> staleLine(area)));
+        assertEquals("4 members", onFx(() -> counted(area)), "the count stays as it was until it is asked for again");
+
+        // Count again counts from the knowledge base as it is now, and the line goes.
+        ConceptSetSpecificationResult before = onFx(() -> area.editor().getSelection());
+        fx(() -> countAgain(area).fire());
+        await("the members are counted again", () -> area.editor().getSelection() != null
+                && area.editor().getSelection() != before);
+        assertTrue(onFx(() -> area.editor().getSelection().countedAt()) >= published,
+                "the new count is of the knowledge base after the change");
+        assertEquals("", onFx(() -> staleLine(area)));
+        assertEquals("4 members · counted " + onFx(() -> area.editor().getSelection().countedAtShown()),
+                onFx(() -> countLine(area)));
+    }
+
+    @Test
+    void theSavedMembersSayWhenTheyWereCountedAndWhetherAChangeWasPublishedAfter() throws Exception {
+        EntityFacade concept = described("Saved at a time", State.ACTIVE);
+        ConceptSetSpecificationArea area = area();
+        fx(() -> area.editor().replace(read(properties())));
+        fx(() -> area.show(concept));
+        Transaction.forVersion(head(concept)).orElseThrow().commit();
+        await("the members are counted", () -> counted(area).equals("4 members"));
+        assertEquals("", onFx(() -> savedLine(area)), "a set with no saved members says nothing of them");
+
+        Button open = onFx(() -> (Button) area.fxObject().lookup(".ec-save-members"));
+        fx(open::fire);
+        await("the panel says what is saved", () -> saveSays(area).equals("Saved at a time has no enumerated"
+                + " members yet. 4 members are saved."));
+        ConceptSetSpecificationResult savedFrom = onFx(() -> area.editor().getSelection());
+        fx(() -> saveButton(area).fire());
+        await("the members are saved", () -> saveSays(area).startsWith("Saved the members of Saved at a time:"));
+        fx(() -> saveCancel(area).fire());
+        long pattern = PrimitiveData.nid(ConceptSetMemberSave.patternId(concept.publicId()));
+        assertEquals("", onFx(() -> savedLine(area)), "members waiting in Unpublished Changes are not saved yet");
+
+        // Published, the saved members say when they were counted; their own publishing is no later change.
+        publishMembers(pattern);
+        await("the saved members are said", () -> !savedLine(area).isEmpty());
+        assertEquals("Saved members: 4, counted " + savedFrom.countedAtShown()
+                + ". Nothing this view sees was published after them.", onFx(() -> savedLine(area)));
+        assertFalse(onFx(() -> savedOutOfDate(area)));
+        settle();
+        assertEquals("", onFx(() -> staleLine(area)), "saving the members counted is no change to them");
+
+        // A change the view sees, published after, may make the saved members out of date, and the count too.
+        EntityFacade later = described("Published after the save", State.ACTIVE);
+        long published = EntityHandle.get(later.nid()).expectEntity().versions().getLast().stamp().time();
+        await("the saved members may be out of date", () -> savedLine(area).endsWith("so they may be out of date."));
+        assertEquals("Saved members: 4, counted " + savedFrom.countedAtShown() + ". Changes were published after"
+                + " them (the newest " + ConceptSetSpecificationResult.shown(published) + "), so they may be out of date.",
+                onFx(() -> savedLine(area)));
+        assertTrue(onFx(() -> savedOutOfDate(area)), "and the line is marked as such");
+        await("the count may be out of date too", () -> !staleLine(area).isEmpty());
+    }
+
+    /**
+     * Lets what a commit sets going off the application thread come back to it, before a check
+     * that nothing was said: there is nothing to wait for when nothing is to be shown.
+     */
+    private static void settle() throws Exception {
+        for (int pass = 0; pass < 5; pass++) {
+            Thread.sleep(100);
+            fx(() -> { });
+        }
     }
 
     /** The memberships of a set's pattern that have a version; none when the store has no such pattern. */
@@ -1114,10 +1208,42 @@ class ConceptSetSpecificationAreaIT {
         });
     }
 
-    /** What the outline says about how many members the set has; read on the application thread. */
+    /**
+     * What the outline says about how many members the set has, without when they were counted;
+     * read on the application thread.
+     */
     private static String counted(ConceptSetSpecificationArea area) {
+        String line = countLine(area);
+        int when = line.indexOf(" · counted ");
+        return when < 0 ? line : line.substring(0, when);
+    }
+
+    /** The whole count line: how many members, and when they were counted; read on the application thread. */
+    private static String countLine(ConceptSetSpecificationArea area) {
         Label count = (Label) area.fxObject().lookup(".ec-count");
         return count == null || count.getText() == null ? "" : count.getText();
+    }
+
+    /** What the line about changes published after the count says; empty while it is not shown. */
+    private static String staleLine(ConceptSetSpecificationArea area) {
+        Label stale = (Label) area.fxObject().lookup(".ec-stale");
+        return stale == null || !stale.getParent().isVisible() || stale.getText() == null ? "" : stale.getText();
+    }
+
+    private static Button countAgain(ConceptSetSpecificationArea area) {
+        return (Button) area.fxObject().lookup(".ec-count-again");
+    }
+
+    /** What the line about the set's saved members says; empty while it is not shown. */
+    private static String savedLine(ConceptSetSpecificationArea area) {
+        Label saved = (Label) area.fxObject().lookup(".ec-saved-members");
+        return saved == null || !saved.isVisible() || saved.getText() == null ? "" : saved.getText();
+    }
+
+    /** Whether the line about the saved members is marked as about members that may be out of date. */
+    private static boolean savedOutOfDate(ConceptSetSpecificationArea area) {
+        Label saved = (Label) area.fxObject().lookup(".ec-saved-members");
+        return saved.getPseudoClassStates().stream().anyMatch(state -> state.getPseudoClassName().equals("out-of-date"));
     }
 
     /** The list of the members; read on the application thread. */

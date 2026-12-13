@@ -53,7 +53,8 @@ import java.util.stream.Gatherers;
  * {@code Active} or {@code Inactive}. The members are in the order of their names, under a heading
  * line that names the three columns. Above the heading, lines that begin with {@code #} say where
  * the members came from: the set, its specification and which version of it, the specification's
- * ECL text when it has one, the view the members were worked out under, and how many there are. A
+ * ECL text when it has one, the view the members were worked out under, when they were counted,
+ * and how many there are. A
  * specification has no members of its own, only members under a view, so a file without those
  * lines would not say what it is a list of.
  *
@@ -224,6 +225,7 @@ public final class ConceptSetMemberExport {
             lines.add("# ECL text: " + oneLine(source.eclText()));
         }
         lines.add("# View: " + oneLine(members.viewStamp()));
+        lines.add("# Counted at: " + utc(Instant.ofEpochMilli(members.countedAt())));
         lines.add("# Members: " + String.format("%,d", members.size()));
         lines.add(COLUMNS);
         return lines;

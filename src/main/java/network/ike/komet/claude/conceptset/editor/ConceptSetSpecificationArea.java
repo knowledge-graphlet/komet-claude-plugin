@@ -1176,6 +1176,12 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
             return ConceptSetMemberSave.save(namedConcept, target.concept(), members, view, editCoordinate(view),
                     cancelled);
         }
+
+        @Override
+        public Optional<ConceptSetMemberSave.SavedMembers> saved(BooleanSupplier cancelled) {
+            long named = namedConcept;
+            return named == 0 ? Optional.empty() : ConceptSetMemberSave.saved(named, view, cancelled);
+        }
     }
 
     /**

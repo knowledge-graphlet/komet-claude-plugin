@@ -43,9 +43,11 @@ import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave.Plan;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave.Saved;
+import network.ike.komet.claude.conceptset.ConceptSetMemberSave.SavedMembers;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationSemantic;
+import network.ike.komet.document.LocalConcepts;
 import org.eclipse.collections.api.factory.primitive.LongSets;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,9 +58,11 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -243,8 +247,9 @@ class ConceptSetMemberSaveIT {
         assertTrue(comment.startsWith("Members worked out from the concept set specification of Saved set of three ("
                 + ConceptSetSpecificationWrites.specificationOf(set, view).orElseThrow().publicId().idString()
                 + ", the version of "), comment);
-        assertTrue(comment.endsWith(" under the view " + members().viewStamp()
-                + ". 3 members added, 0 retired, 0 left as they were."), comment);
+        assertTrue(comment.matches(".* under the view " + Pattern.quote(members().viewStamp())
+                + ", counted at \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3} UTC\\."
+                + " 3 members added, 0 retired, 0 left as they were\\."), comment);
         assertFalse(comment.matches(".*-\\d{6,}.*"), "the comment names no nid: " + comment);
 
         Plan whileWaiting = plan(set, one, two);
@@ -431,5 +436,111 @@ class ConceptSetMemberSaveIT {
         end(pattern, true);
         assertEquals(all.length, enumerated(pattern).size());
         assertNull(plan(set, all).canSave() ? "a second save would write again" : null);
+    }
+    /** Members counted now, by a specification that reads no set's members. */
+    private ConceptSetSpecificationResult countedNow(long... concepts) {
+        return new ConceptSetSpecificationResult(view.viewCoordinateRecord(), LongSets.immutable.of(concepts),
+                System.currentTimeMillis(), false);
+    }
+
+    /** Saves members to a set and publishes the save; returns the set's pattern. */
+    private long savedAndPublished(long set, ConceptSetSpecificationResult members) {
+        Saved saved = ConceptSetMemberSave.save(set, set, members, view, edit, () -> false);
+        assertTrue(saved.completed(), saved.message());
+        long pattern = patternOf(set).nid();
+        end(pattern, true);
+        return pattern;
+    }
+
+    /** Publishes a new version of a set's specification: the descendants or self of another concept. */
+    private void respecify(long set, ConceptFacade focus) {
+        ConceptSetSpecificationBuilder builder = new ConceptSetSpecificationBuilder();
+        builder.concept(builder.hierarchy(builder.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF), focus);
+        StampedWriter writer = writer("Another specification", State.ACTIVE);
+        writer.semantic(ConceptSetSpecificationWrites.specificationId(PrimitiveData.publicId(set)),
+                IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), builder.asDiTree());
+        writer.commit();
+    }
+
+    private static long publishedAt(long component) {
+        return EntityHandle.get(component).expectEntity().versions().getLast().stamp().time();
+    }
+
+    @Test
+    void savedMembersSayWhenTheyWereCountedAndWhetherAChangeWasPublishedAfter() {
+        long set = setWithSpecification("Timed set", true);
+        long one = concept("Timed: one");
+        long two = concept("Timed: two");
+        ConceptSetSpecificationResult members = countedNow(one, two);
+
+        Saved saved = ConceptSetMemberSave.save(set, set, members, view, edit, () -> false);
+        assertTrue(saved.completed(), saved.message());
+        long pattern = patternOf(set).nid();
+        assertTrue(comment(pattern).contains(", counted at " + members.countedAtWritten() + ". "), comment(pattern));
+        assertTrue(ConceptSetMemberSave.saved(set, view, () -> false).isEmpty(),
+                "members waiting in Unpublished Changes are not saved yet");
+
+        end(pattern, true);
+        SavedMembers timed = ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow();
+        assertEquals(set, timed.target().concept());
+        assertEquals(2, timed.members());
+        assertEquals(members.countedAt(), timed.countedAt(), "the time is read back to the millisecond");
+        assertTrue(timed.counted());
+        assertFalse(timed.mayBeOutOfDate(), "the save's own publishing is no later change: " + timed.newestChange());
+        assertEquals("Saved members: 2, counted " + members.countedAtShown()
+                + ". Nothing this view sees was published after them.", timed.says());
+
+        long three = concept("Timed: three");
+        SavedMembers later = ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow();
+        assertEquals(OptionalLong.of(publishedAt(three)), later.newestChange());
+        assertEquals("Saved members: 2, counted " + members.countedAtShown() + ". Changes were published after them"
+                + " (the newest " + ConceptSetSpecificationResult.shown(publishedAt(three)) + "), so they may be out of"
+                + " date.", later.says());
+    }
+
+    @Test
+    void aChangeToAnotherSetIsPassedOverAndAChangeToTheSetsOwnSpecificationIsNot() {
+        long set = setWithSpecification("Respecified set", true);
+        long other = setWithSpecification("Another respecified set", true);
+        long one = concept("Respecified: one");
+        long pattern = savedAndPublished(set, countedNow(one));
+        assertFalse(ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow().mayBeOutOfDate());
+
+        // Another set's specification changes: this set's specification reads no set's members.
+        respecify(other, IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        assertFalse(ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow().mayBeOutOfDate(),
+                "a change only to another set cannot change these members");
+
+        // This set's own specification changes: the members were worked out from an earlier version of it.
+        respecify(set, IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        long specified = ConceptSetSpecificationWrites.specificationOf(set, view).orElseThrow().stamp().time();
+        SavedMembers after = ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow();
+        assertEquals(OptionalLong.of(specified), after.newestChange());
+        assertEquals(1, enumerated(pattern).size());
+    }
+
+    @Test
+    void membersSavedBeforeASaveSaidWhenTheyWereCountedAreTimedByTheirPublishing() {
+        long set = setWithSpecification("Older set", true);
+        long one = concept("Older: one");
+        long pattern = savedAndPublished(set, countedNow(one));
+
+        // The comment as a save wrote it before it said when the members were counted.
+        PublicId commentId = LocalConcepts.derived(PrimitiveData.publicId(pattern), "members-worked-out-from");
+        SemanticEntity<SemanticEntityVersion> comment = EntityHandle.get(PrimitiveData.nid(commentId)).expectSemantic();
+        SemanticEntityVersion written = comment.versions().getLast();
+        Object[] fields = written.fieldValues().stream().map(value -> value instanceof String
+                ? "Members worked out from the concept set specification of Older set." : value).toArray();
+        StampedWriter writer = writer("An older comment", State.ACTIVE);
+        writer.semantic(commentId, KernelPattern.COMMENT_PATTERN.publicId(), PrimitiveData.publicId(pattern), fields);
+        writer.commit();
+        long published = publishedAt(PrimitiveData.nid(commentId));
+
+        SavedMembers older = ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow();
+        assertFalse(older.counted());
+        assertEquals(published, older.countedAt(), "no earlier than the count: when the comment was published");
+        assertFalse(older.mayBeOutOfDate());
+        assertEquals("Saved members: 1, published " + ConceptSetSpecificationResult.shown(published)
+                + ". Nothing this view sees was published after them.", older.says());
     }
 }

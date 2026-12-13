@@ -18,11 +18,14 @@ package network.ike.komet.claude.conceptset.editor;
 import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.skin.KLDiTreeControlSkin;
+import dev.ikm.tinkar.common.util.broadcast.CommitBroadcaster;
+import dev.ikm.tinkar.common.util.broadcast.CommitBroadcaster.CommitNotification;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
@@ -53,6 +56,7 @@ import network.ike.komet.claude.conceptset.ConceptSetMemberExport;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
+import network.ike.komet.claude.conceptset.evaluation.LaterChanges;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AnyConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
@@ -88,6 +92,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -190,6 +195,27 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     private final Label countLabel;
     private final ToggleButton showSelection;
     private final Label stampLabel;
+    /** Says the count may be out of date, with Count again: the view sees changes published after it. */
+    private final HBox staleRow;
+    private final Label staleLabel;
+    private final Button countAgain;
+    /** The members whose count the line about later changes is of; null when it says nothing. */
+    private ConceptSetSpecificationResult staleFor;
+    /** The newest change that line names, in epoch milliseconds. */
+    private long staleSince;
+    /** A line about saved members that changes were published after. */
+    private static final PseudoClass OUT_OF_DATE = PseudoClass.getPseudoClass("out-of-date");
+    /**
+     * The members shown, for the commits heard off the JavaFX application thread: a change the
+     * view sees, published after they were counted, may make them out of date.
+     */
+    private volatile ConceptSetSpecificationResult shown;
+    /** Hears every commit, until the skin is disposed. Kept, to be let go of: the broadcaster holds it. */
+    private final Consumer<CommitNotification> commits = this::committed;
+    /** The saved members of the set being specified: how many, when they were counted, and whether they may be out of date. */
+    private final Label savedLabel;
+    /** Set when the reading of the saved members last started is no longer wanted. */
+    private AtomicBoolean savedCancelled = new AtomicBoolean();
     /** Every member by name, with a field that searches within them. */
     private final ConceptSetMemberList memberList;
     /** Opens the panel that saves the members as an enumerated set. */
@@ -353,6 +379,27 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         stampLabel.setWrapText(true);
         stampLabel.setMinHeight(Region.USE_PREF_SIZE);
         showing(stampLabel, false);
+        // A count is of the store as it was when the count began: a change the view sees, published
+        // after that, may make it out of date. It is said, and counted again only when asked: a
+        // large set takes a while to count.
+        staleLabel = new Label();
+        staleLabel.getStyleClass().addAll("ec-count", "ec-stale");
+        staleLabel.setWrapText(true);
+        staleLabel.setMinHeight(Region.USE_PREF_SIZE);
+        HBox.setHgrow(staleLabel, Priority.ALWAYS);
+        countAgain = new Button("Count again");
+        countAgain.getStyleClass().add("ec-count-again");
+        countAgain.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(countAgain, new Tooltip("Works the members out again, from the knowledge base as it is now"));
+        countAgain.setOnAction(e -> countAgain());
+        staleRow = new HBox(8, staleLabel, countAgain);
+        staleRow.setAlignment(Pos.CENTER_LEFT);
+        showing(staleRow, false);
+        savedLabel = new Label();
+        savedLabel.getStyleClass().addAll("ec-count", "ec-saved-members");
+        savedLabel.setWrapText(true);
+        savedLabel.setMinHeight(Region.USE_PREF_SIZE);
+        showing(savedLabel, false);
         memberList = new ConceptSetMemberList();
         memberList.rowFactoryProperty().bind(control.memberRowFactoryProperty());
         memberList.searcherProperty().bind(control.memberSearcherProperty());
@@ -395,8 +442,8 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         savePanel.getStyleClass().add("ec-save-panel");
         showing(savePanel, false);
 
-        VBox statusBox = new VBox(readOnlyLabel, missingLabel, refusalLabel, eclBox, countBox, stampLabel,
-                exportSays, savePanel, memberList);
+        VBox statusBox = new VBox(readOnlyLabel, missingLabel, refusalLabel, eclBox, countBox, staleRow, stampLabel,
+                savedLabel, exportSays, savePanel, memberList);
         statusBox.getStyleClass().add("ec-status");
         mainContainer.getChildren().add(statusBox);
 
@@ -408,7 +455,9 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
         control.selectionProperty().subscribe(this::showCount);
         showSelection.selectedProperty().subscribe(() -> showCount(control.getSelection()));
         control.memberSaverProperty().subscribe(() -> showCount(control.getSelection()));
+        control.memberSaverProperty().subscribe(this::showSaved);
         control.memberExporterProperty().subscribe(() -> showCount(control.getSelection()));
+        CommitBroadcaster.subscribe(commits);
         // The advanced search of the list is worked out by the evaluator the members are, so under the same view.
         memberList.advancedProperty().subscribe((was, is) -> searchWithin());
         control.evaluatorProperty().subscribe((was, is) -> searchWithin());
@@ -432,10 +481,13 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
 
     @Override
     public void dispose() {
+        CommitBroadcaster.unsubscribe(commits);
+        shown = null;
         countCancelled.set(true);
         saveCancelled.set(true);
         exportCancelled.set(true);
         withinCancelled.set(true);
+        savedCancelled.set(true);
         memberList.clear();
         super.dispose();
     }
@@ -757,6 +809,20 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
      * asked for, their names.
      */
     private void showCount(ConceptSetSpecificationResult result) {
+        boolean another = result != shown;
+        shown = result;
+        if (result != staleFor) {
+            // what the line said of changes after a count is of another count than this
+            staleFor = null;
+            staleLabel.setText("");
+            showing(staleRow, false);
+        }
+        if (another && result != null) {
+            laterThan(result);
+        }
+        if (another) {
+            showSaved();
+        }
         showing(showSelection, result != null && result.size() > 0);
         // A set counted to have no members is saved too: it retires the members a saved set has.
         showing(saveMembers, result != null && getSkinnable() != null && ecControl().getMemberSaver() != null);
@@ -781,7 +847,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             memberList.clear();
             return;
         }
-        countLabel.setText(result.memberCount());
+        countLabel.setText(result.memberCount() + " · counted " + result.countedAtShown());
         stampLabel.setText(result.viewStamp());
         if (!list) {
             // Not listed: the names of a large set are not read until they are asked for.
@@ -795,6 +861,103 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
             listedBy = names;
             memberList.show(result.conceptNids().toArray(), names == null ? ComponentText::identifier : names);
         }
+    }
+
+    /*=========================================================================*
+     *                                                                         *
+     * Changes published after a count, and the saved members                  *
+     *                                                                         *
+     *=========================================================================*/
+
+    /**
+     * Looks, off the application thread, for changes the view sees that were published after the
+     * members were counted and before they were shown: a commit made while a count runs.
+     */
+    private void laterThan(ConceptSetSpecificationResult result) {
+        Thread.ofVirtual().name("concept-set-later-changes").start(() -> {
+            OptionalLong newest = LaterChanges.newestSeenAfter(result.view(), result.countedAt(), result.readsSets());
+            newest.ifPresent(time -> Platform.runLater(() -> mayBeOutOfDate(result, time)));
+        });
+    }
+
+    /**
+     * A commit, heard on the committing thread: whether the view of the members shown sees a change
+     * of it is worked out off that thread, which a commit is not kept waiting for. The saved members
+     * are read again too: the commit may be of a save, or of a change after one.
+     */
+    private void committed(CommitNotification commit) {
+        ConceptSetSpecificationResult result = shown;
+        Thread.ofVirtual().name("concept-set-commit-heard").start(() -> {
+            if (result != null) {
+                LaterChanges.seenAfter(result.view(), result.countedAt(), commit, result.readsSets())
+                        .ifPresent(time -> Platform.runLater(() -> mayBeOutOfDate(result, time)));
+            }
+            Platform.runLater(this::showSaved);
+        });
+    }
+
+    /** Says the members shown may be out of date: the view sees a change published after their count. */
+    private void mayBeOutOfDate(ConceptSetSpecificationResult result, long changed) {
+        if (result != shown || getSkinnable() == null) {
+            return;
+        }
+        if (staleFor == result && changed <= staleSince) {
+            return;
+        }
+        staleFor = result;
+        staleSince = changed;
+        staleLabel.setText("May be out of date: changes were published at "
+                + ConceptSetSpecificationResult.shown(changed) + ", after the count.");
+        showing(staleRow, true);
+    }
+
+    /** Counts the members again, from the knowledge base as it is now. */
+    private void countAgain() {
+        DiTreeEntity again = countedTree;
+        countedTree = null;
+        count(again);
+    }
+
+    /**
+     * Reads, off the application thread, the members the set being specified has saved, and says
+     * how many, when they were counted and whether changes the view sees were published after that.
+     * Says nothing for a set that has no saved members, and in the editor of a search within the
+     * members, which saves none.
+     */
+    private void showSaved() {
+        savedCancelled.set(true);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        savedCancelled = cancelled;
+        ConceptSetMemberSaver saver = getSkinnable() == null || within() ? null : ecControl().getMemberSaver();
+        if (saver == null) {
+            savedLabel.setText("");
+            showing(savedLabel, false);
+            return;
+        }
+        Thread.ofVirtual().name("concept-set-saved-members").start(() -> {
+            String says;
+            boolean outOfDate;
+            try {
+                Optional<ConceptSetMemberSave.SavedMembers> saved = saver.saved(cancelled::get);
+                says = saved.map(ConceptSetMemberSave.SavedMembers::says).orElse("");
+                outOfDate = saved.isPresent() && saved.get().mayBeOutOfDate();
+            } catch (CancellationException stopped) {
+                return;
+            } catch (RuntimeException notRead) {
+                says = "The saved members could not be read: " + notRead.getMessage();
+                outOfDate = false;
+            }
+            String line = says;
+            boolean stale = outOfDate;
+            Platform.runLater(() -> {
+                if (cancelled.get() || getSkinnable() == null) {
+                    return;
+                }
+                savedLabel.setText(line);
+                savedLabel.pseudoClassStateChanged(OUT_OF_DATE, stale);
+                showing(savedLabel, !line.isEmpty());
+            });
+        });
     }
 
     /*=========================================================================*
