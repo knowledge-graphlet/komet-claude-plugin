@@ -69,7 +69,13 @@ class DocumentBlockKindsTest {
         }
     }
 
-    /** Every kind the module provides offers Insert a skeleton, and the skeleton is one block of the kind's style (dev-document-edit-menu). */
+    /** The mock blocks of the proposed Device Extension: Insert never offers them. */
+    private static final java.util.Set<String> MOCKS = java.util.Set.of("device-record", "findings", "findings-lookup");
+
+    /**
+     * Every kind the module provides offers Insert a skeleton, but the mocks, and the skeleton is one
+     * block of the kind's style (dev-document-edit-menu).
+     */
     @Test
     void everyProvidedKindOffersASkeletonThatParsesAsOneBlockOfItsStyle() {
         List<network.ike.komet.document.StructuredBlockKind> kinds = network.ike.komet.document.StructuredBlocks.kinds();
@@ -77,6 +83,9 @@ class DocumentBlockKindsTest {
         network.ike.komet.document.StructuredBlockKind.Context context = new network.ike.komet.document.StructuredBlockKind.Context(null);
         java.util.Set<String> ids = new java.util.HashSet<>();
         for (network.ike.komet.document.StructuredBlockKind kind : kinds) {
+            if (MOCKS.contains(kind.style())) {
+                continue;
+            }
             network.ike.komet.document.DocumentInserts.Insertion insertion = network.ike.komet.document.DocumentInserts.of(kind, context)
                     .orElseThrow(() -> new AssertionError(kind.style() + " offers Insert no skeleton"));
             assertTrue(ids.add(insertion.id()), "ids are distinct: " + insertion.id());
@@ -88,6 +97,25 @@ class DocumentBlockKindsTest {
             assertEquals(insertion.kind(), added.getFirst().kind(), kind.style() + ": the entry names the kind the text forms");
             assertTrue(added.getFirst().parameters().startsWith("[" + kind.style()), kind.style() + ": " + added.getFirst().parameters());
             assertEquals(lines.size(), added.getFirst().lastLine(), kind.style() + ": the block runs to the skeleton's last line");
+        }
+    }
+
+    /**
+     * The Device Extension's mock blocks are not on the Insert menu, yet each is still a kind the
+     * module provides and draws, so a document that has one shows it as before.
+     */
+    @Test
+    void theDeviceExtensionMocksAreDrawnButNotOfferedOnInsert() {
+        network.ike.komet.document.StructuredBlockKind.Context context = new network.ike.komet.document.StructuredBlockKind.Context(null);
+        java.util.Map<String, network.ike.komet.document.StructuredBlockKind> provided = new java.util.HashMap<>();
+        for (network.ike.komet.document.StructuredBlockKind kind : network.ike.komet.document.StructuredBlocks.kinds()) {
+            provided.put(kind.style(), kind);
+        }
+        for (String style : MOCKS) {
+            network.ike.komet.document.StructuredBlockKind kind = provided.get(style);
+            assertTrue(kind != null, style + " is still provided, so documents that have one show it");
+            assertTrue(network.ike.komet.document.DocumentInserts.of(kind, context).isEmpty(), style + " is not on the Insert menu");
+            assertTrue(kind.fenceRenderer(context).isPresent(), style + " is still drawn");
         }
     }
 

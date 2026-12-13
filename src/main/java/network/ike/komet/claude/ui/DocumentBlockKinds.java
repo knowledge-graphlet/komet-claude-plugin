@@ -561,10 +561,22 @@ public final class DocumentBlockKinds {
             this.skeletonBody = skeletonBody;
         }
 
-        /** The block's skeleton, opened for editing: every benefit-risk block is edited as its text. */
+        /**
+         * A kind that Insert does not offer: a mock of a proposed extension, which a document that
+         * already has one still shows.
+         */
+        BenefitRiskKind(String style, String name, BenefitRiskBlockRenderer.View view) {
+            this(style, name, view, null, null);
+        }
+
+        /**
+         * The block's skeleton, opened for editing, since every benefit-risk block is edited as its
+         * text; none for a kind Insert does not offer.
+         */
         @Override
         public Optional<Skeleton> skeleton(Context context) {
-            return Optional.of(Skeleton.listing(skeletonAttributes, skeletonBody, true));
+            return skeletonAttributes == null ? Optional.empty()
+                    : Optional.of(Skeleton.listing(skeletonAttributes, skeletonBody, true));
         }
 
         @Override
@@ -620,15 +632,13 @@ public final class DocumentBlockKinds {
         }
     }
 
-    /** {@code [device-record]}: what a record of the Device Extension would state about a device. */
+    /**
+     * {@code [device-record]}: what a record of the Device Extension would state about a device. A
+     * mock of a proposed extension, so Insert does not offer it; a document that has one still shows it.
+     */
     public static final class DeviceRecord extends BenefitRiskKind {
         public DeviceRecord() {
-            super(network.ike.komet.claude.benefitrisk.DeviceRecord.TAG, "device record", BenefitRiskBlockRenderer.View.DEVICE,
-                    "[device-record, id=new-device]", """
-                    device: k:Device[The device] @id=new-device
-                      material: k:Material[A material the device is made of] @id=new-material
-                      states = "What the device is for, and how it is used."
-                    """);
+            super(network.ike.komet.claude.benefitrisk.DeviceRecord.TAG, "device record", BenefitRiskBlockRenderer.View.DEVICE);
         }
 
         /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
@@ -638,16 +648,13 @@ public final class DocumentBlockKinds {
         }
     }
 
-    /** {@code [findings]}: a mock of the findings the Device Extension would hold. */
+    /**
+     * {@code [findings]}: a mock of the findings the Device Extension would hold. Insert does not
+     * offer it; a document that has one still shows it.
+     */
     public static final class Findings extends BenefitRiskKind {
         public Findings() {
-            super(network.ike.komet.claude.benefitrisk.Findings.TAG, "findings", BenefitRiskBlockRenderer.View.FINDINGS,
-                    "[findings, id=new-findings]", """
-                    finding: k:Finding[What was found] @id=new-finding
-                      statement = anf:statement-id
-                      material: k:Material[The material the finding concerns] @id=new-material
-                      source = "Who reported it, and when"
-                    """);
+            super(network.ike.komet.claude.benefitrisk.Findings.TAG, "findings", BenefitRiskBlockRenderer.View.FINDINGS);
         }
 
         /** What the block names, for the document's list of its concepts ({@link BlockNames}). */
@@ -657,11 +664,13 @@ public final class DocumentBlockKinds {
         }
     }
 
-    /** {@code [findings-lookup]}: which findings reach a device, as of a year every view then follows. */
+    /**
+     * {@code [findings-lookup]}: which findings reach a device, as of a year every view then follows.
+     * Part of the same mock, so Insert does not offer it; a document that has one still shows it.
+     */
     public static final class FindingsLookup extends BenefitRiskKind {
         public FindingsLookup() {
-            super("findings-lookup", "findings lookup", BenefitRiskBlockRenderer.View.LOOKUP,
-                    "[findings-lookup, device=new-device, findings=new-findings, year=2026]", "");
+            super("findings-lookup", "findings lookup", BenefitRiskBlockRenderer.View.LOOKUP);
         }
     }
 
