@@ -829,6 +829,9 @@ public final class ClaudeCard extends AbstractHostCard {
         // Which Komet this is: its version, the plugins loaded, the knowledge base open and who Komet is open as.
         // The version alone is in every request's system prompt; this reads the rest when the person asks.
         all.add(network.ike.komet.claude.about.AboutKomet.tool(viewProperties, model));
+        // Komet's help (KEC 2026-12-13): read a topic of the books the Help menu opens, search them, and open a
+        // topic in the help window for the person. The help's contents are in the system prompt.
+        all.addAll(network.ike.komet.claude.help.HelpTools.tools(dev.ikm.komet.layout.help.KlHelp::books));
         // Storage (ike-issues#1313): removing, sharing, exporting and importing whole documents and conversations,
         // which the assistant offers and the person performs.
         all.add(network.ike.komet.claude.storage.StorageOfferTools.offerTool(offers));
@@ -5064,9 +5067,27 @@ public final class ClaudeCard extends AbstractHostCard {
     /** Recomputes {@link #systemPrompt} from the current layers; the next send uses it. */
     private void refreshSystemPrompt() {
         String skillsSection = network.ike.komet.claude.instructions.AssistantSkills.promptSection(skills());
-        String instructions = instructionsLayer();
-        this.systemPrompt = assembleSystemPrompt(skillsSection.isBlank() ? instructions
-                : instructions.strip() + "\n\n" + skillsSection, toolContractLayer());
+        String helpSection = helpSection();
+        StringBuilder instructions = new StringBuilder(instructionsLayer().strip());
+        for (String section : List.of(skillsSection, helpSection)) {
+            if (!section.isBlank()) {
+                instructions.append(instructions.isEmpty() ? "" : "\n\n").append(section.strip());
+            }
+        }
+        this.systemPrompt = assembleSystemPrompt(instructions.toString(), toolContractLayer());
+    }
+
+    /**
+     * The help's contents for the system prompt: every help book the Help menu opens, read once per prompt, so the
+     * prompt stays the same from request to request and its cache holds.
+     */
+    private static String helpSection() {
+        try {
+            return network.ike.komet.claude.help.HelpTools.promptSection(dev.ikm.komet.layout.help.KlHelp.books());
+        } catch (RuntimeException | java.util.ServiceConfigurationError e) {
+            LOG.warn("Could not list Komet's help books for the assistant", e);
+            return "";
+        }
     }
 
     /*******************************************************************************

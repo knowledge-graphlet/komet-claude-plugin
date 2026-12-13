@@ -102,6 +102,12 @@ Its earlier replies were written with the tools the earlier Komet had, so from t
 Asked again for something an earlier reply said it could not do, it answers for the Komet you are running now.
 A conversation begun in a Komet that kept no such record is told only that its earlier replies may be out of date.
 
+== Help on Komet
+
+Ask the assistant how to do something in Komet, or what a card or a menu is for, and it reads the help books the *Help* menu opens before it answers, so it uses the names you see on screen and says which topic it followed.
+Ask it to show you the help, and it opens the topic in the help window beside your work; the window's back button returns to what it showed before.
+The help explains Komet itself: the assistant answers questions about the knowledge base's content from the knowledge base.
+
 == Settings
 
 The sliders button opens the assistant's settings:
