@@ -22,6 +22,7 @@ import dev.ikm.komet.framework.settings.KonceptGlyphSettings;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.controls.KLDiTreeControlFactory;
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.area.KlToolArea;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
@@ -1433,6 +1434,16 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         @Override
         public String toolName() {
             return "Concept Set Specification";
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: set braces around members.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.SET;
         }
 
         /**

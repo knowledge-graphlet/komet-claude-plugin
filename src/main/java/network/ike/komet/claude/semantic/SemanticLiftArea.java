@@ -19,6 +19,7 @@ import network.ike.komet.document.KonceptChipGestures;
 import network.ike.komet.document.RichTextViewpoint;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.area.KlToolArea;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
@@ -502,6 +503,16 @@ public final class SemanticLiftArea extends SupplementalAreaBlueprint implements
         @Override
         public String toolName() {
             return "Semantic Lift";
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: linked nodes beside an arrow up.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.LIFT_NODES;
         }
 
         /**

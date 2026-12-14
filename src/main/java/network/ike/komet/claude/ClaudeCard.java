@@ -22,6 +22,7 @@ import dev.ikm.komet.framework.view.ObservableView;
 import dev.ikm.komet.framework.view.ObservableViewWithOverride;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.controls.FilterOptionsPopup;
 import dev.ikm.komet.layout.controls.SettingsPanePopup;
@@ -5157,6 +5158,16 @@ public final class ClaudeCard extends AbstractHostCard {
         @Override
         public String cardName() {
             return CARD_NAME;
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: the sparkle of the assistant button.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.SPARKLE;
         }
 
         @Override
