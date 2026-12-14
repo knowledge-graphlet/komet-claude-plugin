@@ -104,7 +104,7 @@ import network.ike.komet.document.surface.BlockFactory;
 import network.ike.komet.document.surface.DocumentSurface;
 import network.ike.komet.document.surface.DocumentSurfaceArea;
 import network.ike.komet.document.surface.JournalStore;
-import network.ike.komet.claude.help.PluginHelp;
+import network.ike.komet.claude.help.HelpTopics;
 import network.ike.komet.claude.json.Json;
 import network.ike.komet.claude.terminology.TerminologyGuard;
 import network.ike.komet.claude.tools.GraphTools;
@@ -1122,7 +1122,7 @@ public final class ClaudeCard extends AbstractHostCard {
 
     @Override
     protected Optional<KlHelpTopic> helpTopic() {
-        return Optional.of(PluginHelp.KOMET_ASSISTANT);
+        return Optional.of(HelpTopics.KOMET_ASSISTANT);
     }
 
     /** The assistant controls live in the card toolbar (the close is in the base chrome). */

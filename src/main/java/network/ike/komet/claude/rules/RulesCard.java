@@ -32,7 +32,7 @@ import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
-import network.ike.komet.claude.help.PluginHelp;
+import network.ike.komet.claude.help.HelpTopics;
 import network.ike.komet.document.surface.MarkdownRichText;
 
 import java.lang.ref.WeakReference;
@@ -92,7 +92,7 @@ public final class RulesCard extends AbstractHostCard {
 
     @Override
     protected Optional<KlHelpTopic> helpTopic() {
-        return Optional.of(PluginHelp.RULES);
+        return Optional.of(HelpTopics.RULES);
     }
 
     @Override

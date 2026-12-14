@@ -56,7 +56,7 @@ import dev.ikm.komet.kview.mvvm.view.trash.TrashTray;
 import network.ike.komet.claude.ClaudeCard;
 import network.ike.komet.claude.anthropic.AnthropicClient;
 import network.ike.komet.claude.anthropic.AnthropicTool;
-import network.ike.komet.claude.help.PluginHelp;
+import network.ike.komet.claude.help.HelpTopics;
 import network.ike.komet.claude.instructions.InstructionSets.Frontmatter;
 import network.ike.komet.claude.instructions.InstructionSets.InstructionSet;
 import network.ike.komet.claude.trash.PluginTrash;
@@ -220,7 +220,7 @@ public final class InstructionEditorCard extends AbstractHostCard {
 
     @Override
     protected Optional<KlHelpTopic> helpTopic() {
-        return Optional.of(PluginHelp.INSTRUCTION_EDITOR);
+        return Optional.of(HelpTopics.INSTRUCTION_EDITOR);
     }
 
     /** Card-node preference for the editor's base font size (the settings pane's section). */

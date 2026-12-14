@@ -93,6 +93,9 @@
         <komet-grpc-plugin.version>6-SNAPSHOT</komet-grpc-plugin.version>
         <!-- The IKE starter set the tests load, from starter-data-ws, which builds after this repository. -->
         <ike-starter-set.version>1-SNAPSHOT</ike-starter-set.version>
+        <!-- The IKE user guide's books the help tools are tested on: Using Komet, which Komet's
+             desktop provides, and Using the IKE Dashboard (IKE-Network/ike-issues#1472). -->
+        <ike-user-guide.version>1</ike-user-guide.version>
         <!-- The knowledge bases the evaluation of a concept set specification is tested on
              (IKE-Network/ike-issues#1445). The reasoner test knowledge base is on ike-public, where
              tinkar-core's own tests take it from. The pizza knowledge base is not, so the tests on
@@ -407,6 +410,37 @@
                                  overwriting it on every build. -->
                             <overWriteSnapshots>false</overWriteSnapshots>
                             <overWriteIfNewer>true</overWriteIfNewer>
+                        </configuration>
+                    </execution>
+                    <!-- The user guide's two books, unpacked into the test classes, where the tests'
+                         GuideBook reads them as Komet reads Using Komet. -->
+                    <execution>
+                        <id>unpack-user-guide</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems combine.self="override">
+                                <artifactItem>
+                                    <groupId>network.ike.guides</groupId>
+                                    <artifactId>using-komet</artifactId>
+                                    <version>${ike-user-guide.version}</version>
+                                    <classifier>komet-help</classifier>
+                                    <type>jar</type>
+                                    <includes>META-INF/komet-help/**</includes>
+                                    <outputDirectory>${project.build.testOutputDirectory}</outputDirectory>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>network.ike.guides</groupId>
+                                    <artifactId>ike-dashboard</artifactId>
+                                    <version>${ike-user-guide.version}</version>
+                                    <classifier>komet-help</classifier>
+                                    <type>jar</type>
+                                    <includes>META-INF/komet-help/**</includes>
+                                    <outputDirectory>${project.build.testOutputDirectory}</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
                         </configuration>
                     </execution>
                 </executions>

@@ -35,7 +35,7 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import network.ike.komet.claude.composition.KnowledgeBaseComposition.Composition;
-import network.ike.komet.claude.help.PluginHelp;
+import network.ike.komet.claude.help.HelpTopics;
 import network.ike.komet.document.MarkdownEditPane;
 import network.ike.komet.document.surface.MarkdownRichText;
 import org.slf4j.Logger;
@@ -111,7 +111,7 @@ public final class KnowledgeBaseCompositionCard extends AbstractHostCard {
 
     @Override
     protected Optional<KlHelpTopic> helpTopic() {
-        return Optional.of(PluginHelp.KNOWLEDGE_BASE_COMPOSITION);
+        return Optional.of(HelpTopics.KNOWLEDGE_BASE_COMPOSITION);
     }
 
     /** @return the composition shown, once one is read */
