@@ -832,6 +832,9 @@ public final class ClaudeCard extends AbstractHostCard {
         // Komet's help (KEC 2026-12-13): read a topic of the books the Help menu opens, search them, and open a
         // topic in the help window for the person. The help's contents are in the system prompt.
         all.addAll(network.ike.komet.claude.help.HelpTools.tools(dev.ikm.komet.layout.help.KlHelp::books));
+        // Problem reports (Help > Report a Problem…): a report drafted into the window the person reads and
+        // sends from, never sent here, and the person's reports on GitHub with the replies to them.
+        all.addAll(new network.ike.komet.claude.reports.ProblemReportTools().tools());
         // Storage (ike-issues#1313): removing, sharing, exporting and importing whole documents and conversations,
         // which the assistant offers and the person performs.
         all.add(network.ike.komet.claude.storage.StorageOfferTools.offerTool(offers));

@@ -216,6 +216,14 @@
             <artifactId>kview</artifactId>
         </dependency>
 
+        <!-- The shared desktop library's problem reports: the assistant drafts into its Report a Problem
+             window and reads the reports it lists. Already in the Komet runtime; komet-desktop stages only
+             this plugin's jar. Version managed by komet-bom. -->
+        <dependency>
+            <groupId>network.ike.desktop</groupId>
+            <artifactId>ike-desktop</artifactId>
+        </dependency>
+
         <!-- Tinkar: calculators (bundled in entity), ids/UUID utils (common),
              and the local Lucene search provider. Versions managed by komet-bom. -->
         <dependency>

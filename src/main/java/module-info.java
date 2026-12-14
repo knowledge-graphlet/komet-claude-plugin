@@ -64,6 +64,10 @@ module komet.claude {
     // Hand-rolled Anthropic Messages client.
     requires java.net.http;
 
+    // Problem reports (Help > Report a Problem… and Reported Problems): the tools draft into the window of the
+    // shared desktop library and read the reports it lists. The library is in Komet's runtime, never staged here.
+    requires network.ike.desktop;
+
     // JavaFX UI: controls/layout (transitively graphics+base for Platform, Color)
     // and the incubator RichTextArea chat transcript.
     requires javafx.controls;

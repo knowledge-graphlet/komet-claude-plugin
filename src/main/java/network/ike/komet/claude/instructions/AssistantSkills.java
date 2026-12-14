@@ -54,6 +54,7 @@ public final class AssistantSkills {
             "complex-concept.md",
             "calculator.md",
             "rule-authoring.md",
+            "problem-report.md",
             "terminology-answer-style.md");
 
     private static final String RESOURCE_ROOT = "/network/ike/komet/claude/skills/";
