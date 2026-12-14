@@ -95,7 +95,7 @@
         <ike-starter-set.version>1-SNAPSHOT</ike-starter-set.version>
         <!-- The IKE user guide's books the help tools are tested on: Using Komet, which Komet's
              desktop provides, and Using the IKE Dashboard (IKE-Network/ike-issues#1472). -->
-        <ike-user-guide.version>1</ike-user-guide.version>
+        <ike-user-guide.version>3</ike-user-guide.version>
         <!-- The knowledge bases the evaluation of a concept set specification is tested on
              (IKE-Network/ike-issues#1445). The reasoner test knowledge base is on ike-public, where
              tinkar-core's own tests take it from. The pizza knowledge base is not, so the tests on
