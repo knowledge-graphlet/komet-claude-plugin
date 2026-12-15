@@ -17,6 +17,7 @@ package network.ike.komet.claude.anf;
 
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.area.KlToolArea;
 import dev.ikm.komet.layout.controls.KlConceptField;
@@ -1291,6 +1292,16 @@ public final class AnfArea extends SupplementalAreaBlueprint implements KlToolAr
         @Override
         public String toolName() {
             return "Narrative Lift to ANF";
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: lines of narrative text beside an arrow up.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.LIFT_TEXT;
         }
 
         /**

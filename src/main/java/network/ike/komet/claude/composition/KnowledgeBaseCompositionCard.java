@@ -16,6 +16,7 @@
 package network.ike.komet.claude.composition;
 
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.help.KlHelpTopic;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
@@ -215,6 +216,16 @@ public final class KnowledgeBaseCompositionCard extends AbstractHostCard {
         @Override
         public String cardName() {
             return CARD_NAME;
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: stacked layers.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.LAYERS;
         }
 
         @Override

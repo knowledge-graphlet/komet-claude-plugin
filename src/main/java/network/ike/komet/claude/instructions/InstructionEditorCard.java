@@ -16,6 +16,7 @@
 package network.ike.komet.claude.instructions;
 
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
 import dev.ikm.komet.layout_engine.blueprint.CardBlueprint;
@@ -1700,6 +1701,16 @@ public final class InstructionEditorCard extends AbstractHostCard {
         @Override
         public String cardName() {
             return CARD_NAME;
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: written lines with a pencil.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.WRITING;
         }
 
         @Override

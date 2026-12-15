@@ -17,6 +17,7 @@ package network.ike.komet.claude.rules;
 
 import dev.ikm.komet.framework.rulebase.RuleService;
 import dev.ikm.komet.layout.KlArea;
+import dev.ikm.komet.layout.KlMenuIcons;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.help.KlHelpTopic;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
@@ -156,6 +157,16 @@ public final class RulesCard extends AbstractHostCard {
         @Override
         public String cardName() {
             return CARD_NAME;
+        }
+
+        /**
+         * The icon of this entry on the Journal "+" menu: a decision diamond leading to an outcome.
+         *
+         * @return the icon's SVG path on a 16 by 16 grid
+         */
+        @Override
+        public String getMenuIconShape() {
+            return KlMenuIcons.DECISION;
         }
 
         @Override
