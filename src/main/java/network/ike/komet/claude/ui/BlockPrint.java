@@ -194,6 +194,33 @@ final class BlockPrint {
         return table.isEmpty() ? List.of() : List.of(TextFigure.of(name, Optional.of(name), List.of(), withHeader(table)));
     }
 
+    /**
+     * A questionnaire: its title, and each question beside the answer it has. A group's heading
+     * stands on a row of its own above its entries.
+     */
+    static List<DecisionFigure> questionnaire(String body) {
+        network.ike.komet.claude.questionnaire.QuestionnaireText.Form form =
+                network.ike.komet.claude.questionnaire.QuestionnaireText.parse(body);
+        if (form.items().isEmpty()) {
+            return List.of();
+        }
+        List<List<String>> table = new ArrayList<>();
+        table.add(List.of("question", "answer"));
+        for (network.ike.komet.claude.questionnaire.QuestionnaireText.Item item : form.items()) {
+            switch (item) {
+                case network.ike.komet.claude.questionnaire.QuestionnaireText.Entry entry ->
+                        table.add(List.of(entry.label(), entry.answer().orElse("")));
+                case network.ike.komet.claude.questionnaire.QuestionnaireText.Group group -> {
+                    table.add(List.of(group.label(), ""));
+                    for (network.ike.komet.claude.questionnaire.QuestionnaireText.Entry entry : group.entries()) {
+                        table.add(List.of("  " + entry.label(), entry.answer().orElse("")));
+                    }
+                }
+            }
+        }
+        return List.of(TextFigure.of("questionnaire", Optional.of(form.title()), List.of(), table));
+    }
+
     /** The header the table figure takes its first row as: a block of fields has none to name, so it is blank. */
     private static List<List<String>> withHeader(List<List<String>> rows) {
         List<List<String>> table = new ArrayList<>();

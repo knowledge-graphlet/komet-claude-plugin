@@ -237,6 +237,7 @@ module komet.claude {
                     network.ike.komet.claude.ui.DocumentBlockKinds.Tornado,
                     network.ike.komet.claude.ui.DocumentBlockKinds.ComplexConcept,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Anf,
+                    network.ike.komet.claude.ui.DocumentBlockKinds.Questionnaire,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Calculator,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Calculation,
                     network.ike.komet.claude.ui.DocumentBlockKinds.ValueTree,

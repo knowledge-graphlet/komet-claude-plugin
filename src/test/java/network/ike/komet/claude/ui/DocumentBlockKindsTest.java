@@ -58,6 +58,35 @@ class DocumentBlockKindsTest {
         assertEquals("ANF statement", new DocumentBlockKinds.Anf().menuName(), "a name already capitalized stays as it is");
     }
 
+    /** The questionnaire is a provided kind: its skeleton is a form that reads clean, and it prints as questions beside answers. */
+    @Test
+    void theQuestionnaireIsAProvidedKindWhoseSkeletonIsAFormThatReadsClean() {
+        DocumentBlockKinds.Questionnaire kind = new DocumentBlockKinds.Questionnaire();
+        assertEquals("questionnaire", kind.style());
+        assertEquals("Questionnaire", kind.menuName());
+        assertTrue(kind.showsOwnEdits(), "the form shows each answer itself, so the surface keeps it across a save");
+        assertTrue(network.ike.komet.document.StructuredBlocks.kinds().stream().anyMatch(each -> each.style().equals("questionnaire")),
+                "the module provides it");
+        network.ike.komet.document.StructuredBlockKind.Context context = new network.ike.komet.document.StructuredBlockKind.Context(null);
+        network.ike.komet.document.StructuredBlockKind.Source skeleton =
+                network.ike.komet.document.StructuredBlockKind.Source.of(kind.skeleton(context).orElseThrow().text());
+        network.ike.komet.claude.questionnaire.QuestionnaireText.Form form =
+                network.ike.komet.claude.questionnaire.QuestionnaireText.parse(skeleton.content());
+        assertEquals(List.of(), form.problems());
+        assertEquals(List.of(), network.ike.komet.claude.questionnaire.QuestionnaireText.statementProblems(form));
+        assertEquals(List.of("first"), form.entries().stream().map(network.ike.komet.claude.questionnaire.QuestionnaireText.Entry::id).toList());
+
+        network.ike.komet.document.StructuredBlockKind.Source answered = network.ike.komet.document.StructuredBlockKind.Source.of(
+                skeleton.withContent(network.ike.komet.claude.questionnaire.QuestionnaireText.withAnswer(skeleton.content(),
+                        form.entries().getFirst(), java.util.Optional.of("Yes"))));
+        assertEquals(1, kind.figures(answered, context).size(), "a form prints as one figure, its questions beside their answers");
+        assertTrue(kind.named(skeleton).isEmpty(), "the skeleton names no concept yet");
+        assertEquals(List.of("Bleeding"), kind.named(network.ike.komet.document.StructuredBlockKind.Source.of(skeleton.withContent(
+                "form: \"One\"\n  entry: \"Bleeding\" id=bleeding\n    topic = k:Bleeding[Bleeding] @id=131148009\n"
+                        + "    unit = candidate[a unit] disp=PENDING\n"))).stream()
+                .map(network.ike.komet.document.StructuredBlockKind.Named::label).toList());
+    }
+
     /** A fence under another tag is no kind's to draw, so an ordinary listing stays a listing wherever Markdown is shown. */
     @Test
     void aListingOfJavaIsLeftAloneByEveryKind() {

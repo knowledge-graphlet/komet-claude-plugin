@@ -138,6 +138,20 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
         this.rewriter = rewriter;
     }
 
+    /** Whether the statement's tree is shown and not edited: a statement another block states, whose text is that block's. */
+    private boolean shownOnly;
+
+    /**
+     * Says the statement is another block's to state, as an answer of a questionnaire is: its
+     * line unfolds to its tree, and the tree takes no edit, since an edit made there would be
+     * written nowhere.
+     *
+     * @param shownOnly true to show the tree without editing it
+     */
+    void setShownOnly(boolean shownOnly) {
+        this.shownOnly = shownOnly;
+    }
+
     /** The group of the statement directly before this one in its document, as its block writes it; null when none stands there. */
     private String groupBefore;
 
@@ -817,6 +831,10 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
             }
             tree.setMaxWidth(Double.MAX_VALUE);
             tree.setPadding(new Insets(2, 0, 4, base * 1.5));
+            if (shownOnly) {
+                tree.setMouseTransparent(true);
+                tree.setFocusTraversable(false);
+            }
             DiTreeEntity start = AnfProjection.toTree(statement);
             tree.setValue(start);
             tree.valueProperty().subscribe((was, now) -> {

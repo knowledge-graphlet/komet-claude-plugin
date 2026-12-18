@@ -489,6 +489,72 @@ public final class DocumentBlockKinds {
         }
     }
 
+    /**
+     * {@code [questionnaire]}: a form of entries a person answers, each answer an ANF statement
+     * of the block (ike-lab-documents {@code dev-explication-plan-forms}; a first slice).
+     */
+    public static final class Questionnaire extends RenderedKind {
+        public Questionnaire() {
+            super(network.ike.komet.claude.questionnaire.QuestionnaireText.STYLE, "questionnaire");
+        }
+
+        /** The concepts the form's fields name, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.concepts(source.content());
+        }
+
+        @Override
+        FenceRenderer renderer(Context context, BlockRewriter rewriter) {
+            QuestionnaireBlockRenderer renderer = new QuestionnaireBlockRenderer(context.view(), context.viewProperties(),
+                    context.base(), ProfileBlocks.of(context.blocks()));
+            renderer.setRewriter(rewriter);
+            renderer.setElement(context.element());
+            return renderer;
+        }
+
+        /**
+         * The form shows each answer as it is given, in its control and in the statement beneath
+         * it, so the surface keeps the form when the answer is saved: it stays where it stands.
+         */
+        @Override
+        public boolean showsOwnEdits() {
+            return true;
+        }
+
+        /** The form as a page prints it: each question beside its answer. */
+        @Override
+        public List<network.ike.komet.document.DecisionFigure> figures(Source source, Context context) {
+            return BlockPrint.questionnaire(source.content());
+        }
+
+        /** A form of one entry, answered yes or no, with its topic and its scale still to name. */
+        @Override
+        public Optional<Skeleton> skeleton(Context context) {
+            String body = """
+                    form: "A new questionnaire" type=performance
+                      answers: yes-no
+                        choice: "Yes"
+                          result = [1,1] candidate[The scale it was observed on] disp=PENDING
+                        choice: "No"
+                          result = [0,0] candidate[The scale it was observed on] disp=PENDING
+                      entry: "The first question" id=first answers=yes-no
+                        topic = candidate[What the question asks about] disp=PENDING
+                    """;
+            return Optional.of(Skeleton.listing("[questionnaire, id=new-questionnaire]", body, true));
+        }
+
+        /** The statements the answers state: one for each answered entry whose answer states one. */
+        @Override
+        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+            if (source.content().isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(network.ike.komet.claude.questionnaire.QuestionnaireWrites.write(source.content(),
+                    network.ike.komet.claude.decision.DecisionTreeWrites.blockId(info(source.parameters())).orElse(""), block, view, edit));
+        }
+    }
+
     /** {@code [calculator]}: a calculator's method, which a calculation evaluates. */
     public static final class Calculator extends RenderedKind {
         public Calculator() {
