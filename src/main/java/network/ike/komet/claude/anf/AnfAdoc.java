@@ -47,10 +47,15 @@ import network.ike.komet.claude.block.Tokens;
  * specimen_type:: specimen_source_site::                     (performance attributes; status:: reads as disposition)
  * participant::               (repeated; the participant form, performance or request)
  * normal_range::              [lo,hi] k:Unit[label] &#64;id=&lt;identifier&gt;
- * requested_result:: priority:: disposition:: device:: location::   (request attributes)
+ * requested_result:: priority:: disposition:: method:: device:: body_site:: laterality::
+ * specimen_type:: specimen_source_site::                     (request attributes)
  * repetition_period_start:: …_period_duration:: …_event_separation:: …_event_duration:: …_event_frequency::
  * conditional_trigger::       (repeated, one per list element)
  * purpose::                   (repeated, any kind)
+ * place_of_service::          k:Key[label] &#64;id=…  (any kind: the place where it was done, is asked
+ *                             to be done, or where what is told took place, a general one such as a
+ *                             pharmacy or a particular one; the part of the body is body_site::.
+ *                             A block written with the earlier key, location::, reads the same.)
  * timing::                    [lo,hi] k:Unit[label] &#64;id=…  (any measure may add res=&lt;resolution&gt; after the interval)
  * text::                      "free narrative text"
  * --
@@ -82,6 +87,20 @@ public final class AnfAdoc {
 
     private AnfAdoc() {
     }
+
+    /**
+     * The key of the place of service, in a block, in a questionnaire's field line and in the
+     * Assistant's {@code emit_anf} input. Every writer and reader of the key names this
+     * constant, so the attribute's name is settled in one place.
+     */
+    public static final String PLACE_OF_SERVICE = "place_of_service";
+
+    /**
+     * The key the place of service was written with while it was a request's alone. It is still
+     * read, as the place of service, so a block written before the name changed loses nothing;
+     * it is never written.
+     */
+    public static final String PLACE_OF_SERVICE_FORMERLY = "location";
 
     /**
      * Re-resolves a written identifier (SCTID or UUID) back to a grounded value against the live
@@ -135,6 +154,7 @@ public final class AnfAdoc {
                 appendConceptValue(sb, "approach", p.approach());
                 appendConceptValue(sb, "specimen_type", p.specimenType());
                 appendConceptValue(sb, "specimen_source_site", p.specimenSourceSite());
+                appendConceptValue(sb, PLACE_OF_SERVICE, p.placeOfService());
                 for (AnfStatement.Participant participant : p.participants()) {
                     appendParticipant(sb, "participant", participant);
                 }
@@ -146,7 +166,9 @@ public final class AnfAdoc {
                 appendConceptValue(sb, "method", r.method());
                 appendConceptValue(sb, "disposition", r.disposition());
                 appendConceptValue(sb, "device", r.device());
-                appendConceptValue(sb, "location", r.location());
+                appendConceptValue(sb, "body_site", r.bodySite());
+                appendConceptValue(sb, "laterality", r.laterality());
+                appendConceptValue(sb, PLACE_OF_SERVICE, r.placeOfService());
                 appendConceptValue(sb, "specimen_type", r.specimenType());
                 appendConceptValue(sb, "specimen_source_site", r.specimenSourceSite());
                 for (AnfStatement.Participant participant : r.participants()) {
@@ -160,6 +182,7 @@ public final class AnfAdoc {
             }
             case Circumstance.Narrative n -> {
                 sb.append("text:: ").append(quote(n.text())).append('\n');
+                appendConceptValue(sb, PLACE_OF_SERVICE, n.placeOfService());
                 appendShared(sb, n.timing(), n.purpose());
             }
         }
@@ -311,19 +334,21 @@ public final class AnfAdoc {
                     firstConceptValue(raw, "laterality", resolver), firstConceptValue(raw, "device", resolver),
                     firstConceptValue(raw, "approach", resolver), firstConceptValue(raw, "specimen_type", resolver),
                     firstConceptValue(raw, "specimen_source_site", resolver),
+                    placeOfService(raw, resolver),
                     participants(raw, "participant", resolver));
             case REQUEST -> new Circumstance.Request(
                     firstResult(raw, "timing", resolver), conceptValueList(raw, "purpose", resolver),
                     firstConceptValue(raw, "priority", resolver), firstResult(raw, "requested_result", resolver),
                     parseRepetition(raw, resolver), conceptValueList(raw, "conditional_trigger", resolver),
                     firstConceptValue(raw, "method", resolver), disposition,
-                    firstConceptValue(raw, "device", resolver), firstConceptValue(raw, "location", resolver),
+                    firstConceptValue(raw, "device", resolver), firstConceptValue(raw, "body_site", resolver),
+                    firstConceptValue(raw, "laterality", resolver), placeOfService(raw, resolver),
                     firstConceptValue(raw, "specimen_type", resolver),
                     firstConceptValue(raw, "specimen_source_site", resolver),
                     participants(raw, "participant", resolver));
             case NARRATIVE -> new Circumstance.Narrative(
                     firstResult(raw, "timing", resolver), conceptValueList(raw, "purpose", resolver),
-                    firstText(raw, "text"));
+                    firstText(raw, "text"), placeOfService(raw, resolver));
         };
         List<AnfStatement.Participant> subjects = participants(raw, "subject_of_record", resolver);
         return new AnfStatement(type, topic, subject, circumstance, subjects.isEmpty() ? null : subjects.get(0),
@@ -357,6 +382,12 @@ public final class AnfAdoc {
     private static AnfValue firstConceptValue(Map<String, List<String>> raw, String name, ConceptResolver resolver) {
         List<String> values = raw.get(name);
         return (values == null || values.isEmpty()) ? null : parseConceptValue(values.get(0), resolver);
+    }
+
+    /** The place of service of a block: under its key, or under the key it was written with before. */
+    private static AnfValue placeOfService(Map<String, List<String>> raw, ConceptResolver resolver) {
+        AnfValue place = firstConceptValue(raw, PLACE_OF_SERVICE, resolver);
+        return place != null ? place : firstConceptValue(raw, PLACE_OF_SERVICE_FORMERLY, resolver);
     }
 
     private static List<AnfValue> conceptValueList(Map<String, List<String>> raw, String name, ConceptResolver resolver) {

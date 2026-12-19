@@ -145,6 +145,8 @@ public final class AnfStatementView {
                 addConceptValueRow(box, "Specimen", p.specimenType(), view, editor, g -> perf(s, p, "specimenType", g));
                 addConceptValueRow(box, "Specimen site", p.specimenSourceSite(), view, editor,
                         g -> perf(s, p, "specimenSourceSite", g));
+                addConceptValueRow(box, "Place of service", p.placeOfService(), view, editor,
+                        g -> perf(s, p, "placeOfService", g));
                 addConceptValueRow(box, "Health risk", p.healthRisk(), view, editor, g -> perf(s, p, "healthRisk", g));
                 if (p.normalRange() != null) {
                     box.getChildren().add(measureRow("Normal range", p.normalRange(), view, editor,
@@ -163,7 +165,10 @@ public final class AnfStatementView {
                 addConceptValueRow(box, "Disposition", r.disposition(), view, editor, g -> req(s, r, "disposition", g));
                 addConceptValueRow(box, "Method", r.method(), view, editor, g -> req(s, r, "method", g));
                 addConceptValueRow(box, "Device", r.device(), view, editor, g -> req(s, r, "device", g));
-                addConceptValueRow(box, "Location", r.location(), view, editor, g -> req(s, r, "location", g));
+                addConceptValueRow(box, "Body site", r.bodySite(), view, editor, g -> req(s, r, "bodySite", g));
+                addConceptValueRow(box, "Laterality", r.laterality(), view, editor, g -> req(s, r, "laterality", g));
+                addConceptValueRow(box, "Place of service", r.placeOfService(), view, editor,
+                        g -> req(s, r, "placeOfService", g));
                 addConceptValueRow(box, "Specimen", r.specimenType(), view, editor, g -> req(s, r, "specimenType", g));
                 addConceptValueRow(box, "Specimen site", r.specimenSourceSite(), view, editor,
                         g -> req(s, r, "specimenSourceSite", g));
@@ -175,6 +180,8 @@ public final class AnfStatementView {
             }
             case Circumstance.Narrative n -> {
                 box.getChildren().add(row("Narrative", label(n.text(), "")));
+                addConceptValueRow(box, "Place of service", n.placeOfService(), view, editor,
+                        g -> s.withCircumstance(new Circumstance.Narrative(n.timing(), n.purpose(), n.text(), g)));
                 addListRow(box, "Purpose", n.purpose(), view);
                 addReadonlyMeasure(box, "Timing", n.timing(), view);
             }
@@ -263,6 +270,7 @@ public final class AnfStatementView {
                 pick(slot, "approach", v, p.approach()),
                 pick(slot, "specimenType", v, p.specimenType()),
                 pick(slot, "specimenSourceSite", v, p.specimenSourceSite()),
+                pick(slot, "placeOfService", v, p.placeOfService()),
                 p.participants()));
     }
 
@@ -275,7 +283,9 @@ public final class AnfStatementView {
                 pick(slot, "method", v, r.method()),
                 pick(slot, "disposition", v, r.disposition()),
                 pick(slot, "device", v, r.device()),
-                pick(slot, "location", v, r.location()),
+                pick(slot, "bodySite", v, r.bodySite()),
+                pick(slot, "laterality", v, r.laterality()),
+                pick(slot, "placeOfService", v, r.placeOfService()),
                 pick(slot, "specimenType", v, r.specimenType()),
                 pick(slot, "specimenSourceSite", v, r.specimenSourceSite()),
                 r.participants()));

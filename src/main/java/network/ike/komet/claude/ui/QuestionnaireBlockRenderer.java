@@ -41,6 +41,7 @@ import jfx.incubator.scene.control.richtext.model.StyleAttributeMap;
 import network.ike.komet.claude.block.Tokens;
 import network.ike.komet.claude.questionnaire.ElementReference;
 import network.ike.komet.claude.questionnaire.QuestionnaireChecks;
+import network.ike.komet.claude.questionnaire.QuestionnaireExpansions;
 import network.ike.komet.claude.questionnaire.QuestionnaireText;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Choice;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Choices;
@@ -62,9 +63,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.UnaryOperator;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -76,9 +80,22 @@ import java.util.concurrent.CompletableFuture;
  * choices is a list of radio items; one that takes a number is a field with its unit. An answer
  * is used as it is given: it is written into the block's text at once, with no button to apply
  * it, and the block's edit is a pending one that the document's Discard takes back. Beneath an
- * answer stands the ANF statement it states, as the line an {@code anf} block draws, which
- * unfolds to the statement's tree; an answer that states nothing says so. A switch at the head of
- * the block shows the questions alone.
+ * answer stand the ANF statements it states, one or several, each as the line an {@code anf}
+ * block draws, which unfolds to the statement's tree; an answer that states nothing says so. So
+ * the statements appear, change and go as the form is filled in. A switch at the head of the
+ * block shows the questions alone, or every statement unfolded to all it says.
+ *
+ * <p>An entry that adds to another entry's statement ({@code adds=}) has no statement of its own.
+ * That statement stands beneath the entry it is of, with the added fields in it. Beneath the
+ * adding entry a sentence says what its answer does: the fields it adds and whose statement they
+ * are in, or that nothing is written for it while that entry states no statement. An adding
+ * answer that writes a field another answer writes with another value is marked as a
+ * disagreement, in both views, and is left out of the statement until one of the two changes.
+ *
+ * <p>A statement an answer states as not determined is a follow-up question beneath the answer,
+ * in both views: its words, then Yes and No. Its answer is written into the block's text as the
+ * entry's own answer is, and the statement it is about is then known; Clear beside it makes the
+ * statement not determined again. A follow-up goes when the answer that raised it changes.
  *
  * <p>A reference to a data element is a chip beside what it is the element of: the form, a group,
  * an entry, a list of answers. The chip shows the element's name when the form declares it, and
@@ -100,7 +117,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
 
     private static final Logger LOG = LoggerFactory.getLogger(QuestionnaireBlockRenderer.class);
 
-    /** The most choices one segmented control holds. */
+    /** The most choices one segmented control has. */
     private static final int MOST_SEGMENTS = 5;
     /** The most letters the choices of one segmented control have together. */
     private static final int MOST_SEGMENT_LETTERS = 44;
@@ -121,8 +138,10 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
     enum Show {
         /** The questions and their answers alone. */
         QUESTIONS("Questions", "The questions and their answers"),
-        /** Beneath each answer, the statement it states. */
-        STATEMENTS("Statements", "Beneath each answer, the ANF statement it states");
+        /** Beneath each answer, each statement it states, as a line that unfolds. */
+        STATEMENTS("Statements", "Beneath each answer, the ANF statements it states, each as a line that unfolds"),
+        /** Beneath each answer, each statement it states, unfolded to all it says. */
+        WHOLE("Whole statements", "Beneath each answer, the ANF statements it states, each unfolded to all it says");
 
         private final String label;
         private final String tip;
@@ -130,6 +149,11 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         Show(String label, String tip) {
             this.label = label;
             this.tip = tip;
+        }
+
+        /** @return true when the statements stand beneath the answers, as lines or whole */
+        boolean statements() {
+            return this != QUESTIONS;
         }
     }
 
@@ -140,12 +164,25 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
     private BlockRewriter rewriter;
     /** The stored block this renderer draws, by which its statements take their identities; empty for a block that is not a stored document's. */
     private OptionalLong element = OptionalLong.empty();
+    /** How a form's questions about Complex Concepts are given their expansions: from the knowledge base, under this renderer's view. */
+    private UnaryOperator<Form> expansions;
 
     QuestionnaireBlockRenderer(ViewCalculator viewCalc, ViewProperties viewProperties, double base, ProfileBlocks context) {
+        this.expansions = form -> QuestionnaireExpansions.expand(form, viewCalc);
         this.viewCalc = viewCalc;
         this.viewProperties = viewProperties;
         this.base = base;
         this.context = context == null ? new ProfileBlocks() : context;
+    }
+
+    /**
+     * Says how the forms this renderer draws are expanded, in place of reading the specifications
+     * of their Complex Concepts from the knowledge base.
+     *
+     * @param expansions gives a form's entries their expansions
+     */
+    void setExpansions(UnaryOperator<Form> expansions) {
+        this.expansions = Objects.requireNonNull(expansions, "expansions");
     }
 
     /**
@@ -191,6 +228,19 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         return blockId.isEmpty() ? entry : blockId + "-" + entry;
     }
 
+    /**
+     * The name a document's other blocks know a statement of an answer by: the block's id, the
+     * entry's, and for a further statement of the answer its own name within its choice.
+     *
+     * @param blockId the block's id; empty when it has none
+     * @param entry   the entry's name
+     * @param name    the further statement's name; empty for the entry's own statement
+     * @return the name
+     */
+    static String statementName(String blockId, String entry, String name) {
+        return statementName(blockId, name.isEmpty() ? entry : entry + "-" + name);
+    }
+
     // ── The card (JavaFX application thread) ────────────────────────────
 
     /** One rendering of the block: the form as it stands, and a row for each entry. */
@@ -204,12 +254,14 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         String current;
         Form form;
         Show show = Show.STATEMENTS;
+        /** The statements this card unfolded to show them whole, by name: folded again when the switch leaves that. */
+        final java.util.Set<String> unfolded = new java.util.HashSet<>();
 
         Card(String info, String body) {
             this.info = info;
             this.blockId = idOf(info);
             this.current = body;
-            this.form = QuestionnaireText.parse(body);
+            this.form = read(body);
             column.getStyleClass().add("questionnaire-block");
             column.setId(blockId.isEmpty() ? null : "questionnaire-" + blockId);
             column.setCursor(Cursor.DEFAULT);
@@ -251,6 +303,11 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             shown.setMinWidth(Region.USE_PREF_SIZE);
             shown.valueProperty().subscribe(value -> {
                 if (value != null && value != show) {
+                    if (show == Show.WHOLE) {
+                        // what the switch unfolded it folds again; a statement a person unfolded stays as they left it
+                        unfolded.forEach(name -> context.setStatementOpen(name, false));
+                        unfolded.clear();
+                    }
                     show = value;
                     refresh();
                 }
@@ -309,11 +366,42 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             }
             String before = current;
             current = QuestionnaireText.withAnswer(current, entry.get(), answer);
-            form = QuestionnaireText.parse(current);
+            form = read(current);
             refresh();
             if (rewriter != null) {
                 rewriter.rewrite(info, before, info, current);
             }
+        }
+
+        /**
+         * Answers one follow-up question of an entry, or takes its answer away: the answer is written
+         * into the block's text beneath the entry's own, and the statement it is about becomes known.
+         *
+         * @param id     the entry's name
+         * @param name   the name of the statement the question is about
+         * @param answer the answer; empty to leave the statement not determined
+         */
+        void followUp(String id, String name, Optional<QuestionnaireText.Settled> answer) {
+            Optional<Entry> entry = form.entry(id);
+            if (entry.isEmpty() || entry.get().settled(name).equals(answer)) {
+                return;
+            }
+            String before = current;
+            String after = QuestionnaireText.withFollowUp(current, entry.get(), name, answer);
+            if (after.equals(before)) {
+                return;
+            }
+            current = after;
+            form = read(current);
+            refresh();
+            if (rewriter != null) {
+                rewriter.rewrite(info, before, info, current);
+            }
+        }
+
+        /** The form the block's text states, each question about a Complex Concept with that concept's expansion. */
+        private Form read(String content) {
+            return expansions.apply(QuestionnaireText.parse(content));
         }
 
         /** Draws what stands beneath each entry, and the block's findings, for the form as it now is. */
@@ -361,14 +449,22 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             return byEntry;
         }
 
-        /** The line of the statement an answer states, as an anf block draws it; null when it cannot be drawn. */
+        /**
+         * The line of a statement an answer states, as an anf block draws it; null when it cannot be
+         * drawn. A further statement is known to the document's other blocks by its entry's name
+         * and then its own.
+         */
         private Node statementLine(Entry entry, Stated stated) {
             if (viewCalc == null) {
                 return null;
             }
-            String name = statementName(blockId, entry.id());
+            String name = statementName(blockId, entry.id(), stated.name());
+            if (show == Show.WHOLE && !context.statementOpen(name)) {
+                context.setStatementOpen(name, true);
+                unfolded.add(name);
+            }
             if (element.isPresent()) {
-                QuestionnaireWrites.written(element.getAsLong(), entry.id(), viewCalc)
+                QuestionnaireWrites.written(element.getAsLong(), entry.id(), stated.name(), viewCalc)
                         .ifPresent(identity -> context.defineStatementIdentity(name, identity));
             }
             String statementInfo = stated.info() + " id=" + name;
@@ -383,6 +479,23 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 Label said = small("The statement could not be drawn: " + unreadable.getMessage(), WARNING);
                 return said;
             }
+        }
+
+        /**
+         * A statement's line with the word for how it stands among the statements of its answer
+         * before it, as focus, precondition or member; the line alone for a statement with no such word.
+         */
+        private Node roled(Stated stated, Node line) {
+            if (stated.role().word().isEmpty()) {
+                return line;
+            }
+            Label word = small(stated.role().word(), SLATE);
+            word.getStyleClass().add("questionnaire-role");
+            word.setMinWidth(Region.USE_PREF_SIZE);
+            HBox row = new HBox(6, word, line);
+            row.setAlignment(Pos.TOP_LEFT);
+            HBox.setHgrow(line, Priority.ALWAYS);
+            return row;
         }
 
         /** One entry: its question, the control that answers it, and what its answer states. */
@@ -549,10 +662,12 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                     }
                     number.setStyle(written.isEmpty() || QuestionnaireText.number(written).isPresent() ? "" : "-fx-text-fill: " + WARNING + ";");
                 };
-                // the number is used when the person is done with it: at Return, and when the keyboard leaves the field
+                // the number is used when the person is done with it: at Return, and when the keyboard leaves the field.
+                // Only a change of focus counts: the field as first made has no focus and no number yet, and taking
+                // its empty text then would take away the answer the block's text already has
                 number.setOnAction(e -> take.run());
-                number.focusedProperty().subscribe(focused -> {
-                    if (!focused && !setting) {
+                number.focusedProperty().subscribe((had, has) -> {
+                    if (had && !has && !setting) {
                         take.run();
                     }
                 });
@@ -598,16 +713,39 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 clear.setVisible(answered && rewriter != null);
                 clear.setManaged(answered && rewriter != null);
                 under.getChildren().clear();
-                Optional<Stated> stated = QuestionnaireText.stated(entry);
-                if (show == Show.STATEMENTS && stated.isPresent()) {
-                    Node line = statementLine(entry, stated.get());
-                    if (line != null) {
-                        under.getChildren().add(line);
+                List<Stated> stated = QuestionnaireText.statements(form, entry);
+                Optional<QuestionnaireText.Addition> addition = QuestionnaireText.addition(form, entry);
+                Optional<String> withheld = QuestionnaireText.withheld(form, entry);
+                // an answer its Complex Concept cannot state of each member says so, in both views
+                withheld.ifPresent(why -> {
+                    Label said = small("\u26a0 " + why, WARNING);
+                    said.getStyleClass().add("questionnaire-withheld");
+                    under.getChildren().add(said);
+                });
+                if (addition.isPresent()) {
+                    adds(addition.get());
+                } else if (show.statements() && !stated.isEmpty()) {
+                    // the entry's own statement, then each further statement its answer states, then each its Complex Concept states
+                    for (Stated each : stated) {
+                        Node line = statementLine(entry, each);
+                        if (line != null) {
+                            under.getChildren().add(roled(each, line));
+                        }
                     }
-                } else if (show == Show.STATEMENTS && answered) {
+                } else if (show.statements() && answered && withheld.isEmpty()) {
                     Label nothing = small("This answer states nothing, so no statement is written for it.", MUTED);
                     nothing.getStyleClass().add("questionnaire-states-nothing");
                     under.getChildren().add(nothing);
+                }
+                // what the answer makes known and not which member it is true of, and then a question for each
+                // statement it leaves not determined: in both views, since they are questions
+                QuestionnaireText.unsettled(form, entry).ifPresent(said -> {
+                    Label note = small((said.warning() ? "\u26a0 " : "") + said.sentence(), said.warning() ? WARNING : MUTED);
+                    note.getStyleClass().add("questionnaire-unsettled");
+                    under.getChildren().add(note);
+                });
+                for (QuestionnaireText.FollowUp question : QuestionnaireText.followUps(form, entry)) {
+                    under.getChildren().add(followUp(question));
                 }
                 for (QuestionnaireChecks.Note note : notes) {
                     Label said = small(switch (note.kind()) {
@@ -621,7 +759,105 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 under.setVisible(!under.getChildren().isEmpty());
                 under.setManaged(!under.getChildren().isEmpty());
             }
+
+            /**
+             * One follow-up question beneath an answered entry: its words, Yes and No, and Clear once
+             * it is answered. Each control has the entry's name and the statement's in its id, as
+             * {@code questionnaire-entry-statement-yes}.
+             */
+            private Node followUp(QuestionnaireText.FollowUp question) {
+                String stem = "questionnaire-" + id + "-" + question.name();
+                Label words = small(question.words(), INK);
+                words.getStyleClass().add("questionnaire-follow-up-question");
+                SegmentedControl<QuestionnaireText.Settled> choices = SegmentedControl.unanswered(
+                        List.of(QuestionnaireText.Settled.values()), QuestionnaireText.Settled::word,
+                        each -> each == QuestionnaireText.Settled.YES ? "States it as present" : "States it as absent",
+                        each -> stem + "-" + each.word().toLowerCase(Locale.ROOT)).light(base * 0.8);
+                choices.getStyleClass().add("questionnaire-follow-up-choices");
+                // long words wrap; Yes and No keep their width beside them
+                words.setWrapText(true);
+                choices.setMinWidth(Region.USE_PREF_SIZE);
+                question.answer().ifPresent(choices::select);
+                // only a change counts: the control as first made shows the answer the block's text has
+                choices.valueProperty().subscribe((was, chosen) -> {
+                    if (chosen != null) {
+                        Card.this.followUp(id, question.name(), Optional.of(chosen));
+                    }
+                });
+                HBox row = new HBox(6, words, choices);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setPadding(new Insets(1, 0, 1, base * 0.9));
+                row.getStyleClass().add("questionnaire-follow-up");
+                row.setId(stem);
+                if (question.answer().isPresent() && rewriter != null) {
+                    Label away = small("Clear", SLATE);
+                    away.setId(stem + "-clear");
+                    away.setUnderline(true);
+                    away.setCursor(Cursor.HAND);
+                    away.setMinWidth(Region.USE_PREF_SIZE);
+                    Tooltip.install(away, new Tooltip("Take this answer away: the statement is not determined again"));
+                    away.setOnMouseClicked(e -> {
+                        Card.this.followUp(id, question.name(), Optional.empty());
+                        e.consume();
+                    });
+                    row.getChildren().add(away);
+                }
+                return row;
+            }
+
+            /**
+             * What stands beneath an answered entry that adds to another entry's statement. A
+             * disagreement is shown in both views; what the answer adds, with the statements.
+             */
+            private void adds(QuestionnaireText.Addition addition) {
+                String of = "the statement of \u201c" + addition.to().label() + "\u201d";
+                switch (addition.standing()) {
+                    case DISAGREES -> {
+                        for (QuestionnaireText.Disagreement each : addition.disagreements()) {
+                            String other = form.entry(each.with()).map(Entry::label).orElse(each.with());
+                            Label said = small("\u26a0 This answer sets the " + plain(each.word()) + " of " + of + ", and the answer to \u201c"
+                                    + other + "\u201d sets it to something else. It is left out of the statement until one of the two changes.",
+                                    WARNING);
+                            said.getStyleClass().add("questionnaire-disagrees");
+                            under.getChildren().add(said);
+                        }
+                    }
+                    case ADDED -> {
+                        if (show.statements()) {
+                            List<String> fields = new ArrayList<>();
+                            for (QuestionnaireText.Field field : addition.fields()) {
+                                fields.add(plain(field.word()) + ": "
+                                        + Tokens.concept(field.value()).map(Tokens.Concept::label).orElse(field.value()));
+                            }
+                            Label said = small("In " + of + ": " + String.join("; ", fields) + ".", SLATE);
+                            said.getStyleClass().add("questionnaire-adds");
+                            under.getChildren().add(said);
+                        }
+                    }
+                    case NO_STATEMENT -> {
+                        if (show.statements()) {
+                            Label said = small(addition.to().answer().isEmpty()
+                                    ? "This answer adds to " + of + ", which is not answered, so nothing is written for it yet."
+                                    : "This answer adds to " + of + ", whose answer states nothing, so nothing is written for it.", MUTED);
+                            said.getStyleClass().add("questionnaire-states-nothing");
+                            under.getChildren().add(said);
+                        }
+                    }
+                    case ADDS_NOTHING -> {
+                        if (show.statements()) {
+                            Label said = small("This answer states nothing, so it adds nothing to " + of + ".", MUTED);
+                            said.getStyleClass().add("questionnaire-states-nothing");
+                            under.getChildren().add(said);
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    /** A field's word as a person reads it: {@code specimen_type} as specimen type. */
+    private static String plain(String word) {
+        return word.replace('_', ' ');
     }
 
     /**

@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.ui;
 
+import network.ike.komet.claude.anf.AnfAdoc;
 import network.ike.komet.claude.anf.editor.StatementSign;
 import network.ike.komet.document.DecisionFigure;
 import network.ike.komet.document.DecisionFigure.Mark;
@@ -122,6 +123,10 @@ final class StatementLines {
             Matcher field = FIELD.matcher(read);
             if (field.matches()) {
                 last = field.group(1).strip().toLowerCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+                if (last.equals(AnfAdoc.PLACE_OF_SERVICE_FORMERLY)) {
+                    // a block written before the place of service had its name reads as one written now
+                    last = AnfAdoc.PLACE_OF_SERVICE;
+                }
                 fields.merge(last, field.group(2).strip(), (was, more) -> was + "; " + more);
                 written.merge(last, line, (was, more) -> was + "\n" + more);
             } else if (last != null) {

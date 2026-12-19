@@ -35,7 +35,9 @@ import java.util.function.Function;
  * with no answer has one that follows.
  *
  * <p>Only entries whose topic is a concept of the knowledge base take part, and only answers on
- * the presence scale: present, {@code [1,1]}, and absent, {@code [0,0]}. The hierarchy is asked
+ * the presence scale: present, {@code [1,1]}, and absent, {@code [0,0]}. A further statement an
+ * answer states takes part as the entry's own does, under the name of its topic, and its notes
+ * stand beneath the entry whose answer states it. The hierarchy is asked
  * through a function, so the reading is the same under any view and in a test with no store.
  */
 public final class QuestionnaireChecks {
@@ -63,7 +65,7 @@ public final class QuestionnaireChecks {
      * One entry as the check reads it.
      *
      * @param entry    the entry's name within its block
-     * @param label    the entry's question
+     * @param label    the entry's question; for a further statement of its answer, that statement's topic
      * @param topic    the nid of its topic's concept
      * @param presence what its answer says; empty when it is not answered on the presence scale
      */
@@ -101,8 +103,9 @@ public final class QuestionnaireChecks {
     public static List<Asked> asked(Form form, Function<String, OptionalLong> concept) {
         List<Asked> asked = new ArrayList<>();
         for (Entry entry : form.entries()) {
-            // the topic the entry states when answered, which a choice may set; else the entry's own
-            List<Field> fields = QuestionnaireText.stated(entry).map(QuestionnaireText.Stated::fields).orElse(entry.fields());
+            // the topic the entry states when answered, which a choice may set; else the entry's own.
+            // An entry that adds to another entry's statement has no topic, and takes no part
+            List<Field> fields = QuestionnaireText.stated(form, entry).map(QuestionnaireText.Stated::fields).orElse(entry.fields());
             Optional<String> identifier = field(fields, "topic").flatMap(Tokens::concept).flatMap(Tokens.Concept::identifier);
             if (identifier.isEmpty()) {
                 continue;
@@ -111,9 +114,24 @@ public final class QuestionnaireChecks {
             if (topic.isEmpty()) {
                 continue;
             }
-            Optional<Presence> presence = QuestionnaireText.stated(entry)
+            Optional<Presence> presence = QuestionnaireText.stated(form, entry)
                     .flatMap(stated -> field(stated.fields(), "result")).flatMap(QuestionnaireChecks::presence);
             asked.add(new Asked(entry.id(), entry.label(), topic.getAsLong(), presence));
+        }
+        // what an answer states beside its entry's own statement is read against the hierarchy as well
+        for (Entry entry : form.entries()) {
+            List<QuestionnaireText.Stated> beside = new ArrayList<>(QuestionnaireText.further(entry));
+            beside.addAll(QuestionnaireText.expanded(form, entry));
+            for (QuestionnaireText.Stated further : beside) {
+                Optional<Tokens.Concept> written = field(further.fields(), "topic").flatMap(Tokens::concept);
+                OptionalLong topic = written.flatMap(Tokens.Concept::identifier).map(concept).orElse(OptionalLong.empty());
+                if (topic.isEmpty()) {
+                    continue;
+                }
+                String label = written.map(Tokens.Concept::label).filter(name -> !name.isBlank()).orElse(entry.label());
+                asked.add(new Asked(entry.id(), label, topic.getAsLong(),
+                        field(further.fields(), "result").flatMap(QuestionnaireChecks::presence)));
+            }
         }
         return asked;
     }
@@ -175,7 +193,9 @@ public final class QuestionnaireChecks {
                 } else if (absent && otherPresent && hierarchy.kindOf(other.topic(), entry.topic())) {
                     notes.add(new Note(entry.entry(), Kind.DISAGREES, other.label() + " is a kind of " + entry.label()
                             + " in this knowledge base, and " + other.label() + " is answered as present."));
-                } else if (entry.presence().isEmpty() && otherPresent && hierarchy.kindOf(other.topic(), entry.topic())) {
+                } else if (entry.presence().isEmpty() && otherPresent && !entry.entry().equals(other.entry())
+                        && hierarchy.kindOf(other.topic(), entry.topic())) {
+                    // one answer's statements are not said to follow from each other
                     notes.add(new Note(entry.entry(), Kind.FOLLOWS, "Present follows from " + other.label()
                             + ", which is a kind of " + entry.label() + " in this knowledge base."));
                 }

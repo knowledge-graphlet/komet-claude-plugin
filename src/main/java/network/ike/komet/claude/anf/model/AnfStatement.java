@@ -95,6 +95,13 @@ public sealed interface AnfStatement permits AnfStatement.Root, AnfStatement.Con
 
         ImmutableList<Attribute.Expression> purposes();
 
+        /**
+         * @return the place of service: the place where it was done, is asked to be done, or
+         *         where what is told took place; a concept for a place, general such as a
+         *         pharmacy or particular such as one named laboratory, never a part of the body
+         */
+        Optional<Attribute.ConceptReference> placeOfService();
+
         /** What was determined or done. */
         sealed interface Performance extends Circumstance permits AnfAdaptor.PerformanceAdaptor {
             Optional<Attribute.Measure> result();
@@ -140,7 +147,11 @@ public sealed interface AnfStatement permits AnfStatement.Root, AnfStatement.Con
 
             Optional<Attribute.ConceptReference> method();
 
-            Optional<Attribute.ConceptReference> location();
+            /** @return where on the body it is asked to be done */
+            Optional<Attribute.ConceptReference> bodySite();
+
+            /** @return which side of the body it is asked to be done on */
+            Optional<Attribute.ConceptReference> laterality();
 
             Optional<Attribute.ConceptReference> specimenType();
 

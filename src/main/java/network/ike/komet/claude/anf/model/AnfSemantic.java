@@ -58,8 +58,29 @@ public enum AnfSemantic {
     // ── Attributes any circumstance carries ───────────────────────────────────
     TIMING(IkeConcept.ANF_TIMING, Shape.MEASURE),
     PURPOSE(IkeConcept.ANF_PURPOSE, Shape.EXPRESSION),
+    /**
+     * The place of service: the place where the action was, or is to be, carried out. On a
+     * performance it is where the action was done; on a request, where it is asked to be done;
+     * on a narrative, where what is told took place. The value is a concept for a place: a
+     * general one, such as a pharmacy, a hospital laboratory, a clinic or the patient's home, or
+     * a particular one, such as the laboratory of one named hospital, which is a kind of each
+     * general place that describes it, so a query for the general place returns its statements.
+     * It is never free text, and never a part of the body, which is the {@link #BODY_SITE}. Who
+     * did it, such as a named pharmacist or technician, is a
+     * {@link #PARTICIPANT}, and the instrument or kit used is the {@link #DEVICE}. With the
+     * device, the place of service says where and on what a test was run, so a home test and a
+     * laboratory test of one analyte stay apart.
+     *
+     * <p>Its meaning is the starter set's concept that was named ANF location while the
+     * attribute was a request's alone. The concept keeps its identity, so a statement stored
+     * with a location reads as a statement with that place of service. The concept is still
+     * named ANF location in the starter set, so {@link #describe()} answers the attribute's
+     * name here until the concept is renamed.
+     */
+    PLACE_OF_SERVICE(IkeConcept.ANF_LOCATION, Shape.CONCEPT_REFERENCE),
 
-    // ── Performance attributes ────────────────────────────────────────────────
+    // ── Performance attributes; a request also admits the method, the device, the body site
+    //    with its laterality, the specimen and the participants ─────────────────────────────
     RESULT(IkeConcept.ANF_RESULT, Shape.MEASURE),
     DISPOSITION(IkeConcept.ANF_DISPOSITION, Shape.CONCEPT_REFERENCE),
     HEALTH_RISK(IkeConcept.ANF_HEALTH_RISK, Shape.CONCEPT_REFERENCE),
@@ -83,7 +104,6 @@ public enum AnfSemantic {
     EVENT_DURATION(IkeConcept.ANF_EVENT_DURATION, Shape.MEASURE),
     EVENT_FREQUENCY(IkeConcept.ANF_EVENT_FREQUENCY, Shape.MEASURE),
     CONDITIONAL_TRIGGER(IkeConcept.ANF_CONDITIONAL_TRIGGER, Shape.CONCEPT_REFERENCE),
-    LOCATION(IkeConcept.ANF_LOCATION, Shape.CONCEPT_REFERENCE),
 
     // ── Narrative ─────────────────────────────────────────────────────────────
     NARRATIVE_TEXT(IkeConcept.ANF_NARRATIVE_TEXT, Shape.TEXT),
@@ -254,6 +274,7 @@ public enum AnfSemantic {
             case PERFORMANCE -> {
                 admitted.put(TIMING, Cardinality.ONE);
                 admitted.put(PURPOSE, Cardinality.MANY);
+                admitted.put(PLACE_OF_SERVICE, Cardinality.ONE);
                 admitted.put(RESULT, Cardinality.ONE);
                 admitted.put(DISPOSITION, Cardinality.ONE);
                 admitted.put(HEALTH_RISK, Cardinality.ONE);
@@ -270,6 +291,10 @@ public enum AnfSemantic {
             case REQUEST -> {
                 admitted.put(TIMING, Cardinality.ONE);
                 admitted.put(PURPOSE, Cardinality.MANY);
+                admitted.put(PLACE_OF_SERVICE, Cardinality.ONE);
+                // Where on the body it is asked to be done: a request names its site as a performance does.
+                admitted.put(BODY_SITE, Cardinality.ONE);
+                admitted.put(LATERALITY, Cardinality.ONE);
                 admitted.put(PRIORITY, Cardinality.ONE);
                 admitted.put(REQUESTED_RESULT, Cardinality.ONE);
                 admitted.put(DISPOSITION, Cardinality.ONE);
@@ -278,13 +303,13 @@ public enum AnfSemantic {
                 admitted.put(PARTICIPANT, Cardinality.MANY);
                 admitted.put(DEVICE, Cardinality.ONE);
                 admitted.put(METHOD, Cardinality.ONE);
-                admitted.put(LOCATION, Cardinality.ONE);
                 admitted.put(SPECIMEN_TYPE, Cardinality.ONE);
                 admitted.put(SPECIMEN_SOURCE_SITE, Cardinality.ONE);
             }
             case NARRATIVE -> {
                 admitted.put(TIMING, Cardinality.ONE);
                 admitted.put(PURPOSE, Cardinality.MANY);
+                admitted.put(PLACE_OF_SERVICE, Cardinality.ONE);
                 admitted.put(NARRATIVE_TEXT, Cardinality.ONE);
             }
             case REPETITION -> {
@@ -295,19 +320,32 @@ public enum AnfSemantic {
                 admitted.put(EVENT_FREQUENCY, Cardinality.ONE);
             }
             case SUBJECT_OF_RECORD, SUBJECT_OF_INFORMATION, TOPIC, STATEMENT_TYPE, AUTHOR, STATEMENT_TIME,
-                 TIMING, PURPOSE, RESULT, DISPOSITION, HEALTH_RISK, NORMAL_RANGE, METHOD, DEVICE, BODY_SITE,
-                 LATERALITY, APPROACH, SPECIMEN_TYPE, SPECIMEN_SOURCE_SITE, PARTICIPANT, PRIORITY,
+                 TIMING, PURPOSE, PLACE_OF_SERVICE, RESULT, DISPOSITION, HEALTH_RISK, NORMAL_RANGE, METHOD,
+                 DEVICE, BODY_SITE, LATERALITY, APPROACH, SPECIMEN_TYPE, SPECIMEN_SOURCE_SITE, PARTICIPANT, PRIORITY,
                  REQUESTED_RESULT, PERIOD_START, PERIOD_DURATION, EVENT_SEPARATION, EVENT_DURATION,
-                 EVENT_FREQUENCY, CONDITIONAL_TRIGGER, LOCATION, NARRATIVE_TEXT, ASSOCIATED_STATEMENT -> {
+                 EVENT_FREQUENCY, CONDITIONAL_TRIGGER, NARRATIVE_TEXT, ASSOCIATED_STATEMENT -> {
                 // leaves
             }
         }
         return admitted;
     }
 
-    /** The meaning's name for a message, by its concept's description, never its nid. */
+    /**
+     * The name the place of service answers while its concept is still named ANF location in
+     * the starter set: the one place the attribute's name is settled for messages and for the
+     * editor. When the concept is renamed, this constant and its use in {@link #describe()} go.
+     */
+    private static final String PLACE_OF_SERVICE_NAME = "ANF place of service";
+
+    /**
+     * The meaning's name for a message, by its concept's description, never its nid. The place
+     * of service answers the name its attribute has in Komet, which its concept does not have
+     * yet.
+     *
+     * @return the name, with the prefix the starter set gives every ANF meaning
+     */
     public String describe() {
-        return meaning.description();
+        return this == PLACE_OF_SERVICE ? PLACE_OF_SERVICE_NAME : meaning.description();
     }
 
     private static String meaningDescription(long meaningNid) {

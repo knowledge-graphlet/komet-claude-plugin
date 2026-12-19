@@ -58,8 +58,8 @@ public final class AnfExpression {
                 case PERFORMANCE -> new AnfAdaptor.PerformanceAdaptor(this, i);
                 case REQUEST -> new AnfAdaptor.RequestAdaptor(this, i);
                 case NARRATIVE -> new AnfAdaptor.NarrativeAdaptor(this, i);
-                case STATEMENT_TYPE, DISPOSITION, HEALTH_RISK, METHOD, DEVICE, BODY_SITE, LATERALITY, APPROACH,
-                     SPECIMEN_TYPE, SPECIMEN_SOURCE_SITE, PRIORITY, CONDITIONAL_TRIGGER, LOCATION ->
+                case STATEMENT_TYPE, PLACE_OF_SERVICE, DISPOSITION, HEALTH_RISK, METHOD, DEVICE, BODY_SITE, LATERALITY,
+                     APPROACH, SPECIMEN_TYPE, SPECIMEN_SOURCE_SITE, PRIORITY, CONDITIONAL_TRIGGER ->
                         new AnfAdaptor.ConceptReferenceAdaptor(this, i);
                 case STATEMENT_TIME, TIMING, RESULT, NORMAL_RANGE, REQUESTED_RESULT, PERIOD_START, PERIOD_DURATION,
                      EVENT_SEPARATION, EVENT_DURATION, EVENT_FREQUENCY -> new AnfAdaptor.MeasureAdaptor(this, i);

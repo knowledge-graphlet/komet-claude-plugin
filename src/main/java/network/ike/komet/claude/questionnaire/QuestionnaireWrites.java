@@ -35,7 +35,9 @@ import dev.ikm.tinkar.entity.SemanticVersionRecordBuilder;
 import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.transaction.Transaction;
+import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
+import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.AnfAdoc;
 import network.ike.komet.claude.anf.AnfProjection;
@@ -61,19 +63,29 @@ import java.util.Set;
 /**
  * Writes the ANF statements a {@code questionnaire} block's answers state, as statements of the
  * block, uncommitted. The block's text is the canonical form, read by
- * {@link QuestionnaireText#parse}; each answered entry that states a statement has one semantic
- * of the {@code ANF statement pattern} about the block, whose identity is derived from the block
- * and the entry's name, so an entry keeps its statement whatever the order of answering.
+ * {@link QuestionnaireText#parse}; each statement an answer states
+ * ({@link QuestionnaireText#statements}) is one semantic of the {@code ANF statement pattern}
+ * about the block. An entry's own statement has an identity derived from the block and the
+ * entry's name, and any other statement of its answer one derived from the block, the entry's
+ * name and the statement's, so each keeps its identity whatever the order of answering.
+ *
+ * <p>A question about a Complex Concept is expanded by that concept's specification in the
+ * knowledge base ({@link QuestionnaireExpansions}). A uniform expansion writes one statement for
+ * each member, with the answer's value. A focused expansion writes the entry's own statement
+ * about the focus, and one statement for each prerequisite with its fixed value; a prerequisite's
+ * statement has the focus statement as an associated statement, under the precondition
+ * association its specification names.
  *
  * <p>After each save of the block's text the statements are made to agree with it:
  * <ul>
- *   <li>an entry answered for the first time has its statement added;</li>
- *   <li>an entry whose answer changed has its statement's tree replaced, in the author's pending
+ *   <li>an answer given for the first time has its statements added;</li>
+ *   <li>an entry whose answer changed has each statement's tree replaced, in the author's pending
  *       version when there is one, as {@code Edit ANF statement} does;</li>
- *   <li>an entry whose answer was taken away, or now states nothing, has its statement retired:
+ *   <li>an entry whose answer was taken away, or now states nothing, has its statements retired:
  *       a statement added and not yet committed has its pending change cancelled, and a committed
  *       one is given an inactive version;</li>
- *   <li>a statement of an entry the form no longer has is retired the same way.</li>
+ *   <li>a statement the answers no longer state, a further statement of a choice no longer chosen
+ *       or a statement of an entry the form no longer has, is retired the same way.</li>
  * </ul>
  * A statement is written in its block's module under the edit coordinate's author and path, as
  * the statement of an {@code anf} block is. A pending change of a statement that someone else
@@ -121,7 +133,23 @@ public final class QuestionnaireWrites {
     }
 
     /**
-     * The statement the knowledge base holds for an entry now: the one of the entry's derived
+     * The identity of a further statement an entry's answer states, derived from the block, the
+     * entry's name and the statement's name within its choice.
+     *
+     * @param block the block's element semantic
+     * @param entry the entry's name within the block
+     * @param name  the further statement's name; empty for the entry's own statement
+     * @return the statement's public id
+     */
+    public static PublicId statementOf(PublicId block, String entry, String name) {
+        // a name has no bar in it, so the last bar parts the entry from the name, and the word before the first
+        // keeps a further statement apart from the own statement of an entry whose name has a bar
+        return name.isEmpty() ? statementOf(block, entry)
+                : LocalConcepts.derived(block, "questionnaire-answer-further|" + entry + "|" + name);
+    }
+
+    /**
+     * The statement the knowledge base has for an entry now: the one of the entry's derived
      * identity, when its latest version, a pending one included, is active.
      *
      * @param block the nid of the block's element semantic
@@ -130,10 +158,24 @@ public final class QuestionnaireWrites {
      * @return the statement's public id; empty when the entry has no statement, or a retired one
      */
     public static Optional<PublicId> written(long block, String entry, ViewCalculator view) {
+        return written(block, entry, "", view);
+    }
+
+    /**
+     * The statement the knowledge base has now for an entry's own statement or for a further
+     * statement of its answer, when its latest version, a pending one included, is active.
+     *
+     * @param block the nid of the block's element semantic
+     * @param entry the entry's name within the block
+     * @param name  the further statement's name; empty for the entry's own statement
+     * @param view  the view
+     * @return the statement's public id; empty when there is no such statement, or a retired one
+     */
+    public static Optional<PublicId> written(long block, String entry, String name, ViewCalculator view) {
         if (!(EntityHandle.get(block).orNull() instanceof SemanticEntity<?> element)) {
             return Optional.empty();
         }
-        PublicId statement = statementOf(element.publicId(), entry);
+        PublicId statement = statementOf(element.publicId(), entry, name);
         if (!PrimitiveData.get().hasPublicId(statement)
                 || !(EntityHandle.get(EntityService.get().nidForPublicId(statement)).orNull() instanceof SemanticRecord record)) {
             return Optional.empty();
@@ -164,7 +206,7 @@ public final class QuestionnaireWrites {
         if (blockHead.isEmpty()) {
             return name + " wrote no statement: no version of its block is visible in this view.";
         }
-        Form form = QuestionnaireText.parse(content);
+        Form form = QuestionnaireExpansions.expand(QuestionnaireText.parse(content), view);
         if (form.items().isEmpty() && !form.problems().isEmpty()) {
             return name + " wrote no statement: " + form.problems().getFirst() + ".";
         }
@@ -173,33 +215,56 @@ public final class QuestionnaireWrites {
         List<String> refused = new ArrayList<>();
         Set<Long> ofEntries = new HashSet<>();
         for (Entry entry : form.entries()) {
-            PublicId statement = statementOf(element.publicId(), entry.id());
-            Optional<DiTreeEntity> tree = Optional.empty();
-            Optional<Stated> stated = QuestionnaireText.stated(entry);
-            if (stated.isPresent()) {
+            // the entry's own statement, stated or not, then each further statement its answer states, then each
+            // statement its Complex Concept states. An entry that adds to another entry's statement states none of
+            // its own: its fields are in that one
+            Optional<Stated> own = QuestionnaireText.stated(form, entry);
+            List<Stated> further = new ArrayList<>(QuestionnaireText.further(entry));
+            further.addAll(QuestionnaireText.expanded(form, entry));
+            for (int i = -1; i < further.size(); i++) {
+                Optional<Stated> stated = i < 0 ? own : Optional.of(further.get(i));
+                String named = i < 0 ? "" : further.get(i).name();
+                String of = named.isEmpty() ? entry.id() : entry.id() + " " + called(further.get(i));
+                PublicId statement = statementOf(element.publicId(), entry.id(), named);
+                Optional<DiTreeEntity> tree = Optional.empty();
+                if (stated.isPresent()) {
+                    try {
+                        DiTreeEntity read = tree(stated.get(), view);
+                        // a prerequisite is a precondition of the entry's own statement, the focus, settled just before it
+                        tree = Optional.of(stated.get().role() == QuestionnaireText.Role.PREREQUISITE
+                                ? precondition(read, statementOf(element.publicId(), entry.id())) : read);
+                    } catch (RuntimeException unreadable) {
+                        refused.add("the answer of " + entry.id() + " states no statement"
+                                + (named.isEmpty() ? "" : " " + called(further.get(i))) + ": " + unreadable.getMessage());
+                    }
+                }
                 try {
-                    tree = Optional.of(tree(stated.get(), view));
-                } catch (RuntimeException unreadable) {
-                    refused.add("the answer of " + entry.id() + " states no statement: " + unreadable.getMessage());
+                    if (PrimitiveData.get().hasPublicId(statement)) {
+                        ofEntries.add(EntityService.get().nidForPublicId(statement));
+                    }
+                    switch (settle(statement, element, blockHead.get().moduleNid(), document, tree, view, edit)) {
+                        case WRITTEN -> written++;
+                        case RETIRED -> retired++;
+                        case UNCHANGED -> { }
+                    }
+                    if (PrimitiveData.get().hasPublicId(statement)) {
+                        ofEntries.add(EntityService.get().nidForPublicId(statement));
+                    }
+                } catch (Refusal refusal) {
+                    refused.add("the statement of " + of + " was left as it is: " + refusal.getMessage());
                 }
-            }
-            try {
-                if (PrimitiveData.get().hasPublicId(statement)) {
-                    ofEntries.add(EntityService.get().nidForPublicId(statement));
-                }
-                switch (settle(statement, element, blockHead.get().moduleNid(), document, tree, view, edit)) {
-                    case WRITTEN -> written++;
-                    case RETIRED -> retired++;
-                    case UNCHANGED -> { }
-                }
-                if (PrimitiveData.get().hasPublicId(statement)) {
-                    ofEntries.add(EntityService.get().nidForPublicId(statement));
-                }
-            } catch (Refusal refusal) {
-                refused.add("the statement of " + entry.id() + " was left as it is: " + refusal.getMessage());
             }
         }
-        // a statement of an entry the form no longer has
+        for (Entry entry : form.entries()) {
+            QuestionnaireText.withheld(form, entry).ifPresent(why -> refused.add("the answer of " + entry.id()
+                    + " is not stated of each member: " + Character.toLowerCase(why.charAt(0)) + why.substring(1)));
+            QuestionnaireText.addition(form, entry)
+                    .filter(addition -> addition.standing() == QuestionnaireText.Standing.DISAGREES)
+                    .ifPresent(addition -> refused.add("the answer of " + entry.id() + " is not in the statement of "
+                            + addition.to().id() + ": " + disagreement(addition)));
+        }
+        // a statement the answers no longer state: a further statement of a choice no longer chosen, or a statement
+        // of an entry the form no longer has
         for (SemanticEntity<SemanticEntityVersion> statement : EntityService.get()
                 .semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
             if (ofEntries.contains(statement.nid())) {
@@ -211,10 +276,25 @@ public final class QuestionnaireWrites {
                     retired++;
                 }
             } catch (Refusal refusal) {
-                refused.add("a statement of an entry the form no longer has was left as it is: " + refusal.getMessage());
+                refused.add("a statement the answers no longer state was left as it is: " + refusal.getMessage());
             }
         }
         return sentence(name, written, retired, refused);
+    }
+
+    /**
+     * Why an adding answer is left out of the statement it adds to: each field it writes that
+     * another answer writes with another value, and whose answer that is.
+     *
+     * @param addition an adding answer that disagrees
+     * @return the fields and the entries, as {@code device, which the answer of other also writes, with another value}
+     */
+    public static String disagreement(QuestionnaireText.Addition addition) {
+        List<String> parts = new ArrayList<>();
+        for (QuestionnaireText.Disagreement each : addition.disagreements()) {
+            parts.add(each.word().replace('_', ' ') + ", which the answer of " + each.with() + " also writes, with another value");
+        }
+        return "it writes " + String.join("; and ", parts);
     }
 
     /** What was done, as one sentence, with whatever was left undone after it. */
@@ -240,6 +320,39 @@ public final class QuestionnaireWrites {
             }
         }
         return sentence.toString();
+    }
+
+    /**
+     * How a sentence names a statement of an answer that is not the entry's own: a further
+     * statement by its name, and a statement its Complex Concept states by its role and what it
+     * is about.
+     */
+    private static String called(Stated stated) {
+        if (stated.role().word().isEmpty()) {
+            return "named " + stated.name();
+        }
+        String about = stated.fields().stream().filter(field -> field.word().equals("topic")).findFirst()
+                .flatMap(field -> network.ike.komet.claude.block.Tokens.concept(field.value()))
+                .map(network.ike.komet.claude.block.Tokens.Concept::label).filter(label -> !label.isBlank()).orElse(stated.name());
+        return "for the " + stated.role().word() + " " + about;
+    }
+
+    /**
+     * A prerequisite's statement with its association: the focus statement as an associated
+     * statement, under the precondition association.
+     *
+     * @param prerequisite the prerequisite's statement
+     * @param focus        the identity of the statement about the focus
+     * @return the prerequisite's statement, naming the focus statement
+     * @throws IllegalArgumentException when the focus statement is not in the knowledge base
+     */
+    static DiTreeEntity precondition(DiTreeEntity prerequisite, PublicId focus) {
+        if (!PrimitiveData.get().hasPublicId(focus)) {
+            throw new IllegalArgumentException("the statement it is a precondition of is not written.");
+        }
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(prerequisite);
+        builder.associatedStatement(EntityProxy.Semantic.make(focus), IkeConcept.PRECONDITION_ASSOCIATION);
+        return builder.asDiTree();
     }
 
     /**
@@ -352,7 +465,7 @@ public final class QuestionnaireWrites {
         return Outcome.RETIRED;
     }
 
-    /** Writes a new uncommitted version of a statement the store holds, in a change of its own. */
+    /** Writes a new uncommitted version of a statement the store has, in a change of its own. */
     private static void write(PublicId statement, SemanticRecord record, State state, long module, DiTreeEntity tree,
                               EditCoordinate edit) {
         Transaction transaction = Transaction.make("Questionnaire answer " + statement.idString());

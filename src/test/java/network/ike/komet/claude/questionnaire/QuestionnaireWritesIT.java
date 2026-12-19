@@ -16,6 +16,14 @@
 package network.ike.komet.claude.questionnaire;
 
 import dev.ikm.tinkar.common.id.PublicId;
+import dev.ikm.tinkar.entity.Entity;
+import dev.ikm.tinkar.entity.EntityCodec3;
+import dev.ikm.tinkar.entity.EntityHandle;
+import dev.ikm.tinkar.entity.EntityVersion;
+import dev.ikm.tinkar.entity.transform.EntityToTinkarSchemaTransformer;
+import dev.ikm.tinkar.entity.transform.TinkarSchemaToEntityTransformer;
+import dev.ikm.tinkar.terms.EntityFacade;
+import dev.ikm.tinkar.terms.SemanticFacade;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
@@ -41,7 +49,12 @@ import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.foundation.ike.bindings.IkePattern;
+import network.ike.komet.claude.HeadlessFx;
+import network.ike.komet.claude.anf.model.AnfExpression;
+import network.ike.komet.claude.anf.model.AnfStatement;
+import network.ike.komet.claude.complexconcept.ComplexConceptWrites;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Form;
+import network.ike.komet.document.LocalConcepts;
 import org.eclipse.collections.api.factory.Lists;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,6 +62,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,20 +70,30 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The statements a questionnaire's answers state, written against the starter set in a store of
  * its own: an answer adds a statement of its entry's identity, a changed answer rewrites the
  * pending version, an answer taken away retires the statement, and what the writer will not
- * write it says. The topics and the scale are concepts of the starter set that stand in for
- * clinical ones, which the starter set does not have.
+ * write it says. An entry that adds to another entry's statement writes none of its own: its
+ * field is in that statement, a place of service of a performance among them. An answer that
+ * states several statements has each written under its own identity, and each retired when the
+ * answer no longer states it. A question about a Complex Concept writes what that concept's
+ * specification in the store says: the focus and each prerequisite, a precondition of the focus,
+ * or each member. The topics, the scale, the
+ * device and the places are concepts of the starter set that stand in for clinical ones, which
+ * the starter set does not have.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class QuestionnaireWritesIT {
 
     private static final File PB_STARTER_DATA = new File("target/data/ike-starter-set-reasoned-pb.zip");
     private static final UUID NAMESPACE = UUID.fromString("5b0c9f0e-7a43-4f0b-9d3e-6c2f6f0a8d11");
+    /** Two concepts of the starter set that stand in for places of care. */
+    private static final ConceptFacade HERE = IkeConcept.STATEMENT_FOLLOWS_IN_TIME;
+    private static final ConceptFacade THERE = IkeConcept.KOMET_ASSISTANT;
 
     private EditCoordinateRecord edit;
     private ViewCalculator view;
@@ -79,6 +103,13 @@ class QuestionnaireWritesIT {
         assertTrue(PB_STARTER_DATA.exists(), "Starter data must be present at " + PB_STARTER_DATA.getAbsolutePath());
         PrimitiveData.selectControllerByName("Load Memory-Only 64-bit Store");
         PrimitiveData.start();
+        // a Complex Concept is written as Propose writes a concept, on the JavaFX application thread
+        try {
+            HeadlessFx.select();
+            javafx.application.Platform.startup(() -> { });
+        } catch (IllegalStateException alreadyStarted) {
+            // the toolkit outlives a test class
+        }
         new LoadEntitiesFromProtobufFile(PB_STARTER_DATA).compute();
         edit = Coordinates.Edit.Default();
         view = Calculators.View.Default();
@@ -143,7 +174,7 @@ class QuestionnaireWritesIT {
         return QuestionnaireWrites.write(content, "trial", block, view, edit);
     }
 
-    /** The statement of an entry, as the store holds it. */
+    /** The statement of an entry, as the store has it. */
     private static SemanticEntity<SemanticEntityVersion> statement(long block, String entry) {
         PublicId identity = QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), entry);
         assertTrue(PrimitiveData.get().hasPublicId(identity), "the statement of " + entry + " is in the store");
@@ -160,7 +191,7 @@ class QuestionnaireWritesIT {
     /** The tree an entry's answer states in a form. */
     private DiTreeEntity stated(String content, String entry) {
         Form form = QuestionnaireText.parse(content);
-        return QuestionnaireWrites.tree(QuestionnaireText.stated(form.entry(entry).orElseThrow()).orElseThrow(), view);
+        return QuestionnaireWrites.tree(QuestionnaireText.stated(form, form.entry(entry).orElseThrow()).orElseThrow(), view);
     }
 
     /** Commits every pending change of a block's statements. */
@@ -297,6 +328,119 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, withoutSecond));
     }
 
+    /**
+     * A form of one entry that states a statement and entries that add a field to it: the device,
+     * the place, and the place asked a second time.
+     */
+    private static String oneStatement(String first, String device, String place, String placeAgain) {
+        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        return "form: \"One statement\"\n"
+                + "  entry: \"First\" id=first\n"
+                + "    topic = k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    choice: \"Yes\"\n"
+                + "      result = [1,1] " + scale + "\n"
+                + "    choice: \"Not reported\"\n"
+                + (first == null ? "" : "    answer = \"" + first + "\"\n")
+                + "  entry: \"With which device?\" id=device adds=first\n"
+                + "    choice: \"The device\"\n"
+                + "      device = k:Device[device] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + (device == null ? "" : "    answer = \"" + device + "\"\n")
+                + "  entry: \"Where?\" id=place adds=first\n"
+                + "    choice: \"Here\"\n"
+                + "      place_of_service = k:Here[here] @id=" + id(HERE) + "\n"
+                + "    choice: \"There\"\n"
+                + "      place_of_service = k:There[there] @id=" + id(THERE) + "\n"
+                + (place == null ? "" : "    answer = \"" + place + "\"\n")
+                + "  entry: \"Where, asked again?\" id=place-again adds=first\n"
+                + "    choice: \"Here\"\n"
+                + "      place_of_service = k:Here[here] @id=" + id(HERE) + "\n"
+                + "    choice: \"There\"\n"
+                + "      place_of_service = k:There[there] @id=" + id(THERE) + "\n"
+                + (placeAgain == null ? "" : "    answer = \"" + placeAgain + "\"\n");
+    }
+
+    /** The performance the statement of the entry first has in its latest version. */
+    private static AnfStatement.Circumstance.Performance performance(long block) {
+        SemanticEntity<SemanticEntityVersion> statement = statement(block, "first");
+        DiTreeEntity tree = (DiTreeEntity) standing(statement).getLast().fieldValues().get(0);
+        return (AnfStatement.Circumstance.Performance) AnfExpression.from(tree).root().circumstance().orElseThrow();
+    }
+
+    @Test
+    void anAnswerThatAddsToAnotherEntrysStatementIsAFieldOfThatStatementAndWritesNoneOfItsOwn() {
+        long block = block("one statement");
+
+        String said = write(block, oneStatement("Yes", "The device", "Here", null));
+
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", said);
+        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
+                "three answers, one statement");
+        for (String adding : List.of("device", "place", "place-again")) {
+            assertFalse(PrimitiveData.get().hasPublicId(QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), adding)),
+                    "no statement has the identity of the adding entry " + adding);
+            assertEquals(Optional.empty(), QuestionnaireWrites.written(block, adding, view));
+        }
+        assertEquals(stated(oneStatement("Yes", "The device", "Here", null), "first"),
+                statement(block, "first").versions().getFirst().fieldValues().get(0));
+        AnfStatement.Circumstance.Performance performance = performance(block);
+        assertEquals(HERE.nid(), performance.placeOfService().orElseThrow().concept().orElseThrow().nid(),
+                "the place is the place of service of the performance");
+        assertEquals(IkeConcept.STATEMENT_AMENDS.nid(), performance.device().orElseThrow().concept().orElseThrow().nid());
+        assertEquals("The questionnaire trial: its statements already agree with its answers.",
+                write(block, oneStatement("Yes", "The device", "Here", null)));
+
+        // another place: the one statement is written again, and it is still the only one
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.",
+                write(block, oneStatement("Yes", "The device", "There", null)));
+        assertEquals(THERE.nid(), performance(block).placeOfService().orElseThrow().concept().orElseThrow().nid());
+
+        // the place's answer taken away: the statement stands without a place of service, with its device
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.",
+                write(block, oneStatement("Yes", "The device", null, null)));
+        assertTrue(performance(block).placeOfService().isEmpty());
+        assertTrue(performance(block).device().isPresent());
+        assertEquals(1, standing(statement(block, "first")).size(), "each change replaced the pending version");
+    }
+
+    @Test
+    void anAddingAnswerStatesNothingWhileTheEntryItNamesStatesNoStatement() {
+        long block = block("nothing to add to");
+
+        assertEquals("The questionnaire trial: its statements already agree with its answers.",
+                write(block, oneStatement(null, "The device", "Here", null)));
+        assertEquals("The questionnaire trial: its statements already agree with its answers.",
+                write(block, oneStatement("Not reported", "The device", "Here", null)));
+        assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList());
+
+        write(block, oneStatement("Yes", "The device", "Here", null));
+        commit(block);
+        // the named entry's answer taken away: its statement is retired, and the adding answers write nothing
+        assertEquals("The questionnaire trial: 1 statement retired in uncommitted versions; commit to keep them.",
+                write(block, oneStatement(null, "The device", "Here", null)));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "first", view));
+        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size());
+    }
+
+    @Test
+    void twoAddingAnswersThatDisagreeAreLeftOutOfTheStatementAndNamed() {
+        long block = block("two places");
+
+        String said = write(block, oneStatement("Yes", "The device", "Here", "There"));
+
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them."
+                + " The answer of place is not in the statement of first: it writes place of service, which the answer of place-again"
+                + " also writes, with another value."
+                + " The answer of place-again is not in the statement of first: it writes place of service, which the answer of place"
+                + " also writes, with another value.", said);
+        assertTrue(performance(block).placeOfService().isEmpty(), "neither place was written over the other: the statement has no place of service");
+        assertTrue(performance(block).device().isPresent(), "the device, which nothing disagrees with, is in the statement");
+
+        // the two answers made to agree: the place of service is written once
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.",
+                write(block, oneStatement("Yes", "The device", "There", "There")));
+        assertEquals(THERE.nid(), performance(block).placeOfService().orElseThrow().concept().orElseThrow().nid());
+    }
+
     @Test
     void someoneElsesPendingChangeIsLeftAsItIsAndNamed() {
         long block = block("another author");
@@ -328,5 +472,327 @@ class QuestionnaireWritesIT {
                 + " it names " + unknown + ", which is not in this knowledge base.", said);
         assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList(),
                 "no refused answer added a statement");
+    }
+
+    // ── One answer, several statements ────────────────────────────────────────
+
+    /**
+     * A form of one entry whose choices state more than its own statement: one states a further
+     * performance, one states two further statements and none of the entry's own, and one states
+     * the entry's own alone.
+     */
+    private static String several(String answer) {
+        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String first = "k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS);
+        String second = "k:Second[second] @id=" + id(IkeConcept.STATEMENT_AMENDS);
+        return "form: \"A form\"\n"
+                + "  entry: \"How was it classified?\" id=classified\n"
+                + "    topic = " + first + "\n"
+                + "    choice: \"Confirmed\"\n"
+                + "      result = [1,1] " + scale + "\n"
+                + "      statement: test\n"
+                + "        topic = " + second + "\n"
+                + "        result = [1,1] " + scale + "\n"
+                + "    choice: \"Probable\"\n"
+                + "      statement: illness\n"
+                + "        topic = " + first + "\n"
+                + "        result = [0,1] " + scale + "\n"
+                + "      statement: retest type=request\n"
+                + "        topic = " + second + "\n"
+                + "    choice: \"Not a case\"\n"
+                + "      result = [0,0] " + scale + "\n"
+                + (answer == null ? "" : "    answer = \"" + answer + "\"\n");
+    }
+
+    /** A further statement of the entry classified, as the store has it. */
+    private static SemanticEntity<SemanticEntityVersion> further(long block, String name) {
+        PublicId identity = QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "classified", name);
+        assertTrue(PrimitiveData.get().hasPublicId(identity), "the statement " + name + " is in the store");
+        long nid = EntityService.get().nidForPublicId(identity);
+        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+                .filter(semantic -> semantic.nid() == nid).findFirst().orElseThrow();
+    }
+
+    /** The tree a further statement of the entry classified states in a form. */
+    private DiTreeEntity furtherStated(String content, String name) {
+        Form form = QuestionnaireText.parse(content);
+        return QuestionnaireWrites.tree(QuestionnaireText.further(form.entry("classified").orElseThrow()).stream()
+                .filter(stated -> stated.name().equals(name)).findFirst().orElseThrow(), view);
+    }
+
+    @Test
+    void oneAnswerWritesEachStatementItStatesUnderAnIdentityOfItsOwn() {
+        long block = block("several");
+        String confirmed = several("Confirmed");
+        assertEquals(List.of(), QuestionnaireText.parse(confirmed).problems());
+        assertEquals(List.of(), QuestionnaireText.statementProblems(QuestionnaireText.parse(confirmed)));
+
+        String said = write(block, confirmed);
+
+        assertEquals("The questionnaire trial: 2 statements written in uncommitted versions; commit to keep them.", said);
+        assertEquals(2, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
+                "the entry's own statement and the further one");
+        SemanticEntity<SemanticEntityVersion> own = statement(block, "classified");
+        SemanticEntity<SemanticEntityVersion> test = further(block, "test");
+        assertFalse(own.nid() == test.nid(), "each statement has an identity of its own");
+        assertEquals(QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "classified"),
+                QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "classified", ""),
+                "the entry's own statement keeps the identity it always had");
+        assertEquals(stated(confirmed, "classified"), own.versions().getFirst().fieldValues().get(0));
+        assertEquals(furtherStated(confirmed, "test"), test.versions().getFirst().fieldValues().get(0));
+        assertFalse(stated(confirmed, "classified").equals(furtherStated(confirmed, "test")), "the two say different things");
+        assertEquals(Optional.of(own.publicId()), QuestionnaireWrites.written(block, "classified", view));
+        assertEquals(Optional.of(test.publicId()), QuestionnaireWrites.written(block, "classified", "test", view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", "retest", view));
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, confirmed));
+    }
+
+    @Test
+    void aChangedAnswerRetiresTheStatementsItNoLongerStatesAndWritesThoseItNowStates() {
+        long block = block("several, changed");
+        write(block, several("Confirmed"));
+        commit(block);
+
+        // the choice now chosen states two further statements, and neither the entry's own nor the test
+        String probable = several("Probable");
+        String said = write(block, probable);
+
+        assertEquals("The questionnaire trial: 2 statements written, 2 statements retired in uncommitted versions; commit to keep them.",
+                said);
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", "test", view));
+        assertEquals(State.INACTIVE, standing(further(block, "test")).getLast().stamp().state(),
+                "a committed statement the answer no longer states is retired, not removed");
+        assertTrue(QuestionnaireWrites.written(block, "classified", "illness", view).isPresent());
+        assertTrue(QuestionnaireWrites.written(block, "classified", "retest", view).isPresent());
+        DiTreeEntity retest = (DiTreeEntity) further(block, "retest").versions().getFirst().fieldValues().get(0);
+        assertInstanceOf(AnfStatement.Circumstance.Request.class, AnfExpression.from(retest).root().circumstance().orElseThrow(),
+                "a further statement is of the type it names");
+        assertEquals(furtherStated(probable, "illness"), further(block, "illness").versions().getFirst().fieldValues().get(0));
+
+        // a third choice: the entry's own statement stands again, and the two not yet committed are cancelled
+        assertEquals("The questionnaire trial: 1 statement written, 2 statements retired in uncommitted versions; commit to keep them.",
+                write(block, several("Not a case")));
+        assertTrue(QuestionnaireWrites.written(block, "classified", view).isPresent());
+        assertEquals(List.of(), standing(further(block, "illness")), "an addition not yet committed is cancelled: no version stands");
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", "retest", view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", "test", view), "the test stays retired");
+
+        // the first choice again: the test's retirement is cancelled, and it stands as it was committed
+        write(block, several("Confirmed"));
+        assertTrue(QuestionnaireWrites.written(block, "classified", "test", view).isPresent());
+        assertEquals(1, standing(further(block, "test")).size());
+    }
+
+    @Test
+    void anAnswerTakenAwayRetiresEveryStatementItStated() {
+        long block = block("several, cleared");
+        write(block, several("Confirmed"));
+        commit(block);
+
+        String said = write(block, several(null));
+
+        assertEquals("The questionnaire trial: 2 statements retired in uncommitted versions; commit to keep them.", said);
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "classified", "test", view));
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, several(null)));
+    }
+
+    // ── A question about a Complex Concept ────────────────────────────────────
+
+    private static final String SCALE = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+
+    /** Writes the specification a complex-concept block states, as saving the block does. */
+    private void specify(String body) {
+        ComplexConceptWrites.Written written = ComplexConceptWrites.write(body, view, edit, LocalConcepts.Context.ALONE);
+        assertTrue(written.wrote(), written.message());
+    }
+
+    /** A form with one question about a Complex Concept the store has under a name, answered Yes or No. */
+    private static String about(String concept, String answer) {
+        return "form: \"A form\"\n"
+                + "  entry: \"Asked\" id=asked\n"
+                + "    topic = k:Asked[" + concept + "] @id=asked-concept\n"
+                + "    choice: \"Yes\"\n"
+                + "      result = [1,1] " + SCALE + "\n"
+                + "    choice: \"No\"\n"
+                + "      result = [0,0] " + SCALE + "\n"
+                + (answer == null ? "" : "    answer = \"" + answer + "\"\n");
+    }
+
+    /** The statements of a block, each read as a statement. */
+    private static List<AnfStatement.Root> statements(long block) {
+        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+                .filter(statement -> !standing(statement).isEmpty())
+                .map(statement -> AnfExpression.from((DiTreeEntity) standing(statement).getLast().fieldValues().get(0)).root())
+                .toList();
+    }
+
+    /** The nid of the concept a statement is about. */
+    private static long topic(AnfStatement.Root statement) {
+        return statement.context().orElseThrow().topic().orElseThrow().singleConcept().orElseThrow().nid();
+    }
+
+    /** The statement of a block about a concept. */
+    private static AnfStatement.Root about(long block, ConceptFacade concept) {
+        return statements(block).stream().filter(statement -> topic(statement) == concept.nid()).findFirst().orElseThrow();
+    }
+
+    /** A statement's result. */
+    private static AnfStatement.Attribute.Measure result(AnfStatement.Root statement) {
+        return ((AnfStatement.Circumstance.Performance) statement.circumstance().orElseThrow()).result().orElseThrow();
+    }
+
+    @Test
+    void aQuestionAboutAFocusedComplexConceptWritesTheFocusAndEachPrerequisiteAsAPreconditionOfIt() {
+        specify("concept: k:Reading[Sitting reading of the trial] @id=trial-reading\n"
+                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    prerequisite: k:Sitting[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + " association=precondition\n"
+                + "      value = [1,1] " + SCALE + "\n"
+                + "    prerequisite: k:Rested[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + " association=precondition\n"
+                + "      value = [5,inf) " + SCALE + "\n");
+        long block = block("focused");
+        String answered = about("Sitting reading of the trial", "Yes");
+        assertEquals(List.of(), QuestionnaireText.statementProblems(QuestionnaireExpansions.expand(QuestionnaireText.parse(answered), view)));
+
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, answered));
+
+        // the answer is the result of the focus, in the entry's own statement; the Complex Concept is no statement's topic
+        SemanticEntity<SemanticEntityVersion> own = statement(block, "asked");
+        assertEquals(3, statements(block).size());
+        AnfStatement.Root focus = about(block, IkeConcept.STATEMENT_SUPPORTS);
+        assertEquals(1, result(focus).lowerBound().orElseThrow().intValue());
+        assertTrue(focus.associatedStatements().isEmpty(), "the focus names no other statement");
+        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(),
+                topic(AnfExpression.from((DiTreeEntity) own.versions().getFirst().fieldValues().get(0)).root()));
+
+        // each prerequisite has its fixed value, and the focus statement as its associated statement, a precondition of it
+        AnfStatement.Root sitting = about(block, IkeConcept.STATEMENT_AMENDS);
+        assertEquals(1, result(sitting).lowerBound().orElseThrow().intValue());
+        AnfStatement.Root rested = about(block, IkeConcept.STATEMENT_REPLICATES);
+        assertEquals(5, result(rested).lowerBound().orElseThrow().intValue());
+        assertTrue(result(rested).upperBound().isEmpty(), "five or more");
+        for (AnfStatement.Root prerequisite : List.of(sitting, rested)) {
+            assertEquals(1, prerequisite.associatedStatements().size());
+            AnfStatement.Attribute.AssociatedStatement association = prerequisite.associatedStatements().getFirst();
+            assertEquals(own.nid(), association.statement().orElseThrow().nid());
+            assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
+        }
+        // a prerequisite's statement keeps its identity by the concept it is about, whatever that concept is called
+        assertEquals(Optional.of(QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "asked",
+                        IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString())),
+                QuestionnaireWrites.written(block, "asked", IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view));
+
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, answered));
+
+        commit(block);
+
+        // a prerequisite's statement comes back from a change set as it went in: its reference to the focus statement
+        // is one to a semantic, which the store's record format writes. Read back as one to a concept it was refused,
+        // and the change set a published form wrote would not load when its knowledge base was next opened
+        long sittingNid = EntityService.get().nidForPublicId(QuestionnaireWrites.written(block, "asked",
+                IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view).orElseThrow());
+        List<Entity<? extends EntityVersion>> read = new ArrayList<>();
+        TinkarSchemaToEntityTransformer.getInstance().transform(
+                EntityToTinkarSchemaTransformer.getInstance().transform(EntityHandle.get(sittingNid).expectEntity()), read::add, stamp -> { });
+        SemanticEntity<?> again = (SemanticEntity<?>) read.getFirst();
+        assertEquals(sittingNid, again.nid());
+        EntityFacade named = AnfExpression.from((DiTreeEntity) again.versions().getLast().fieldValues().get(0)).root()
+                .associatedStatements().getFirst().statement().orElseThrow();
+        assertEquals(own.nid(), named.nid());
+        assertInstanceOf(SemanticFacade.class, named, "a reference to a statement is one to a semantic");
+        assertTrue(EntityCodec3.write(again).length > 0, "the record format writes it");
+
+        // the answer taken away retires the focus and both prerequisites
+        assertEquals("The questionnaire trial: 3 statements retired in uncommitted versions; commit to keep them.",
+                write(block, about("Sitting reading of the trial", null)));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", view));
+    }
+
+    @Test
+    void aQuestionAboutAUniformComplexConceptWritesAStatementForEachMemberAndNoneWhenTheAnswerDoesNotSayWhich() {
+        specify("concept: k:Symptoms[Either symptom of the trial] @id=trial-symptoms\n"
+                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  expansion: uniform or " + SCALE + " unsafe=refuse\n"
+                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+        long block = block("uniform");
+
+        // No: neither member is present, and that is said of each
+        assertEquals("The questionnaire trial: 2 statements written in uncommitted versions; commit to keep them.",
+                write(block, about("Either symptom of the trial", "No")));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", view), "there is no statement about the whole");
+        assertEquals(2, statements(block).size());
+        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+            AnfStatement.Root stated = about(block, member);
+            assertEquals(0, result(stated).upperBound().orElseThrow().intValue());
+            assertTrue(stated.associatedStatements().isEmpty());
+        }
+        assertEquals("The questionnaire trial: its statements already agree with its answers.",
+                write(block, about("Either symptom of the trial", "No")));
+        commit(block);
+
+        // Yes: at least one is present, and the answer does not say which. This scale is not the Presence scale, so it
+        // has no value for not determined: nothing is stated, and the writer says so
+        String said = write(block, about("Either symptom of the trial", "Yes"));
+        assertTrue(said.startsWith("The questionnaire trial: 2 statements retired in uncommitted versions; commit to keep them."
+                + " The answer of asked is not stated of each member: this answer says that at least one of "), said);
+        assertTrue(said.endsWith("has this value, and not which one. Nothing is stated for it; answer a question about each."), said);
+        assertEquals(List.of(), statements(block).stream().filter(statement -> result(statement).lowerBound()
+                .map(bound -> bound.intValue() == 1).orElse(false)).toList(), "no member is said to be present");
+    }
+
+    @Test
+    void anAnswerThatDoesNotSayWhichMemberWritesEachAsNotDeterminedAndAFollowUpAnswerMakesTheSameStatementKnown() {
+        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        specify("concept: k:Signs[Either sign of the trial] @id=trial-signs\n"
+                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  expansion: uniform or " + presence + " unsafe=refuse\n"
+                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+        long block = block("unknown");
+
+        // Yes: at least one is present, and the answer does not say which. Known: the Complex Concept itself is
+        // present. Explicitly unknown: each member, written as not determined
+        String yes = about("Either sign of the trial", "Yes").replace(SCALE, presence);
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
+        assertTrue(QuestionnaireWrites.written(block, "asked", view).isPresent(), "the statement about the whole");
+        assertEquals(3, statements(block).size());
+        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+            AnfStatement.Attribute.Measure result = result(about(block, member));
+            assertEquals(0, result.lowerBound().orElseThrow().intValue());
+            assertEquals(1, result.upperBound().orElseThrow().intValue());
+        }
+        commit(block);
+
+        // each one is a follow-up question; its answer makes that same statement known, and leaves the other as it is
+        Form read = QuestionnaireExpansions.expand(QuestionnaireText.parse(yes), view);
+        List<QuestionnaireText.FollowUp> questions = QuestionnaireText.followUps(read, read.entry("asked").orElseThrow());
+        assertEquals(2, questions.size());
+        String first = questions.getFirst().name();
+        PublicId before = QuestionnaireWrites.written(block, "asked", first, view).orElseThrow();
+        String one = QuestionnaireText.withFollowUp(yes, read.entry("asked").orElseThrow(), first, Optional.of(QuestionnaireText.Settled.YES));
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", write(block, one));
+        assertEquals(before, QuestionnaireWrites.written(block, "asked", first, view).orElseThrow(), "the same statement");
+        assertEquals(3, statements(block).size());
+        AnfStatement.Attribute.Measure known = result(about(block, IkeConcept.STATEMENT_SUPPORTS));
+        assertEquals(1, known.lowerBound().orElseThrow().intValue());
+        assertEquals(1, known.upperBound().orElseThrow().intValue());
+        AnfStatement.Attribute.Measure other = result(about(block, IkeConcept.STATEMENT_AMENDS));
+        assertEquals(0, other.lowerBound().orElseThrow().intValue());
+        assertEquals(1, other.upperBound().orElseThrow().intValue());
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, one));
+        commit(block);
+
+        // No says it of each member: the statement about the whole goes, and nothing is left to ask
+        String no = about("Either sign of the trial", "No").replace(SCALE, presence);
+        assertEquals("The questionnaire trial: 2 statements written, 1 statement retired in uncommitted versions; commit to keep them.",
+                write(block, no));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", view));
+        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+            assertEquals(0, result(about(block, member)).upperBound().orElseThrow().intValue());
+        }
+        Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
+        assertEquals(List.of(), QuestionnaireText.followUps(denied, denied.entry("asked").orElseThrow()));
     }
 }

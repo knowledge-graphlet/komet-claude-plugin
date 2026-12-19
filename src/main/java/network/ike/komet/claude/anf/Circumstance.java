@@ -59,6 +59,21 @@ public sealed interface Circumstance
     List<AnfValue> purpose();
 
     /**
+     * The place of service: the place where the action was, or is to be, carried out. On a
+     * performance it is where the action was done; on a request, where it is asked to be done;
+     * on a narrative, where what is told took place. The value is a concept for a place: a
+     * general one, such as a pharmacy, a hospital laboratory, a clinic or the patient's home, or
+     * a particular one, such as the laboratory of one named hospital, which is a kind of each
+     * general place that describes it. It is never free text, and never a part of the body,
+     * which is the body site of a {@link Performance#bodySite() performance} or a
+     * {@link Request#bodySite() request}. Who did it, such as a named pharmacist or technician,
+     * is a participant, and the instrument or kit used is the device. Null when not stated.
+     *
+     * @return the place of service, or null
+     */
+    AnfValue placeOfService();
+
+    /**
      * The performance circumstance: the clinical detail of an action or observation that has
      * occurred. The {@code result} is what was determined — a measured interval, or a
      * presence/absence result on the Presence scale — and the typed modifiers locate and
@@ -75,13 +90,15 @@ public sealed interface Circumstance
      *                    critically high); a value, or null when not stated
      * @param normalRange the reference range of normal values for the determination; null
      *                    when not stated
-     * @param bodySite    the anatomical location; a value, or null when not stated
+     * @param bodySite    where on the body it was done; a value, or null when not stated
      * @param method      how the determination was made; a value, or null when not stated
      * @param laterality  left / right / bilateral; a value, or null when not stated
      * @param device      the instrument used; a value, or null when not stated
      * @param approach    the surgical approach or access route; a value, or null when not stated
      * @param specimenType       the kind of specimen; a value, or null when not stated
      * @param specimenSourceSite where the specimen came from; a value, or null when not stated
+     * @param placeOfService the place where it was done, such as a pharmacy, a hospital
+     *                    laboratory or a clinic; a value, or null when not stated
      * @param participants who performed or assisted; never null (possibly empty)
      */
     record Performance(
@@ -98,6 +115,7 @@ public sealed interface Circumstance
             AnfValue approach,
             AnfValue specimenType,
             AnfValue specimenSourceSite,
+            AnfValue placeOfService,
             List<AnfStatement.Participant> participants) implements Circumstance {
 
         /** Defensively copies {@code purpose} and {@code participants}. */
@@ -115,7 +133,7 @@ public sealed interface Circumstance
          * @param result      what was determined
          * @param healthRisk  the clinical-risk classification of the result
          * @param normalRange the reference range
-         * @param bodySite    the anatomical location
+         * @param bodySite    where on the body it was done
          * @param method      how the determination was made
          * @param laterality  left / right / bilateral
          */
@@ -123,7 +141,7 @@ public sealed interface Circumstance
                            AnfStatement.Result result, AnfValue healthRisk, AnfStatement.Result normalRange,
                            AnfValue bodySite, AnfValue method, AnfValue laterality) {
             this(timing, purpose, disposition, result, healthRisk, normalRange, bodySite, method, laterality,
-                    null, null, null, null, List.of());
+                    null, null, null, null, null, List.of());
         }
     }
 
@@ -131,8 +149,10 @@ public sealed interface Circumstance
      * The request circumstance: the clinical detail of something asked for or ordered. The
      * {@code requestedResult} is the result sought; {@code repetition} carries a
      * frequency/duration schedule; {@code conditionalTrigger} carries the conditions for
-     * execution as concept values (the nested associated-statement form is deferred). Only
-     * relevant attributes are populated; absent attributes are null/empty.
+     * execution as concept values (the nested associated-statement form is deferred). A request
+     * names where on the body it is asked to be done as a performance names where it was done:
+     * the body site and its laterality. Only relevant attributes are populated; absent attributes
+     * are null/empty.
      *
      * @param timing             when execution is requested; null when not stated
      * @param purpose            the clinical indication; never null (possibly empty)
@@ -145,7 +165,11 @@ public sealed interface Circumstance
      * @param disposition        what became of the order: active, on hold, cancelled, completed;
      *                           a value, or null when not stated
      * @param device             the instrument to use; a value, or null when not stated
-     * @param location           where the request is to be carried out; a value, or null
+     * @param bodySite           where on the body it is asked to be done; a value, or null when
+     *                           not stated
+     * @param laterality         left / right / bilateral; a value, or null when not stated
+     * @param placeOfService     the place where it is asked to be done, such as a pharmacy,
+     *                           a hospital laboratory or a clinic; a value, or null
      * @param specimenType       the kind of specimen to collect; a value, or null when not stated
      * @param specimenSourceSite where the specimen is to come from; a value, or null
      * @param participants       who should perform; never null (possibly empty)
@@ -160,7 +184,9 @@ public sealed interface Circumstance
             AnfValue method,
             AnfValue disposition,
             AnfValue device,
-            AnfValue location,
+            AnfValue bodySite,
+            AnfValue laterality,
+            AnfValue placeOfService,
             AnfValue specimenType,
             AnfValue specimenSourceSite,
             List<AnfStatement.Participant> participants) implements Circumstance {
@@ -187,25 +213,28 @@ public sealed interface Circumstance
                        AnfStatement.Result requestedResult, Repetition repetition, List<AnfValue> conditionalTrigger,
                        AnfValue method) {
             this(timing, purpose, priority, requestedResult, repetition, conditionalTrigger, method,
-                    null, null, null, null, null, List.of());
+                    null, null, null, null, null, null, null, List.of());
         }
     }
 
     /**
      * The narrative circumstance: the escape valve for clinical content that resists
-     * structured representation. Its {@code text} is the only required content; timing and
-     * purpose remain available because even unstructured content may be situated in time and
-     * intent. Intended for infrequent use as a fallback, never as a general-purpose text
-     * field.
+     * structured representation. Its {@code text} is the only required content; timing,
+     * purpose and place of service remain available because even unstructured content may be
+     * situated in time, intent and place. Intended for infrequent use as a fallback, never as a
+     * general-purpose text field.
      *
-     * @param timing  when the narrative content applies; null when not stated
-     * @param purpose why it is recorded; never null (possibly empty)
-     * @param text    the unstructured content; never null
+     * @param timing   when the narrative content applies; null when not stated
+     * @param purpose  why it is recorded; never null (possibly empty)
+     * @param text     the unstructured content; never null
+     * @param placeOfService the place where what is told took place, such as a pharmacy, a
+     *                 hospital laboratory or a clinic; a value, or null when not stated
      */
     record Narrative(
             AnfStatement.Result timing,
             List<AnfValue> purpose,
-            String text) implements Circumstance {
+            String text,
+            AnfValue placeOfService) implements Circumstance {
 
         /**
          * Validates and defensively copies the narrative circumstance.
@@ -215,6 +244,17 @@ public sealed interface Circumstance
         public Narrative {
             Objects.requireNonNull(text, "text");
             purpose = (purpose == null) ? List.of() : List.copyOf(purpose);
+        }
+
+        /**
+         * A narrative that states no place of service.
+         *
+         * @param timing  when the narrative content applies
+         * @param purpose why it is recorded
+         * @param text    the unstructured content
+         */
+        public Narrative(AnfStatement.Result timing, List<AnfValue> purpose, String text) {
+            this(timing, purpose, text, null);
         }
     }
 

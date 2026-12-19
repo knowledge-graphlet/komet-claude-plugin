@@ -66,4 +66,74 @@ class AnfFeedbackTest {
         assertTrue(message.contains("priority:: belongs to a request, not a performance"), message);
         assertTrue(DecisionTreeFeedback.isFeedback(message), "a transcript knows the turn as Komet's");
     }
+
+    @Test
+    @DisplayName("A place of service is a field of a statement of any type, and takes a concept")
+    void aPlaceOfServiceBelongsToEveryType() {
+        String reply = """
+                ```anf type=performance id=perf-test
+                topic:: k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                place_of_service:: k:Pharmacy[Pharmacy] @id=264372000
+                ```
+
+                ```anf type=request id=req-test
+                topic:: k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                place_of_service:: k:Clinic[Clinic] @id=257585005
+                ```
+
+                ```anf type=narrative id=said
+                text:: "Advised to rest."
+                place_of_service:: k:Clinic[Clinic] @id=257585005
+                ```
+                """;
+        assertEquals(Optional.empty(), AnfFeedback.message(reply));
+
+        String words = """
+                ```anf type=performance id=perf-words
+                topic:: k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                place_of_service:: the pharmacy on Main Street
+                ```
+                """;
+        String message = AnfFeedback.message(words).orElseThrow();
+        assertTrue(message.contains("place_of_service:: takes a concept"), message);
+    }
+
+    @Test
+    @DisplayName("The key a request's location was written with is still a field, of any type")
+    void theEarlierKeyOfThePlaceOfServiceIsStillRead() {
+        String reply = """
+                ```anf type=request id=req-earlier
+                topic:: k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                location:: k:Clinic[Clinic] @id=257585005
+                ```
+
+                ```anf type=performance id=perf-earlier
+                topic:: k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                location:: k:Pharmacy[Pharmacy] @id=264372000
+                ```
+                """;
+        assertEquals(Optional.empty(), AnfFeedback.message(reply));
+    }
+
+    @Test
+    @DisplayName("A request names where on the body it is asked to be done, and no result")
+    void aRequestStatesABodySiteAndItsLaterality() {
+        String reply = """
+                ```anf type=request id=req-site
+                topic:: k:Puncture[Puncture of artery] @id=20570000
+                body_site:: k:BrachialArtery[Structure of brachial artery] @id=17137000
+                laterality:: k:Left[Left] @id=7771000
+                ```
+                """;
+        assertEquals(Optional.empty(), AnfFeedback.message(reply));
+
+        String withResult = """
+                ```anf type=request id=req-result
+                topic:: k:Puncture[Puncture of artery] @id=20570000
+                result:: [1,1] k:Presence[presence] @id=705057003
+                ```
+                """;
+        String message = AnfFeedback.message(withResult).orElseThrow();
+        assertTrue(message.contains("result:: belongs to a performance"), message);
+    }
 }

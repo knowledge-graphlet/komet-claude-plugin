@@ -72,9 +72,13 @@ Each statement is an envelope with exactly these parts:
     `repetition` (period start/duration and event separation/duration/frequency,
     each a measure), `conditionalTrigger` (condition concepts), `method`,
     `disposition` (active / on hold / cancelled / completed), `device`,
-    `location`, `specimenType`, `specimenSourceSite`.
+    `bodySite`, `laterality`, `specimenType`, `specimenSourceSite`.
   * **narrative** — `text` (the unstructured content).
-  * **shared** — `timing` (a measure) and `purpose` (concepts) on any kind.
+  * **shared** — `timing` (a measure), `purpose` (concepts) and `placeOfService`
+    (the place where the action was, or is to be, carried out: a concept for
+    a place, general such as a pharmacy, a hospital laboratory, a clinic or the
+    patient's home, or particular such as the laboratory of one named hospital;
+    never a part of the body, which is `bodySite`) on any kind.
   Every modifier is **one** grounded concept where present — these are
   *circumstance* attributes, never refinements folded into the topic.
 - **result / measure** — every result is an interval `[lowerBound, upperBound]`
@@ -173,7 +177,8 @@ information.
    grounded measure semantic; encode presence/absence on the Presence scale per
    the SWEC rule above.
 6. **Modifiers** — ground each present typed field (disposition, body site,
-   method, laterality, device, approach, specimen, priority, location, timing).
+   method, laterality, device, approach, specimen, priority, place of service,
+   timing).
    A statement has no status; leave the disposition out when the note does not
    say what became of the act.
 7. **Prerequisites** — lift conditions, timing constraints, and context into

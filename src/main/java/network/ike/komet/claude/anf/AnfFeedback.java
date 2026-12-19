@@ -31,7 +31,9 @@ import java.util.regex.Pattern;
  * What Komet tells the assistant about the {@code anf} blocks of a reply, as it does for decision
  * trees and complex concepts: read store-free against the grammar of {@link AnfAdoc}, a field the
  * grammar does not know, a concept field whose value is not a concept, a measure field that does
- * not start with an interval, and a field of the other statement type. Grounding is the surface's:
+ * not start with an interval, and a field of the other statement type. The place of service is a
+ * field of every type, under its key or the key it was written with before, and a body site with
+ * its laterality is a field of a performance and of a request. Grounding is the surface's:
  * whether an identifier is in the knowledge base is not checked here.
  */
 public final class AnfFeedback {
@@ -43,10 +45,10 @@ public final class AnfFeedback {
             "repetition_event_duration", "repetition_event_frequency");
     private static final Set<String> CONCEPTS = Set.of("topic", "subject_of_information", "subject_of_record", "author",
             "disposition", "status", "health_risk", "body_site", "method", "laterality", "device", "approach", "specimen_type",
-            "specimen_source_site", "participant", "priority", "location", "conditional_trigger", "purpose");
-    private static final Set<String> PERFORMANCE_ONLY = Set.of("result", "health_risk", "body_site", "laterality", "approach",
-            "normal_range");
-    private static final Set<String> REQUEST_ONLY = Set.of("requested_result", "priority", "location", "conditional_trigger",
+            "specimen_source_site", "participant", "priority", AnfAdoc.PLACE_OF_SERVICE,
+            AnfAdoc.PLACE_OF_SERVICE_FORMERLY, "conditional_trigger", "purpose");
+    private static final Set<String> PERFORMANCE_ONLY = Set.of("result", "health_risk", "approach", "normal_range");
+    private static final Set<String> REQUEST_ONLY = Set.of("requested_result", "priority", "conditional_trigger",
             "repetition_period_start", "repetition_period_duration", "repetition_event_separation",
             "repetition_event_duration", "repetition_event_frequency");
     private static final Pattern FIELD = Pattern.compile("^([a-z_]+)::\\s*(.*)$");

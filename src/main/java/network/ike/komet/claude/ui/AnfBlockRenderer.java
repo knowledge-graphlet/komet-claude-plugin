@@ -741,6 +741,10 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
                     if (r.requestedResult() != null) {
                         nodes.add(plain(result(r.requestedResult())));
                     }
+                    if (r.bodySite() != null) {
+                        nodes.add(muted("at"));
+                        nodes.add(value(r.bodySite()));
+                    }
                 }
                 case Circumstance.Narrative n -> {
                     Label quotation = muted("“" + n.text() + "”");

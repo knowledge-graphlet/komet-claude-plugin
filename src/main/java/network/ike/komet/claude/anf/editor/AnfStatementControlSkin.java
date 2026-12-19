@@ -499,7 +499,7 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
             case PURPOSE -> "The purpose is why it was done or is asked for.";
             case METHOD -> "The method is how the result was obtained.";
             case DEVICE -> "The device is what was used to do it.";
-            case BODY_SITE -> "The body site is where on the body it was done.";
+            case BODY_SITE -> "The body site is where on the body it was done or is asked to be done.";
             case LATERALITY -> "The laterality is which side of the body.";
             case APPROACH -> "The approach is the route taken to the site.";
             case SPECIMEN_TYPE -> "The specimen type is what kind of sample was examined.";
@@ -508,7 +508,7 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
             case HEALTH_RISK -> "The health risk is how the result bears on the subject's health.";
             case PRIORITY -> "The priority is how soon it is asked for.";
             case CONDITIONAL_TRIGGER -> "The conditional trigger is what must hold before the request applies.";
-            case LOCATION -> "The location is where it was done or is to be done.";
+            case PLACE_OF_SERVICE -> "The place of service is the place where it was done or is asked to be done: a general place, such as a pharmacy, a hospital laboratory, a clinic or the patient's home, or one particular place.";
             case PARTICIPANT -> "A participant is who took part in what was done.";
             case ASSOCIATED_STATEMENT -> "The association is how this statement stands to the other one.";
             default -> "Choose the concept for the " + lowerName(attribute) + ".";

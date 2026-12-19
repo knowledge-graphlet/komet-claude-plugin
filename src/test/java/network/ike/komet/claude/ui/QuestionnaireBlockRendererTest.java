@@ -36,6 +36,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -105,7 +106,15 @@ class QuestionnaireBlockRendererTest {
 
     /** The block drawn in a scene, every rewrite it asks for recorded. */
     private static Node drawn(String body, List<String> rewrites) {
+        return drawn(body, rewrites, null);
+    }
+
+    /** The block drawn in a scene, its questions about Complex Concepts expanded as given. */
+    private static Node drawn(String body, List<String> rewrites, UnaryOperator<QuestionnaireText.Form> expansions) {
         QuestionnaireBlockRenderer renderer = new QuestionnaireBlockRenderer(null, null, 13, new ProfileBlocks());
+        if (expansions != null) {
+            renderer.setExpansions(expansions);
+        }
         if (rewrites != null) {
             renderer.setRewriter((info, literal, newInfo, newLiteral) -> {
                 assertEquals(INFO, info);
@@ -173,6 +182,26 @@ class QuestionnaireBlockRendererTest {
         assertEquals(List.of("bleeding true false", "shock false false false",
                 "LOINC:LA33-6 | No code · states nothing",
                 "classification RadioButton false", "weight []", "clear true false"), seen);
+    }
+
+    @Test
+    void aNumberAlreadyAnsweredIsShownAndDrawingTheCardRewritesNothing() throws Exception {
+        List<String> rewrites = new ArrayList<>();
+        String answered = FORM.replace("""
+                  entry: "Body weight" id=weight
+                """, """
+                  entry: "Body weight" id=weight
+                    answer = 72.5
+                """);
+        assertTrue(answered.contains("answer = 72.5"), "the form has the number as its answer");
+        List<String> seen = onFx(() -> {
+            Node card = drawn(answered, rewrites);
+            TextField weight = node(card, "questionnaire-weight-number");
+            return List.of("weight [" + weight.getText() + "]", "clear " + node(card, "questionnaire-weight-clear").isVisible());
+        });
+
+        assertEquals(List.of("weight [72.5]", "clear true"), seen);
+        assertEquals(List.of(), rewrites, "a card that is only drawn changes no answer");
     }
 
     @Test
@@ -263,10 +292,13 @@ class QuestionnaireBlockRendererTest {
             found.add("notes " + card.lookupAll(".questionnaire-states-nothing").size());
             ((ToggleButton) node(card, "questionnaire-show-statements")).fire();
             found.add("notes " + card.lookupAll(".questionnaire-states-nothing").size());
+            // with every statement shown whole, an answer that states nothing still says so
+            ((ToggleButton) node(card, "questionnaire-show-whole")).fire();
+            found.add("notes " + card.lookupAll(".questionnaire-states-nothing").size());
             return found;
         });
 
-        assertEquals(List.of("notes 1", "notes 0", "notes 1"), seen);
+        assertEquals(List.of("notes 1", "notes 0", "notes 1", "notes 1"), seen);
     }
 
     @Test
@@ -289,5 +321,231 @@ class QuestionnaireBlockRendererTest {
         });
 
         assertEquals(List.of("mouse transparent true", "clear false"), seen);
+    }
+
+    /** One test asked about in three questions: what it found, the device it was run with, and the place, asked twice. */
+    private static final String ONE_TEST = """
+            form: "SARS-CoV-2 test"
+              entry: "Rapid antigen test" id=rapid-antigen
+                topic = k:Detection[Detection of SARS-CoV-2 antigen] @id=871553007
+                choice: "Detected"
+                  result = [1,1] k:Presence[presence] @id=705057003
+                choice: "Not done"
+              entry: "Which device was used?" id=device adds=rapid-antigen
+                choice: "Card"
+                  device = k:Card[BinaxNOW COVID-19 Ag Card] @id=9eae8bcb-085f-5f16-8f49-2cc123f3add1
+                choice: "Not recorded"
+              entry: "Where was it done?" id=place adds=rapid-antigen
+                choice: "Clinic"
+                  place_of_service = k:Clinic[Clinic] @id=257585005
+                choice: "Pharmacy"
+                  place_of_service = k:Pharmacy[Pharmacy] @id=264372000
+              entry: "Was it done at a pharmacy?" id=at-pharmacy adds=rapid-antigen
+                choice: "Yes"
+                  place_of_service = k:Pharmacy[Pharmacy] @id=264372000
+                choice: "No"
+            """;
+
+    /** What stands beneath an entry: the words of each sentence, with the class that says what kind it is. */
+    private static List<String> under(Node card, String entry) {
+        List<String> found = new ArrayList<>();
+        Node row = card.lookup("#questionnaire-entry-" + entry);
+        for (String kind : List.of("questionnaire-adds", "questionnaire-states-nothing", "questionnaire-disagrees",
+                "questionnaire-withheld", "questionnaire-unsettled", "questionnaire-follow-up-question")) {
+            for (Node each : row.lookupAll("." + kind)) {
+                if (each.isVisible() && each.getParent().isVisible()) {
+                    found.add(kind + ": " + ((Label) each).getText());
+                }
+            }
+        }
+        return found;
+    }
+
+    @Test
+    void anEntryThatAddsSaysWhatItsAnswerDoesInTheStatementOfTheEntryItNames() throws Exception {
+        List<String> rewrites = new ArrayList<>();
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(ONE_TEST, rewrites);
+            List<List<String>> found = new ArrayList<>();
+            // answered before the entry it adds to: nothing is written for it yet
+            ((ToggleButton) node(card, "questionnaire-device-card")).fire();
+            found.add(under(card, "device"));
+            // the named entry answered: the device is a field of its statement, and the row beneath the device says so
+            ((ToggleButton) node(card, "questionnaire-rapid-antigen-detected")).fire();
+            found.add(under(card, "device"));
+            // a choice with no fields adds nothing
+            ((ToggleButton) node(card, "questionnaire-device-not-recorded")).fire();
+            found.add(under(card, "device"));
+            // the named entry's answer states nothing: nothing is written for the adding answer
+            ((ToggleButton) node(card, "questionnaire-device-card")).fire();
+            ((ToggleButton) node(card, "questionnaire-rapid-antigen-not-done")).fire();
+            found.add(under(card, "device"));
+            // with the questions alone, an adding answer that stands says nothing
+            ((ToggleButton) node(card, "questionnaire-rapid-antigen-detected")).fire();
+            ((ToggleButton) node(card, "questionnaire-show-questions")).fire();
+            found.add(under(card, "device"));
+            return found;
+        });
+
+        assertEquals(List.of(
+                List.of("questionnaire-states-nothing: This answer adds to the statement of \u201cRapid antigen test\u201d, which is not"
+                        + " answered, so nothing is written for it yet."),
+                List.of("questionnaire-adds: In the statement of \u201cRapid antigen test\u201d: device: BinaxNOW COVID-19 Ag Card."),
+                List.of("questionnaire-states-nothing: This answer states nothing, so it adds nothing to the statement of"
+                        + " \u201cRapid antigen test\u201d."),
+                List.of("questionnaire-states-nothing: This answer adds to the statement of \u201cRapid antigen test\u201d, whose answer"
+                        + " states nothing, so nothing is written for it."),
+                List.of()), seen);
+        assertEquals(6, rewrites.size(), "each answer is written into the block's text, an adding entry's as any other's");
+        assertEquals(Optional.of("Card"), QuestionnaireText.parse(rewrites.getLast()).entry("device").orElseThrow().answer());
+    }
+
+    @Test
+    void twoAddingAnswersThatSetOneFieldDifferentlyAreMarkedInBothViews() throws Exception {
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(ONE_TEST, new ArrayList<>());
+            List<List<String>> found = new ArrayList<>();
+            ((ToggleButton) node(card, "questionnaire-rapid-antigen-detected")).fire();
+            ((ToggleButton) node(card, "questionnaire-place-clinic")).fire();
+            ((ToggleButton) node(card, "questionnaire-at-pharmacy-yes")).fire();
+            found.add(under(card, "place"));
+            found.add(under(card, "at-pharmacy"));
+            ((ToggleButton) node(card, "questionnaire-show-questions")).fire();
+            found.add(under(card, "place"));
+            // one of the two changed: they agree, and the mark is gone
+            ((ToggleButton) node(card, "questionnaire-show-statements")).fire();
+            ((ToggleButton) node(card, "questionnaire-place-pharmacy")).fire();
+            found.add(under(card, "place"));
+            found.add(under(card, "at-pharmacy"));
+            return found;
+        });
+
+        String place = "questionnaire-disagrees: \u26a0 This answer sets the place of service of the statement of \u201cRapid antigen test\u201d,"
+                + " and the answer to \u201cWas it done at a pharmacy?\u201d sets it to something else. It is left out of the statement"
+                + " until one of the two changes.";
+        assertEquals(List.of(
+                List.of(place),
+                List.of("questionnaire-disagrees: \u26a0 This answer sets the place of service of the statement of \u201cRapid antigen test\u201d,"
+                        + " and the answer to \u201cWhere was it done?\u201d sets it to something else. It is left out of the statement"
+                        + " until one of the two changes."),
+                List.of(place),
+                List.of("questionnaire-adds: In the statement of \u201cRapid antigen test\u201d: place of service: Pharmacy."),
+                List.of("questionnaire-adds: In the statement of \u201cRapid antigen test\u201d: place of service: Pharmacy.")), seen);
+    }
+
+    @Test
+    void aFieldTwoQuestionsCanSetIsAFindingOfTheForm() throws Exception {
+        List<String> seen = onFx(() -> {
+            Node card = drawn(ONE_TEST, new ArrayList<>());
+            return card.lookupAll(".questionnaire-finding").stream().map(each -> ((Label) each).getText()).toList();
+        });
+
+        assertEquals(List.of("\u2022 the entries place and at-pharmacy can both write the place of service of one statement, with different values:"
+                + " a field of a statement has one question that sets it"), seen);
+    }
+
+    @Test
+    void aStatementOfAnAnswerIsNamedByItsEntryAndThenItsOwnName() {
+        assertEquals("complications-classification", QuestionnaireBlockRenderer.statementName("complications", "classification", ""),
+                "the entry's own statement keeps the name it always had");
+        assertEquals("complications-classification-test",
+                QuestionnaireBlockRenderer.statementName("complications", "classification", "test"),
+                "a further statement of an answer, by the name it has within its choice");
+        assertEquals("classification-test", QuestionnaireBlockRenderer.statementName("", "classification", "test"));
+    }
+
+    @Test
+    void anAnswerThatStatesOnlyFurtherStatementsIsNotSaidToStateNothing() throws Exception {
+        String form = """
+                form: "Case classification"
+                  entry: "How was the case classified?" id=classification
+                    topic = k:Covid19[COVID-19] @id=840539006
+                    choice: "Probable case"
+                      statement: illness
+                        topic = k:Covid19[COVID-19] @id=840539006
+                        result = [0,1] k:Presence[presence] @id=705057003
+                    choice: "Not reported"
+                """;
+        List<String> rewrites = new ArrayList<>();
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(form, rewrites);
+            List<List<String>> found = new ArrayList<>();
+            ((ToggleButton) node(card, "questionnaire-classification-probable-case")).fire();
+            found.add(under(card, "classification"));
+            ((ToggleButton) node(card, "questionnaire-classification-not-reported")).fire();
+            found.add(under(card, "classification"));
+            return found;
+        });
+
+        // the further statement is stated as not determined, so a follow-up question asks about it
+        assertEquals(List.of(List.of("questionnaire-follow-up-question: COVID-19"),
+                List.of("questionnaire-states-nothing: This answer states nothing, so no statement is written for it.")), seen);
+        assertEquals(List.of(), QuestionnaireText.statementProblems(QuestionnaireText.parse(rewrites.getFirst())));
+    }
+
+    @Test
+    void anAnswerThatDoesNotSayWhichMemberAsksAFollowUpQuestionAboutEach() throws Exception {
+        String form = """
+                form: "Symptoms"
+                  entry: "Nausea, vomiting or diarrhea?" id=nvd
+                    topic = k:Nvd[Nausea, vomiting or diarrhea] @id=nvd
+                    choice: "Yes"
+                      result = [1,1] k:Presence[presence] @id=705057003
+                    choice: "No"
+                      result = [0,0] k:Presence[presence] @id=705057003
+                    choice: "Not asked"
+                """;
+        // what a knowledge base would specify for the question's Complex Concept: any of three, joined by OR
+        UnaryOperator<QuestionnaireText.Form> specified = read -> read.expanded(topic -> topic.contains("@id=nvd")
+                ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("nausea", "k:Nausea[Nausea] @id=422587007"),
+                        new QuestionnaireText.Member("vomiting", "k:Vomiting[Vomiting] @id=422400008"),
+                        new QuestionnaireText.Member("diarrhea", "k:Diarrhea[Diarrhea] @id=62315008")),
+                        QuestionnaireText.Unsafe.REFUSE))
+                : Optional.empty());
+        List<String> rewrites = new ArrayList<>();
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(form, rewrites, specified);
+            List<List<String>> found = new ArrayList<>();
+            ((ToggleButton) node(card, "questionnaire-nvd-yes")).fire();
+            found.add(under(card, "nvd"));
+            // a follow-up answer makes one member known
+            ((ToggleButton) node(card, "questionnaire-nvd-nausea-yes")).fire();
+            found.add(under(card, "nvd"));
+            found.add(List.of("nausea yes " + ((ToggleButton) node(card, "questionnaire-nvd-nausea-yes")).isSelected(),
+                    "clear nausea " + (card.lookup("#questionnaire-nvd-nausea-clear") != null),
+                    "clear vomiting " + (card.lookup("#questionnaire-nvd-vomiting-clear") != null)));
+            // Clear on the follow-up leaves the member not determined again
+            Node clear = node(card, "questionnaire-nvd-nausea-clear");
+            javafx.event.Event.fireEvent(clear, new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                    0, 0, 0, 0, javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, true,
+                    false, false, null));
+            found.add(under(card, "nvd"));
+            // another answer of the entry takes the follow-up answers away
+            ((ToggleButton) node(card, "questionnaire-nvd-vomiting-no")).fire();
+            ((ToggleButton) node(card, "questionnaire-nvd-no")).fire();
+            found.add(under(card, "nvd"));
+            ((ToggleButton) node(card, "questionnaire-nvd-not-asked")).fire();
+            found.add(under(card, "nvd"));
+            return found;
+        });
+
+        List<String> asked = List.of("questionnaire-unsettled: \u26a0 This answer says that at least one of Nausea, Vomiting or"
+                + " Diarrhea has this value, and not which one. Each is stated as not determined until its question here is"
+                + " answered.", "questionnaire-follow-up-question: Nausea", "questionnaire-follow-up-question: Vomiting",
+                "questionnaire-follow-up-question: Diarrhea");
+        assertEquals(asked, seen.get(0), "Yes does not say which of the three: the form says so and asks about each");
+        assertEquals(asked.subList(1, 4), seen.get(1), "one member is known to have the value, so the answer is no longer marked");
+        assertEquals(List.of("nausea yes true", "clear nausea true", "clear vomiting false"), seen.get(2));
+        assertEquals(asked, seen.get(3));
+        assertEquals(List.of(), seen.get(4), "No is stated of each member, and leaves nothing to ask");
+        assertEquals(1, seen.get(5).size(), "an answer with no value states nothing, as for any question");
+        assertTrue(seen.get(5).getFirst().startsWith("questionnaire-states-nothing: "), seen.get(5).getFirst());
+
+        assertEquals(6, rewrites.size(), "one rewrite for each answer given or taken away");
+        assertTrue(rewrites.get(1).contains("    answer = Yes\n    follow_up = nausea Yes\n"), rewrites.get(1));
+        assertFalse(rewrites.get(2).contains("follow_up"), rewrites.get(2));
+        assertTrue(rewrites.get(3).contains("    answer = Yes\n    follow_up = vomiting No\n"), rewrites.get(3));
+        assertTrue(rewrites.get(4).contains("    answer = No\n") && !rewrites.get(4).contains("follow_up"), rewrites.get(4));
     }
 }

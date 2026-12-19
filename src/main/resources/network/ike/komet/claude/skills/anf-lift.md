@@ -17,9 +17,10 @@ Lift clinical narrative into Analysis Normal Form: structured clinical statement
 - **Subject of information**: who or what the statement is about when that is not the patient (a family member, a fetus, a donor); left out otherwise. There is no "family history of X" or "fetal X" topic.
 - **Circumstance**, one kind only:
   - performance: result, disposition, health_risk, normal_range, body_site, method, laterality, device, approach, specimen_type, specimen_source_site;
-  - request: priority, requested_result, repetition, conditional_trigger, method, disposition, device, location, specimen_type, specimen_source_site;
+  - request: priority, requested_result, repetition, conditional_trigger, method, disposition, device, body_site, laterality, specimen_type, specimen_source_site;
   - narrative: text;
-  - any kind: timing, purpose.
+  - any kind: timing, purpose, place_of_service.
+- **Place of service** is the place where the action was, or is to be, carried out: on a performance where the action was done, on a request where it is asked to be done, on a narrative where what is told took place. It is a concept for a place, found by `search`: a general one, such as a pharmacy, a hospital laboratory, a clinic or the patient's home, or a particular one, such as the laboratory of one named hospital, when the knowledge base has it. It is never free text and never a part of the body, which is the body_site. Who did it, such as a named pharmacist or technician, is a participant, and the instrument or kit used is the device. Leave it out when the note does not say.
 - **Disposition** is what became of the act (a performance: not sought, sought but not obtained, in progress, performed; a request: active, on hold, cancelled, completed). A statement has no status. Leave it out when the note does not say.
 - **The note supplies** who the statement is about, who wrote it and when; a statement lifted from a note does not state them.
 - **Results and measures**: an interval with its measure semantic. A number without a measure semantic is not a result.

@@ -287,6 +287,11 @@ public abstract sealed class AnfAdaptor implements AnfStatement
         }
 
         @Override
+        public Optional<Attribute.ConceptReference> placeOfService() {
+            return childOf(AnfSemantic.PLACE_OF_SERVICE, Attribute.ConceptReference.class);
+        }
+
+        @Override
         public Optional<Attribute.Measure> result() {
             return childOf(AnfSemantic.RESULT, Attribute.Measure.class);
         }
@@ -364,6 +369,21 @@ public abstract sealed class AnfAdaptor implements AnfStatement
         }
 
         @Override
+        public Optional<Attribute.ConceptReference> placeOfService() {
+            return childOf(AnfSemantic.PLACE_OF_SERVICE, Attribute.ConceptReference.class);
+        }
+
+        @Override
+        public Optional<Attribute.ConceptReference> bodySite() {
+            return childOf(AnfSemantic.BODY_SITE, Attribute.ConceptReference.class);
+        }
+
+        @Override
+        public Optional<Attribute.ConceptReference> laterality() {
+            return childOf(AnfSemantic.LATERALITY, Attribute.ConceptReference.class);
+        }
+
+        @Override
         public Optional<Attribute.ConceptReference> priority() {
             return childOf(AnfSemantic.PRIORITY, Attribute.ConceptReference.class);
         }
@@ -404,11 +424,6 @@ public abstract sealed class AnfAdaptor implements AnfStatement
         }
 
         @Override
-        public Optional<Attribute.ConceptReference> location() {
-            return childOf(AnfSemantic.LOCATION, Attribute.ConceptReference.class);
-        }
-
-        @Override
         public Optional<Attribute.ConceptReference> specimenType() {
             return childOf(AnfSemantic.SPECIMEN_TYPE, Attribute.ConceptReference.class);
         }
@@ -433,6 +448,11 @@ public abstract sealed class AnfAdaptor implements AnfStatement
         @Override
         public ImmutableList<Attribute.Expression> purposes() {
             return childrenOf(AnfSemantic.PURPOSE, Attribute.Expression.class);
+        }
+
+        @Override
+        public Optional<Attribute.ConceptReference> placeOfService() {
+            return childOf(AnfSemantic.PLACE_OF_SERVICE, Attribute.ConceptReference.class);
         }
 
         @Override

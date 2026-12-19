@@ -230,6 +230,7 @@ public final class AnfTools {
                         parseConceptValue(map(in, "approach"), v, unresolved),
                         parseConceptValue(map(in, "specimen_type"), v, unresolved),
                         parseConceptValue(map(in, "specimen_source_site"), v, unresolved),
+                        parseConceptValue(placeOfService(in), v, unresolved),
                         List.of());
                 case REQUEST -> new Circumstance.Request(
                         parseMeasure(map(in, "timing"), v, unresolved),
@@ -241,14 +242,17 @@ public final class AnfTools {
                         parseConceptValue(map(in, "method"), v, unresolved),
                         parseConceptValue(disposition, v, unresolved),
                         parseConceptValue(map(in, "device"), v, unresolved),
-                        parseConceptValue(map(in, "location"), v, unresolved),
+                        parseConceptValue(map(in, "body_site"), v, unresolved),
+                        parseConceptValue(map(in, "laterality"), v, unresolved),
+                        parseConceptValue(placeOfService(in), v, unresolved),
                         parseConceptValue(map(in, "specimen_type"), v, unresolved),
                         parseConceptValue(map(in, "specimen_source_site"), v, unresolved),
                         List.of());
                 case NARRATIVE -> new Circumstance.Narrative(
                         parseMeasure(map(in, "timing"), v, unresolved),
                         parseConceptValueList(list(in, "purpose"), v, unresolved),
-                        textOf(str(in, "text")));
+                        textOf(str(in, "text")),
+                        parseConceptValue(placeOfService(in), v, unresolved));
             };
 
             if (!unresolved.isEmpty()) {
@@ -421,12 +425,21 @@ public final class AnfTools {
         }
     }
 
+    /**
+     * The place of service of an {@code emit_anf} input: under its key, or under the key it had
+     * while it was a request's location, so an input written the earlier way loses nothing.
+     */
+    private static Map<String, Object> placeOfService(Map<String, Object> in) {
+        Map<String, Object> place = map(in, AnfAdoc.PLACE_OF_SERVICE);
+        return place != null ? place : map(in, AnfAdoc.PLACE_OF_SERVICE_FORMERLY);
+    }
+
     // ── Cross-field circumstance guard ───────────────────────────────────────
 
     private static final Set<String> PERFORMANCE_ONLY =
-            Set.of("status", "result", "health_risk", "normal_range", "body_site", "laterality", "approach");
+            Set.of("status", "result", "health_risk", "normal_range", "approach");
     private static final Set<String> REQUEST_ONLY =
-            Set.of("priority", "requested_result", "repetition", "conditional_trigger", "location");
+            Set.of("priority", "requested_result", "repetition", "conditional_trigger");
     private static final Set<String> NARRATIVE_ONLY = Set.of("text");
 
     /**
@@ -578,12 +591,13 @@ public final class AnfTools {
                             "type", "string",
                             "enum", List.of("performance", "request", "narrative"),
                             "description", "Direction of fit. Fill the fields for this kind: performance uses "
-                                    + "result/disposition/health_risk/normal_range/body_site/laterality/approach; "
-                                    + "request uses priority/requested_result/repetition/conditional_trigger/"
-                                    + "location; both use method/device/disposition/specimen_type/"
-                                    + "specimen_source_site; narrative uses text. timing and purpose apply to any "
-                                    + "kind. Do not mix fields across kinds. The note supplies who the statement "
-                                    + "is about, who wrote it and when: do not state them."),
+                                    + "result/disposition/health_risk/normal_range/approach; "
+                                    + "request uses priority/requested_result/repetition/conditional_trigger; "
+                                    + "both use method/device/disposition/body_site/laterality/specimen_type/"
+                                    + "specimen_source_site; narrative uses text. timing, purpose and "
+                                    + AnfAdoc.PLACE_OF_SERVICE + " apply to any kind. Do not mix fields across kinds. "
+                                    + "The note supplies who the statement is about, who wrote it and when: do not "
+                                    + "state them."),
                     "topic", conceptValueSchema("The clinical topic — exactly one pre-coordinated concept, with no "
                             + "polarity (that is the result), no subject (that is subject_of_information), and no "
                             + "timing or status (those are separate fields). Never compose a focus plus "
@@ -606,16 +620,25 @@ public final class AnfTools {
                             + "(e.g. low, high, critically high)."),
                     "normal_range", measureSchema("Performance. The reference range of normal values for the "
                             + "determination."),
-                    "body_site", conceptValueSchema("Performance. The anatomical location."),
+                    "body_site", conceptValueSchema("Performance or request. The part of the body where it "
+                            + "was done or is asked to be done."),
                     "method", conceptValueSchema("Performance or request. How the determination is made or the "
                             + "request carried out."),
-                    "laterality", conceptValueSchema("Performance. Left, right, or bilateral."),
+                    "laterality", conceptValueSchema("Performance or request. Left, right, or bilateral."),
                     "device", conceptValueSchema("Performance or request. The instrument used or to use."),
                     "approach", conceptValueSchema("Performance. The surgical approach or access route."),
                     "specimen_type", conceptValueSchema("Performance or request. The kind of specimen."),
                     "specimen_source_site", conceptValueSchema("Performance or request. Where the specimen came "
                             + "from or is to come from."),
-                    "location", conceptValueSchema("Request. Where the request is to be carried out."),
+                    AnfAdoc.PLACE_OF_SERVICE, conceptValueSchema("Optional (any kind). The place of service: "
+                            + "the place where the action was, or is to be, carried out. On a performance "
+                            + "it is where the action was done; on a request, where it is asked to be done; on a "
+                            + "narrative, where what is told took place. A concept for a place: a general one, "
+                            + "such as a pharmacy, a hospital laboratory, a clinic or the patient's home, or a "
+                            + "particular one, such as the laboratory of one named hospital, when the knowledge "
+                            + "base has it; never free text and never a part of the body (that is body_site). "
+                            + "Who did it, such as a named pharmacist or technician, is a participant, and the "
+                            + "instrument or kit used is the device."),
                     "priority", conceptValueSchema("Request. routine / urgent / stat."),
                     "requested_result", measureSchema("Request. The result sought."),
                     "repetition", obj("type", "object",

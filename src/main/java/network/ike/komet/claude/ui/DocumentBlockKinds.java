@@ -544,7 +544,7 @@ public final class DocumentBlockKinds {
             return Optional.of(Skeleton.listing("[questionnaire, id=new-questionnaire]", body, true));
         }
 
-        /** The statements the answers state: one for each answered entry whose answer states one. */
+        /** The statements the answers state: each answered entry's own, and each further statement of its answer. */
         @Override
         public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             if (source.content().isBlank()) {

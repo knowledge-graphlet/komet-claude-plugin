@@ -215,6 +215,55 @@ class AnfExpressionBuilderTest {
     }
 
     @Test
+    void everyCircumstanceAdmitsOnePlaceOfServiceAndNothingElseDoes() {
+        for (AnfSemantic parent : AnfSemantic.values()) {
+            assertEquals(parent.isCircumstance() ? AnfSemantic.Cardinality.ONE : AnfSemantic.Cardinality.NONE,
+                    parent.admits(AnfSemantic.PLACE_OF_SERVICE), parent.name());
+        }
+        for (dev.ikm.tinkar.terms.ConceptFacade kind : List.<dev.ikm.tinkar.terms.ConceptFacade>of(
+                IkeConcept.PERFORMANCE_CIRCUMSTANCE, IkeConcept.REQUEST_CIRCUMSTANCE, IkeConcept.NARRATIVE_CIRCUMSTANCE)) {
+            AnfExpressionBuilder builder = new AnfExpressionBuilder(kind);
+            Circumstance circumstance = builder.circumstance();
+            builder.conceptReference(circumstance, AnfSemantic.PLACE_OF_SERVICE, concept("Clinic"));
+            assertEquals(concept("Clinic").nid(), circumstance.placeOfService().orElseThrow().concept().orElseThrow().nid(),
+                    kind.description());
+            AnfRefusal second = assertThrows(AnfRefusal.class,
+                    () -> builder.conceptReference(circumstance, AnfSemantic.PLACE_OF_SERVICE, concept("Hospital")));
+            assertTrue(second.getMessage().contains("at most one"), second.getMessage());
+        }
+        AnfExpressionBuilder builder = performance();
+        AnfRefusal inTheContext = assertThrows(AnfRefusal.class,
+                () -> builder.conceptReference(builder.context(), AnfSemantic.PLACE_OF_SERVICE, concept("Clinic")));
+        assertTrue(inTheContext.getMessage().contains("does not sit under"), inTheContext.getMessage());
+        assertTrue(inTheContext.getMessage().contains("ANF place of service"),
+                "a message names the attribute as Komet names it: " + inTheContext.getMessage());
+        assertEquals(IkeConcept.ANF_LOCATION.nid(), AnfSemantic.PLACE_OF_SERVICE.nid,
+                "the meaning is the concept a request's location had, so a stored statement reads unchanged");
+    }
+
+    @Test
+    void aRequestAdmitsABodySiteAndItsLateralityAsAPerformanceDoesAndANarrativeDoesNot() {
+        for (AnfSemantic site : List.of(AnfSemantic.BODY_SITE, AnfSemantic.LATERALITY)) {
+            assertEquals(AnfSemantic.Cardinality.ONE, AnfSemantic.PERFORMANCE.admits(site), site.name());
+            assertEquals(AnfSemantic.Cardinality.ONE, AnfSemantic.REQUEST.admits(site), site.name());
+            assertEquals(AnfSemantic.Cardinality.NONE, AnfSemantic.NARRATIVE.admits(site), site.name());
+        }
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.REQUEST_CIRCUMSTANCE);
+        Circumstance.Request request = (Circumstance.Request) builder.circumstance();
+        builder.conceptReference(request, AnfSemantic.BODY_SITE, concept("Brachial artery"));
+        builder.conceptReference(request, AnfSemantic.LATERALITY, concept("Left"));
+        assertEquals(concept("Brachial artery").nid(), request.bodySite().orElseThrow().concept().orElseThrow().nid());
+        assertEquals(concept("Left").nid(), request.laterality().orElseThrow().concept().orElseThrow().nid());
+        AnfRefusal second = assertThrows(AnfRefusal.class,
+                () -> builder.conceptReference(request, AnfSemantic.BODY_SITE, concept("Radial artery")));
+        assertTrue(second.getMessage().contains("at most one"), second.getMessage());
+        AnfExpressionBuilder told = new AnfExpressionBuilder(IkeConcept.NARRATIVE_CIRCUMSTANCE);
+        AnfRefusal narrative = assertThrows(AnfRefusal.class,
+                () -> told.conceptReference(told.circumstance(), AnfSemantic.BODY_SITE, concept("Arm")));
+        assertTrue(narrative.getMessage().contains("does not sit under"), narrative.getMessage());
+    }
+
+    @Test
     void aSecondOfASingularAttributeIsRefusedWhileRepeatableOnesAreNot() {
         AnfExpressionBuilder builder = performance();
         Circumstance circumstance = builder.circumstance();
@@ -266,6 +315,18 @@ class AnfExpressionBuilderTest {
         Circumstance.Narrative narrative = (Circumstance.Narrative) builder.circumstance();
         AnfRefusal refusal = assertThrows(AnfRefusal.class, () -> builder.narrativeText(narrative, "   "));
         assertTrue(refusal.getMessage().contains("not blank"), refusal.getMessage());
+    }
+
+    @Test
+    void anExpandedPrerequisitesStatementNamesItsFocusStatementAsAPrecondition() {
+        AnfExpressionBuilder builder = performance();
+        EntityProxy.Semantic focus = anotherStatement();
+        Attribute.AssociatedStatement association = builder.associatedStatement(focus, IkeConcept.PRECONDITION_ASSOCIATION);
+        assertEquals(focus.nid(), association.statement().orElseThrow().nid());
+        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
+        assertEquals(1, builder.build().root().associatedStatements().size());
+        assertThrows(AnfRefusal.class, () -> builder.associatedStatement(focus, IkeConcept.FOCUSED_EXPANSION),
+                "a concept of the Complex Concept model that is no association is refused");
     }
 
     @Test

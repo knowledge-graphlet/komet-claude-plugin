@@ -71,6 +71,13 @@ public final class AnfExpressionBuilder {
             IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_CONTRADICTS, IkeConcept.STATEMENT_REPLICATES,
             IkeConcept.STATEMENT_OVERRULES, IkeConcept.STATEMENT_AMENDS);
 
+    /**
+     * The association an expanded prerequisite's statement has to its focus statement, as the
+     * specification of a Complex Concept gives it: recorded as it stands, on the prerequisite's
+     * statement (ike-lab-documents topic {@code anf-cif-expansion}).
+     */
+    private static final List<ConceptFacade> EXPANSION_ASSOCIATIONS = List.of(IkeConcept.PRECONDITION_ASSOCIATION);
+
     /** The inverse association types, each refused in favour of its canonical form on the other statement. */
     private static final Map<ConceptFacade, ConceptFacade> INVERSE_ASSOCIATIONS = Map.of(
             IkeConcept.STATEMENT_COMPOSED_OF, IkeConcept.STATEMENT_COMPOSES,
@@ -462,7 +469,8 @@ public final class AnfExpressionBuilder {
      * direction.
      *
      * @param statement       the other statement's semantic
-     * @param associationType a statement association concept
+     * @param associationType a statement association concept, or the precondition association an
+     *                        expanded prerequisite's statement has to its focus statement
      * @return the attribute
      * @throws AnfRefusal if the type is not a statement association, or is an inverse: the
      *                    refusal names the canonical type to record on the other statement
@@ -922,6 +930,11 @@ public final class AnfExpressionBuilder {
         }
         for (ConceptFacade canonical : CANONICAL_ASSOCIATIONS) {
             if (canonical.nid() == associationType.nid()) {
+                return;
+            }
+        }
+        for (ConceptFacade expansion : EXPANSION_ASSOCIATIONS) {
+            if (expansion.nid() == associationType.nid()) {
                 return;
             }
         }

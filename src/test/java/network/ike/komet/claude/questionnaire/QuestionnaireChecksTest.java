@@ -106,4 +106,55 @@ class QuestionnaireChecksTest {
                 new Asked("gastrointestinal-hemorrhage", "Gastrointestinal hemorrhage", GI_HEMORRHAGE, Optional.empty())), asked,
                 "the entries whose topics the knowledge base lacks are left out");
     }
+
+    @Test
+    void aFurtherStatementOfAnAnswerTakesPartUnderTheNameOfItsTopic() {
+        QuestionnaireText.Form unanswered = QuestionnaireText.parse(QuestionnaireTextTest.SEVERAL);
+        QuestionnaireText.Form form = QuestionnaireText.parse(QuestionnaireText.withAnswer(QuestionnaireTextTest.SEVERAL,
+                unanswered.entry("classification").orElseThrow(), Optional.of("Lab-confirmed case")));
+
+        List<Asked> asked = QuestionnaireChecks.asked(form, identifier -> switch (identifier) {
+            case "840539006" -> OptionalLong.of(SHOCK);
+            case "871562009" -> OptionalLong.of(BLEEDING);
+            default -> OptionalLong.empty();
+        });
+
+        assertEquals(List.of(new Asked("classification", "How was the case classified?", SHOCK, Optional.of(Presence.PRESENT)),
+                new Asked("classification", "Detection of SARS-CoV-2", BLEEDING, Optional.of(Presence.PRESENT))), asked,
+                "the entry's own statement, then the further one, which stands beneath the same entry");
+    }
+
+    @Test
+    void eachMemberAnExpandedAnswerIsStatedOfTakesPartUnderItsOwnName() {
+        QuestionnaireText.Form unanswered = QuestionnaireText.parse(QuestionnaireTextTest.COMPLEX);
+        QuestionnaireText.Form form = QuestionnaireText.parse(QuestionnaireText.withAnswer(QuestionnaireTextTest.COMPLEX,
+                unanswered.entry("nvd").orElseThrow(), Optional.of("No"))).expanded(topic -> topic.contains("@id=nvd")
+                ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("nausea", "k:Nausea[Nausea] @id=422587007"),
+                        new QuestionnaireText.Member("vomiting", "k:Vomiting[Vomiting] @id=422400008")),
+                        QuestionnaireText.Unsafe.REFUSE))
+                : Optional.empty());
+
+        List<Asked> asked = QuestionnaireChecks.asked(form, identifier -> switch (identifier) {
+            case "422587007" -> OptionalLong.of(BLEEDING);
+            case "422400008" -> OptionalLong.of(SHOCK);
+            default -> OptionalLong.empty();
+        });
+
+        assertEquals(List.of(new Asked("nvd", "Nausea", BLEEDING, Optional.of(Presence.ABSENT)),
+                new Asked("nvd", "Vomiting", SHOCK, Optional.of(Presence.ABSENT))), asked,
+                "the Complex Concept is no statement's topic: its members are, each with the answer's value");
+    }
+
+    @Test
+    void theStatementsOfOneAnswerAreNotSaidToFollowFromEachOtherAndMayDisagree() {
+        Asked whole = new Asked("one", "Bleeding", BLEEDING, Optional.empty());
+        Asked part = new Asked("one", "Gastrointestinal hemorrhage", GI_HEMORRHAGE, Optional.of(Presence.PRESENT));
+        assertTrue(QuestionnaireChecks.notes(List.of(whole, part), HIERARCHY).isEmpty(),
+                "one answer said both, so neither follows from the other");
+
+        Asked absent = new Asked("one", "Bleeding", BLEEDING, Optional.of(Presence.ABSENT));
+        assertEquals(2, QuestionnaireChecks.notes(List.of(absent, part), HIERARCHY).size(),
+                "a choice that states a kind present and its parent absent is marked, as two entries would be");
+    }
 }

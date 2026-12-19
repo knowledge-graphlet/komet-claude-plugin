@@ -117,7 +117,8 @@ class AnfProjectionTest {
                         new AnfStatement.Result(118.0, 118.0, true, true, grounded(concept("mmHg")), 1.0),
                         null, null, grounded(concept("Left arm")), null, null,
                         grounded(concept("Sphygmomanometer")), grounded(concept("Percutaneous")),
-                        grounded(concept("Blood")), grounded(concept("Left arm")), List.of(nurse)),
+                        grounded(concept("Blood")), grounded(concept("Left arm")),
+                        grounded(concept("Community pharmacy")), List.of(nurse)),
                 patient, List.of(author),
                 measure(1700000000.0, 1700000000.0, true, true, grounded(concept("Epoch seconds"))));
     }
@@ -128,6 +129,7 @@ class AnfProjectionTest {
                 null,
                 new Circumstance.Request(null, List.of(), grounded(concept("Routine")), null, null, List.of(),
                         null, grounded(concept("Active")), grounded(concept("Glucometer")),
+                        grounded(concept("Finger")), grounded(concept("Left")),
                         grounded(concept("Clinic")), grounded(concept("Blood")), grounded(concept("Finger")),
                         List.of(new AnfStatement.Participant(grounded(concept("Nurse Example")),
                                 grounded(concept("Performer"))))));
@@ -138,11 +140,19 @@ class AnfProjectionTest {
                 new Circumstance.Narrative(null, List.of(), "Patient reports feeling well, \"no complaints\"."));
     }
 
+    /** A narrative that says where it was said: the one field beside its text, timing and purpose. */
+    private static AnfStatement narrativeAtAPlace() {
+        return new AnfStatement(AnfStatement.Type.NARRATIVE, null, null,
+                new Circumstance.Narrative(null, List.of(), "The pharmacist advised taking it with food.",
+                        grounded(concept("Community pharmacy"))));
+    }
+
     // ── Both directions ───────────────────────────────────────────────────────
 
     @Test
     void aRecordWrittenThroughTheBuilderReadsBackEqual() {
-        for (AnfStatement statement : List.of(performance(), request(), narrative(), everyAxis(), fullRequest())) {
+        for (AnfStatement statement : List.of(performance(), request(), narrative(), everyAxis(), fullRequest(),
+                narrativeAtAPlace())) {
             DiTreeEntity tree = AnfProjection.toTree(statement);
             assertEquals(statement, AnfProjection.fromTree(tree, AnfTestStore.grounding()), statement.statementType().name());
             assertEquals(statement, AnfProjection.through(statement, AnfTestStore.grounding()));
@@ -169,6 +179,101 @@ class AnfProjectionTest {
         assertInstanceOf(AnfProvisional.Clarification.class, performance.laterality().orElseThrow().provisional().orElseThrow());
         assertEquals(2, performance.purposes().size());
         assertInstanceOf(AnfProvisional.Candidate.class, performance.purposes().get(1).provisional().orElseThrow());
+    }
+
+    // ── The place of service, a field of every kind ───────────────────────────
+
+    @Test
+    void aPlaceOfServiceSitsUnderTheCircumstanceOfEveryKind() {
+        for (AnfStatement statement : List.of(everyAxis(), fullRequest(), narrativeAtAPlace())) {
+            Root root = AnfExpression.from(AnfProjection.toTree(statement)).root();
+            Attribute.ConceptReference place = root.circumstance().orElseThrow().placeOfService().orElseThrow();
+            assertEquals(AnfSemantic.PLACE_OF_SERVICE, place.semantic(), statement.statementType().name());
+            assertEquals(statement.circumstance().placeOfService(), AnfProjection.fromTree(AnfProjection.toTree(statement),
+                    AnfTestStore.grounding()).circumstance().placeOfService(), statement.statementType().name());
+        }
+        Root pharmacy = AnfExpression.from(AnfProjection.toTree(everyAxis())).root();
+        assertEquals(concept("Community pharmacy").nid(),
+                pharmacy.circumstance().orElseThrow().placeOfService().orElseThrow().concept().orElseThrow().nid());
+    }
+
+    @Test
+    void aStatementThatStatesNoPlaceOfServiceHasNoneInItsTreeOrItsBlock() {
+        for (AnfStatement statement : List.of(performance(), request(), narrative())) {
+            DiTreeEntity tree = AnfProjection.toTree(statement);
+            assertTrue(AnfExpression.from(tree).root().circumstance().orElseThrow().placeOfService().isEmpty(),
+                    statement.statementType().name());
+            for (int i = 0; i < tree.vertexMap().size(); i++) {
+                assertTrue(tree.vertex(i).getMeaningNid() != AnfSemantic.PLACE_OF_SERVICE.nid,
+                        "no vertex is added for a field that is not stated");
+            }
+            assertTrue(!AnfAdoc.toAdoc(statement).contains("place_of_service::"), AnfAdoc.toAdoc(statement));
+            assertTrue(!AnfAdoc.toAdoc(statement).contains("location::"), AnfAdoc.toAdoc(statement));
+            assertEquals(null, AnfProjection.fromTree(tree, AnfTestStore.grounding()).circumstance().placeOfService());
+        }
+    }
+
+    @Test
+    void aPlaceOfServiceWithNoConceptYetIsKeptAsItsWords() {
+        AnfValue.Candidate ward = new AnfValue.Candidate("the infusion suite", "Infusion suite", List.of(),
+                AnfValue.Disposition.PENDING);
+        AnfStatement statement = new AnfStatement(AnfStatement.Type.PERFORMANCE, grounded(concept("Infusion")), null,
+                new Circumstance.Performance(null, List.of(), null, null, null, null, null, null, null,
+                        null, null, null, null, ward, List.of()));
+        AnfStatement back = AnfProjection.through(statement, AnfTestStore.grounding());
+        assertEquals(statement, back);
+        Root root = AnfExpression.from(AnfProjection.toTree(statement)).root();
+        assertInstanceOf(AnfProvisional.Candidate.class,
+                root.circumstance().orElseThrow().placeOfService().orElseThrow().provisional().orElseThrow());
+        assertEquals(back, AnfAdoc.parse(AnfAdoc.toAdoc(back), AnfTestStore.resolver()));
+    }
+
+    @Test
+    void aBlockOfAnyTypeReadsItsPlaceOfServiceUnderItsKeyOrTheEarlierOne() {
+        String pharmacy = network.ike.komet.claude.block.Tokens.concept("Community pharmacy",
+                grounded(concept("Community pharmacy")).publicId());
+        String topic = "topic:: " + network.ike.komet.claude.block.Tokens.concept("Heart rate",
+                grounded(concept("Heart rate")).publicId()) + "\n";
+        for (String key : List.of(AnfAdoc.PLACE_OF_SERVICE, AnfAdoc.PLACE_OF_SERVICE_FORMERLY)) {
+            String place = key + ":: " + pharmacy;
+            String performance = "[anf,type=performance]\n--\n" + topic + place + "\n--\n";
+            String request = "[anf,type=request]\n--\n" + topic + place + "\n--\n";
+            String narrative = "[anf,type=narrative]\n--\ntext:: \"Advised to rest.\"\n" + place + "\n--\n";
+            for (String block : List.of(performance, request, narrative)) {
+                AnfStatement read = AnfAdoc.parse(block, AnfTestStore.resolver());
+                assertEquals(grounded(concept("Community pharmacy")), read.circumstance().placeOfService(), block);
+                // whichever key it was read under, it is written under the one key
+                String written = AnfAdoc.toAdoc(read);
+                assertTrue(written.contains("place_of_service:: "), written);
+                assertTrue(!written.contains("\nlocation:: "), written);
+            }
+        }
+        assertEquals("place_of_service", AnfAdoc.PLACE_OF_SERVICE);
+    }
+
+    @Test
+    void aRequestKeepsItsBodySiteAndLateralityThroughTheTreeAndTheBlock() {
+        AnfStatement statement = fullRequest();
+        Circumstance.Request request = (Circumstance.Request) statement.circumstance();
+        assertEquals(grounded(concept("Finger")), request.bodySite());
+        assertEquals(grounded(concept("Left")), request.laterality());
+        var stored = (network.ike.komet.claude.anf.model.AnfStatement.Circumstance.Request)
+                AnfExpression.from(AnfProjection.toTree(statement)).root().circumstance().orElseThrow();
+        assertEquals(concept("Finger").nid(), stored.bodySite().orElseThrow().concept().orElseThrow().nid());
+        assertEquals(concept("Left").nid(), stored.laterality().orElseThrow().concept().orElseThrow().nid());
+        AnfStatement back = AnfProjection.through(statement, AnfTestStore.grounding());
+        assertEquals(statement, back);
+        String block = AnfAdoc.toAdoc(back);
+        assertTrue(block.contains("\nbody_site:: "), block);
+        assertTrue(block.contains("\nlaterality:: "), block);
+        assertEquals(back, AnfAdoc.parse(block, AnfTestStore.resolver()));
+        // a request that names no site has no vertex and no line for one
+        AnfStatement plain = request();
+        assertTrue(!AnfAdoc.toAdoc(plain).contains("body_site::"), AnfAdoc.toAdoc(plain));
+        var plainStored = (network.ike.komet.claude.anf.model.AnfStatement.Circumstance.Request)
+                AnfExpression.from(AnfProjection.toTree(plain)).root().circumstance().orElseThrow();
+        assertTrue(plainStored.bodySite().isEmpty());
+        assertTrue(plainStored.laterality().isEmpty());
     }
 
     @Test
@@ -252,7 +357,8 @@ class AnfProjectionTest {
 
     @Test
     void theAnfBlockRoundTripsTheRecordTheTreeGivesBack() {
-        for (AnfStatement statement : List.of(performance(), request(), narrative(), everyAxis(), fullRequest())) {
+        for (AnfStatement statement : List.of(performance(), request(), narrative(), everyAxis(), fullRequest(),
+                narrativeAtAPlace())) {
             AnfStatement fromTree = AnfProjection.through(statement, AnfTestStore.grounding());
             String block = AnfAdoc.toAdoc(fromTree);
             AnfStatement parsed = AnfAdoc.parse(block, AnfTestStore.resolver());

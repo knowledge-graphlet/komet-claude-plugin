@@ -215,13 +215,13 @@ class AnfFixtureTest {
         switch (statement.circumstance()) {
             case Circumstance.Performance p -> {
                 values.addAll(present(p.disposition(), p.healthRisk(), p.bodySite(), p.method(), p.laterality(),
-                        p.device(), p.approach(), p.specimenType(), p.specimenSourceSite()));
+                        p.device(), p.approach(), p.specimenType(), p.specimenSourceSite(), p.placeOfService()));
                 values.addAll(p.purpose());
                 results.addAll(present(p.timing(), p.result(), p.normalRange()));
             }
             case Circumstance.Request r -> {
-                values.addAll(present(r.priority(), r.method(), r.disposition(), r.device(), r.location(),
-                        r.specimenType(), r.specimenSourceSite()));
+                values.addAll(present(r.priority(), r.method(), r.disposition(), r.device(), r.bodySite(),
+                        r.laterality(), r.placeOfService(), r.specimenType(), r.specimenSourceSite()));
                 values.addAll(r.purpose());
                 values.addAll(r.conditionalTrigger());
                 results.addAll(present(r.timing(), r.requestedResult()));
@@ -232,6 +232,7 @@ class AnfFixtureTest {
                 }
             }
             case Circumstance.Narrative n -> {
+                values.addAll(present(n.placeOfService()));
                 values.addAll(n.purpose());
                 results.addAll(present(n.timing()));
             }

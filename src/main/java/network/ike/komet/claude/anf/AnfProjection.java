@@ -146,6 +146,7 @@ public final class AnfProjection {
                 conceptAttribute(builder, performance, AnfSemantic.APPROACH, p.approach());
                 conceptAttribute(builder, performance, AnfSemantic.SPECIMEN_TYPE, p.specimenType());
                 conceptAttribute(builder, performance, AnfSemantic.SPECIMEN_SOURCE_SITE, p.specimenSourceSite());
+                conceptAttribute(builder, performance, AnfSemantic.PLACE_OF_SERVICE, p.placeOfService());
                 for (AnfStatement.Participant participant : p.participants()) {
                     participantAttribute(builder, performance, AnfSemantic.PARTICIPANT, participant);
                 }
@@ -173,7 +174,9 @@ public final class AnfProjection {
                 conceptAttribute(builder, request, AnfSemantic.METHOD, r.method());
                 conceptAttribute(builder, request, AnfSemantic.DISPOSITION, r.disposition());
                 conceptAttribute(builder, request, AnfSemantic.DEVICE, r.device());
-                conceptAttribute(builder, request, AnfSemantic.LOCATION, r.location());
+                conceptAttribute(builder, request, AnfSemantic.BODY_SITE, r.bodySite());
+                conceptAttribute(builder, request, AnfSemantic.LATERALITY, r.laterality());
+                conceptAttribute(builder, request, AnfSemantic.PLACE_OF_SERVICE, r.placeOfService());
                 conceptAttribute(builder, request, AnfSemantic.SPECIMEN_TYPE, r.specimenType());
                 conceptAttribute(builder, request, AnfSemantic.SPECIMEN_SOURCE_SITE, r.specimenSourceSite());
                 for (AnfStatement.Participant participant : r.participants()) {
@@ -188,6 +191,7 @@ public final class AnfProjection {
                     expressionAttribute(builder, narrative, AnfSemantic.PURPOSE, purpose);
                 }
                 builder.narrativeText(narrative, n.text());
+                conceptAttribute(builder, narrative, AnfSemantic.PLACE_OF_SERVICE, n.placeOfService());
             }
         }
         return builder.asDiTree();
@@ -333,6 +337,7 @@ public final class AnfProjection {
                         chip(p.approach(), grounding),
                         chip(p.specimenType(), grounding),
                         chip(p.specimenSourceSite(), grounding),
+                        chip(p.placeOfService(), grounding),
                         participantsOf(p.participants(), grounding));
             }
             case network.ike.komet.claude.anf.model.AnfStatement.Circumstance.Request r -> {
@@ -356,7 +361,9 @@ public final class AnfProjection {
                         chip(r.method(), grounding),
                         chip(r.disposition(), grounding),
                         chip(r.device(), grounding),
-                        chip(r.location(), grounding),
+                        chip(r.bodySite(), grounding),
+                        chip(r.laterality(), grounding),
+                        chip(r.placeOfService(), grounding),
                         chip(r.specimenType(), grounding),
                         chip(r.specimenSourceSite(), grounding),
                         participantsOf(r.participants(), grounding));
@@ -364,7 +371,8 @@ public final class AnfProjection {
             case network.ike.komet.claude.anf.model.AnfStatement.Circumstance.Narrative n -> new Circumstance.Narrative(
                     measure(n.timing(), grounding, beyond),
                     valuesOf(n.purposes(), grounding),
-                    n.text().map(Attribute.NarrativeText::text).orElse(""));
+                    n.text().map(Attribute.NarrativeText::text).orElse(""),
+                    chip(n.placeOfService(), grounding));
         };
         if (!beyond.isEmpty()) {
             throw new AnfRefusal("The statement record does not carry " + String.join(", ", beyond)
