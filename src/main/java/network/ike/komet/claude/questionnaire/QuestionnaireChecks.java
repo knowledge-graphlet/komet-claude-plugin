@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.questionnaire;
 
+import network.ike.komet.claude.anf.AnfStatement;
 import network.ike.komet.claude.block.Tokens;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Entry;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Field;
@@ -26,6 +27,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Reads a form's answers against the knowledge base's hierarchy. A list of questions is flat, and
@@ -33,6 +36,11 @@ import java.util.function.Function;
  * bear on each other. A finding answered present under one entry is present under every entry
  * whose topic it is a kind of, so an answer of absent there disagrees with it, and an entry there
  * with no answer has one that follows.
+ *
+ * <p>Two answers bear on each other only when they are about the same subject of information: a
+ * finding absent in a wild bird does not disagree with one present in the patient. An entry that
+ * names no subject is about the subject of the record, as a statement that names none is
+ * ({@link AnfStatement#isSubjectOfRecordAsWritten(String)}).
  *
  * <p>Only entries whose topic is a concept of the knowledge base take part, and only answers on
  * the presence scale: present, {@code [1,1]}, and absent, {@code [0,0]}. A further statement an
@@ -62,14 +70,29 @@ public final class QuestionnaireChecks {
     }
 
     /**
+     * Who or what an entry's statement is about, so that two can be compared: equal when they are
+     * the same.
+     *
+     * @param concept the nid of the subject's concept; empty for the subject of the record, and for
+     *                a subject the knowledge base has no concept for
+     * @param written what a subject the knowledge base has no concept for is known by: its
+     *                identifier, or its words; blank for any other
+     */
+    public record Subject(OptionalLong concept, String written) {
+        /** The subject of the record: what an entry is about that names no subject, or names that one. */
+        public static final Subject OF_RECORD = new Subject(OptionalLong.empty(), "");
+    }
+
+    /**
      * One entry as the check reads it.
      *
      * @param entry    the entry's name within its block
      * @param label    the entry's question; for a further statement of its answer, that statement's topic
      * @param topic    the nid of its topic's concept
+     * @param subject  who or what its statement is about
      * @param presence what its answer says; empty when it is not answered on the presence scale
      */
-    public record Asked(String entry, String label, long topic, Optional<Presence> presence) {
+    public record Asked(String entry, String label, long topic, Subject subject, Optional<Presence> presence) {
     }
 
     /**
@@ -116,7 +139,7 @@ public final class QuestionnaireChecks {
             }
             Optional<Presence> presence = QuestionnaireText.stated(form, entry)
                     .flatMap(stated -> field(stated.fields(), "result")).flatMap(QuestionnaireChecks::presence);
-            asked.add(new Asked(entry.id(), entry.label(), topic.getAsLong(), presence));
+            asked.add(new Asked(entry.id(), entry.label(), topic.getAsLong(), subject(fields, concept), presence));
         }
         // what an answer states beside its entry's own statement is read against the hierarchy as well
         for (Entry entry : form.entries()) {
@@ -128,11 +151,32 @@ public final class QuestionnaireChecks {
                     continue;
                 }
                 String label = written.map(Tokens.Concept::label).filter(name -> !name.isBlank()).orElse(entry.label());
-                asked.add(new Asked(entry.id(), label, topic.getAsLong(),
+                asked.add(new Asked(entry.id(), label, topic.getAsLong(), subject(further.fields(), concept),
                         field(further.fields(), "result").flatMap(QuestionnaireChecks::presence)));
             }
         }
         return asked;
+    }
+
+    /** Words that have no concept yet, as a field writes them; what follows them says what is to become of them. */
+    private static final Pattern CANDIDATE = Pattern.compile("^candidate\\[([^\\]]*)]");
+
+    /**
+     * Who or what a statement with these fields is about. A subject the knowledge base has no concept
+     * for is known by its identifier or its words, so it is the same as itself and as no other.
+     */
+    private static Subject subject(List<Field> fields, Function<String, OptionalLong> concept) {
+        String written = field(fields, "subject_of_information").map(String::strip).orElse("");
+        if (AnfStatement.isSubjectOfRecordAsWritten(written)) {
+            return Subject.OF_RECORD;
+        }
+        Optional<String> identifier = Tokens.concept(written).flatMap(Tokens.Concept::identifier);
+        OptionalLong nid = identifier.map(concept).orElse(OptionalLong.empty());
+        if (nid.isPresent()) {
+            return new Subject(nid, "");
+        }
+        Matcher words = CANDIDATE.matcher(written);
+        return new Subject(OptionalLong.empty(), identifier.orElseGet(() -> words.find() ? words.group(1).strip() : written));
     }
 
     /** The value of the first field of a word. */
@@ -169,7 +213,7 @@ public final class QuestionnaireChecks {
     }
 
     /**
-     * The notes the answers give rise to.
+     * The notes the answers give rise to. Only entries about the same subject are read against each other.
      *
      * @param asked     the entries that take part
      * @param hierarchy the knowledge base's hierarchy
@@ -179,7 +223,7 @@ public final class QuestionnaireChecks {
         List<Note> notes = new ArrayList<>();
         for (Asked entry : asked) {
             for (Asked other : asked) {
-                if (entry == other || entry.topic() == other.topic()) {
+                if (entry == other || entry.topic() == other.topic() || !entry.subject().equals(other.subject())) {
                     continue;
                 }
                 boolean present = entry.presence().filter(Presence.PRESENT::equals).isPresent();
