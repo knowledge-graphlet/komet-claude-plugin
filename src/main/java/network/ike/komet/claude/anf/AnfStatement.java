@@ -15,8 +15,12 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.tinkar.common.util.uuid.UuidUtil;
+
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The validated kernel of a clinical statement lifted into Analysis Normal Form — a typed,
@@ -138,6 +142,73 @@ public record AnfStatement(
     public AnfStatement withSubjectOfInformation(AnfValue replacement) {
         return new AnfStatement(statementType, topic, replacement, circumstance, subjectOfRecord, authors,
                 statementTime);
+    }
+
+    /**
+     * SNOMED CT's identifier of the concept "Subject of record": what a statement names as its
+     * subject of information when it says outright that it is about the subject of its record.
+     */
+    public static final String SUBJECT_OF_RECORD_SCTID = "410604004";
+
+    /** That concept's identity in a knowledge base, which a block writes when the concept has no SNOMED CT identifier there. */
+    private static final String SUBJECT_OF_RECORD_UUID = UuidUtil.fromSNOMED(SUBJECT_OF_RECORD_SCTID).toString();
+
+    /** The identifier a block writes after a concept, {@code @id=410604004}. */
+    private static final Pattern WRITTEN_IDENTIFIER = Pattern.compile("@id=([^\\s\\]]+)");
+
+    /**
+     * Whether the statement is about the subject of its record: it names no subject of
+     * information, or names the subject of record itself. A document's statements are about the
+     * subject of its record unless one says otherwise, as the entries of a clinical document are
+     * about its patient; such a statement is not set under a heading of its own.
+     *
+     * @return whether the statement is about the subject of its record
+     */
+    public boolean aboutSubjectOfRecord() {
+        return isSubjectOfRecord(subjectOfInformation);
+    }
+
+    /**
+     * Whether a subject of information is the subject of the record.
+     *
+     * @param subject the subject of information; null when a statement names none
+     * @return true for none and for the concept "Subject of record"; false for any other
+     *         concept, and for words that have no concept yet
+     */
+    public static boolean isSubjectOfRecord(AnfValue subject) {
+        return switch (subject) {
+            case null -> true;
+            case AnfValue.Grounded grounded -> namesSubjectOfRecord(grounded.identifier())
+                    || namesSubjectOfRecord(grounded.publicId());
+            default -> false;
+        };
+    }
+
+    /**
+     * Whether a subject of information, as a block writes it, is the subject of the record: what
+     * a reader of the text alone, with no knowledge base, goes by.
+     *
+     * @param written the field's value as written, {@code k:SubjectOfRecord[Subject of record]
+     *                @id=410604004}; null or blank when the block names none
+     * @return true for none and for the concept "Subject of record"
+     */
+    public static boolean isSubjectOfRecordAsWritten(String written) {
+        if (written == null || written.isBlank()) {
+            return true;
+        }
+        Matcher identifier = WRITTEN_IDENTIFIER.matcher(written);
+        return identifier.find() && namesSubjectOfRecord(identifier.group(1));
+    }
+
+    /** Whether one of a concept's identifiers, written one after another with commas between, is that of "Subject of record". */
+    private static boolean namesSubjectOfRecord(String identifiers) {
+        for (String identifier : identifiers.split(",")) {
+            String one = identifier.strip();
+            if (one.equals(SUBJECT_OF_RECORD_SCTID) || one.equalsIgnoreCase(SUBJECT_OF_RECORD_UUID)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

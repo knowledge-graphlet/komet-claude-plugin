@@ -87,10 +87,16 @@ import java.util.function.Function;
  *     dropping a concept on it and the definition peek all work as they do in an axiom;</li>
  *     <li>a measure is a labelled bound editor with a unit chip;</li>
  *     <li>a nested logical expression (topic, subject of information, purpose, an author's role)
- *     is the axiom control itself, embedded compact: an edit inside it is spliced back as the
- *     value of the one ANF vertex holding it;</li>
+ *     of one concept, as a statement's are, is that concept's chip, as any concept attribute's
+ *     is: a statement names one concept for each, and what is composed is composed in a
+ *     concept's definition, so the expression's one necessary set is not drawn (KEC,
+ *     2026-12-20). An expression of more than one concept is the axiom control itself, embedded
+ *     compact, so nothing a statement contains is left out of view: an edit inside it is spliced
+ *     back as the value of the one ANF vertex that contains it;</li>
  *     <li>the statement's kind is one segmented control, since the three kinds exclude each
- *     other;</li>
+ *     other, and it is the only place the form states the kind (KEC, 2026-12-20): the statement
+ *     type a context may contain restates it, so it has no row, and the circumstance is headed
+ *     Circumstance, not by its kind;</li>
  *     <li>dropping a concept on a clause header offers the attributes it can become.</li>
  * </ul>
  *
@@ -265,6 +271,17 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
         applyChipEdit(vertex, ChipKind.CONCEPT_REFERENCE, conceptNid);
     }
 
+    /**
+     * Chooses the role of a participant or of an author: the edit a pick on the role's chip
+     * applies. An author's role, an expression by value, becomes that one concept.
+     *
+     * @param vertex     the participant's or the author's vertex in the current tree
+     * @param conceptNid the chosen role
+     */
+    void chooseRole(EntityVertex vertex, long conceptNid) {
+        applyChipEdit(vertex, ChipKind.ROLE_TYPE, conceptNid);
+    }
+
     @Override
     protected void applyChipEdit(EntityVertex vertex, ChipKind kind, long newConceptNid) {
         if (!isAnf(vertex)) {
@@ -286,7 +303,14 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
                         builder.updateParticipant(participant, concept, null);
                     }
                 }
-                case Attribute.Author author -> builder.updateAuthor(author, concept);
+                case Attribute.Author author -> {
+                    if (kind == ChipKind.ROLE_TYPE) {
+                        // the role is an expression by value: it becomes the one concept chosen
+                        builder.spliceRole(author, AnfExpressionBuilder.singleConceptExpression(concept));
+                    } else {
+                        builder.updateAuthor(author, concept);
+                    }
+                }
                 case Attribute.Expression expression ->
                         builder.splice(expression, AnfExpressionBuilder.singleConceptExpression(concept));
                 case Attribute.AssociatedStatement association -> builder.updateAssociationType(association, concept);
@@ -332,7 +356,8 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
             case AnfStatement.Context context ->
                     createClauseNode(vertex, tree, "anf-context", "Context");
             case Circumstance circumstance ->
-                    createClauseNode(vertex, tree, "anf-circumstance", name(circumstance.semantic()));
+                    // The kind is stated once, by the control at the head of the statement.
+                    createClauseNode(vertex, tree, "anf-circumstance", "Circumstance");
             case Attribute.Repetition repetition ->
                     createClauseNode(vertex, tree, "anf-repetition", name(repetition.semantic()));
             case Attribute.ConceptReference chip -> conceptAttributeRow(vertex, chip);
@@ -344,6 +369,25 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
             case Attribute.AssociatedStatement association -> associationRow(vertex, association);
             case null, default -> super.buildVertex(vertex, tree);
         };
+    }
+
+    /**
+     * A clause's rows, but for the statement type: it names the statement's kind, which the
+     * control at the head of the statement already states, and the model refuses one that names
+     * another kind, so a row for it would say the same thing a second time (KEC, 2026-12-20). It
+     * stays in the statement as it is stored, and follows the kind when the kind is changed.
+     */
+    @Override
+    protected void appendChildren(VBox container, EntityVertex vertex, DiTreeEntity tree) {
+        if (!isAnf(vertex)) {
+            super.appendChildren(container, vertex, tree);
+            return;
+        }
+        for (EntityVertex child : tree.successors(vertex)) {
+            if (child.getMeaningNid() != AnfSemantic.STATEMENT_TYPE.nid) {
+                container.getChildren().add(buildVertex(child, tree));
+            }
+        }
     }
 
     /**
@@ -1232,10 +1276,17 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
      * Nested logical expressions                                              *
      *-------------------------------------------------------------------------*/
 
+    /**
+     * The row of an attribute whose value is a logical expression. An expression of one concept
+     * is drawn as that concept, which a pick or a drop replaces with another; one of more than
+     * one concept is drawn as its sets.
+     */
     private Node expressionRow(EntityVertex vertex, Attribute.Expression expression) {
-        Node value = expression.expressionTree()
-                .map(tree -> nestedExpression(tree, edited -> builder ->
-                        builder.splice(in(builder, vertex, Attribute.Expression.class), edited)))
+        Node value = expression.singleConcept()
+                .map(concept -> anfChip(vertex, concept, ChipKind.CONCEPT_REFERENCE, expression.semantic()))
+                .or(() -> expression.expressionTree()
+                        .map(tree -> nestedExpression(tree, edited -> builder ->
+                                builder.splice(in(builder, vertex, Attribute.Expression.class), edited))))
                 .orElseGet(() -> unsettledValue(vertex, ChipKind.CONCEPT_REFERENCE, expression.provisional(),
                         "Choose " + lowerName(expression.semantic())));
         HBox.setHgrow(value, Priority.ALWAYS);
@@ -1250,8 +1301,11 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
                         "Choose author")));
         author.roleTree().ifPresent(roleTree -> {
             value.add(operator("as"));
-            Node role = nestedExpression(roleTree, edited -> builder ->
-                    builder.spliceRole(in(builder, vertex, Attribute.Author.class), edited));
+            // a role of one concept is that concept, as a participant's role is; one of more is drawn as its sets
+            Node role = author.singleRole()
+                    .map(concept -> anfChip(vertex, concept, ChipKind.ROLE_TYPE, author.semantic()))
+                    .orElseGet(() -> nestedExpression(roleTree, edited -> builder ->
+                            builder.spliceRole(in(builder, vertex, Attribute.Author.class), edited)));
             HBox.setHgrow(role, Priority.ALWAYS);
             value.add(role);
         });
@@ -1358,6 +1412,10 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
             }
             if (child.isCircumstance() && clause instanceof AnfStatement.Root root
                     && (child != root.kindSemantic() || root.circumstance().isPresent())) {
+                continue;
+            }
+            if (child == AnfSemantic.STATEMENT_TYPE) {
+                // the kind control states it; it is not a field to add
                 continue;
             }
             if (cardinality == Cardinality.ONE

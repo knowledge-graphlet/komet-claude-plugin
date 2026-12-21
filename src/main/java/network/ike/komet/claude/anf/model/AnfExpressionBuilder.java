@@ -585,12 +585,13 @@ public final class AnfExpressionBuilder {
 
     /**
      * Changes the statement's kind: Performance, Request or Narrative. A kind is not a value to
-     * convert between, so the change is refused while the circumstance carries attributes or the
-     * context names a statement type; an empty circumstance is replaced by one of the new kind.
+     * convert between, so the change is refused while the circumstance carries attributes; an
+     * empty circumstance is replaced by one of the new kind. A statement type in the context only
+     * restates the kind, so it is changed with it (KEC, 2026-12-20).
      *
      * @param kind the new circumstance kind
-     * @throws AnfRefusal if the concept is not a circumstance kind, the circumstance carries
-     *                    attributes, or the context names a statement type
+     * @throws AnfRefusal if the concept is not a circumstance kind, or the circumstance carries
+     *                    attributes
      */
     public void changeKind(ConceptFacade kind) {
         AnfSemantic newKind = AnfSemantic.circumstanceKind(kind);
@@ -603,15 +604,17 @@ public final class AnfExpressionBuilder {
             throw new AnfRefusal("Remove the " + circumstance.get().semantic().describe()
                     + "'s attributes before changing the statement's kind");
         }
-        if (root.context().flatMap(Context::statementType).isPresent()) {
-            throw new AnfRefusal("Remove the statement type before changing the statement's kind");
-        }
         if (circumstance.isPresent()) {
             root = remove(circumstance.get());
         }
         EntityVertex rootVertex = builder.vertex(root.vertexIndex());
         rootVertex.putUncommittedProperty(IkeConcept.ANF_STATEMENT_KIND.nid(), EntityProxy.Concept.make(kind));
         rootVertex.commitProperties();
+        root().context().flatMap(Context::statementType).ifPresent(type -> {
+            EntityVertex typeVertex = own(type);
+            typeVertex.putUncommittedProperty(KernelConcept.CONCEPT_REFERENCE.nid(), EntityProxy.Concept.make(kind));
+            typeVertex.commitProperties();
+        });
         if (circumstance.isPresent()) {
             circumstance(kind);
         }

@@ -86,10 +86,12 @@ import network.ike.komet.claude.tools.GraphTools;
  * measure, and renders as that, never as a guess.
  *
  * <p>A document's own statement, with no narrative span and no element, is drawn as the line a
- * page prints (KEC, 2026-11-13; {@link StatementLines}): under the group it is about, named once
- * for a run of statements about it, what was observed in plain words, the result beside it in a
- * reader's words, and how and when it was known in small type beneath. A click unfolds the same
- * editable tree. The fence names the statement for the document,
+ * page prints (KEC, 2026-11-13; {@link StatementLines}): what was observed in plain words, the
+ * result beside it in a reader's words, and how and when it was known in small type beneath. A
+ * statement about the subject of its record, as a document's statements are unless one says
+ * otherwise, has no heading (KEC, 2026-12-20); a statement about anyone or anything else stands
+ * under that subject, named once for a run of statements about it, and is set in beneath it. A
+ * click unfolds the same editable tree. The fence names the statement for the document,
  * {@code anf type=performance id=stmt-sbp}, and a {@code calculate} block binds to it by that name
  * through the shared {@link ProfileBlocks}.
  */
@@ -164,6 +166,21 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
      */
     void setGroupBefore(String group) {
         this.groupBefore = group;
+    }
+
+    /** Whether a statement about another subject than its record's stands under that subject as a heading. */
+    private boolean grouping = true;
+
+    /**
+     * Says whether the lines this renderer draws are grouped by who they are about. A host whose
+     * own fields already say who its statements are about, as a questionnaire's do, turns it
+     * off: its lines then have no heading and are not set in.
+     *
+     * @param grouping whether a statement about another subject than its record's stands under
+     *                 that subject as a heading
+     */
+    void setGrouping(boolean grouping) {
+        this.grouping = grouping;
     }
 
     @Override
@@ -332,8 +349,10 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
         String written;
         /** The statement as its block writes it, under its name, for the pointer at rest on the line. */
         final Tooltip tip = new Tooltip();
-        /** The group a document's statement is about, above its line when the statement before is about another. */
+        /** The group a document's statement is about, when that is not the subject of its record: above its line when the statement before is about another. */
         final Label group = new Label();
+        /** How far the line stands in: beneath its group's heading, or not at all for a statement about the subject of its record. */
+        double groupedIn;
         /** The group as what it is: its words behind the mark of words that have no concept yet, or its concept's badge. */
         final HBox groupLine = new HBox(5);
         /** The sign at the head of the line that says the line is a statement. */
@@ -432,7 +451,7 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
                 });
                 statementRow.setAlignment(Pos.TOP_LEFT);
                 statementRow.setMaxWidth(base * 46);
-                statementRow.setPadding(new Insets(1, 0, 3, 0));
+                statementRow.setPadding(new Insets(1, 0, 3, groupedIn));
                 statementRow.setStyle("-fx-border-color: transparent transparent #dcdcdc transparent; -fx-border-width: 0 0 1 0;");
                 statementRow.setCursor(Cursor.HAND);
                 statementRow.setOnMouseClicked(e -> toggle());
@@ -515,21 +534,28 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
         }
 
         /**
-         * A document's statement as one line: its group above it when the statement before is
-         * about another, what was observed, the result beside it in a reader's words, and how and
-         * when it was known beneath. The words are the page's ({@link StatementLines}); a concept
-         * of the knowledge base keeps its badge, and a candidate is plain words.
+         * A document's statement as one line: what was observed, the result beside it in a
+         * reader's words, and how and when it was known beneath. A statement about the subject of
+         * its record has no heading; one about anyone or anything else has that subject above it
+         * when the statement before is about another, and stands in beneath it. The words are the
+         * page's ({@link StatementLines}); a concept of the knowledge base keeps its badge, and a
+         * candidate is plain words.
          */
         private void buildLine() {
             StatementLines.Statement read = StatementLines.read(info, List.of(current.split("\n", -1)));
-            String about = name(statement.subjectOfInformation());
+            // a statement about the subject of its record is in no group of its own, and a host that says who its statements are about has none;
+            // the block's own words say so too, as a page reads them, where the knowledge base has no concept for the subject of record
+            boolean ofRecord = statement.aboutSubjectOfRecord() || read.group().isEmpty();
+            String about = !grouping || ofRecord ? "" : name(statement.subjectOfInformation());
             boolean named = !about.isEmpty() && !read.group().equals(groupBefore);
             boolean concept = statement.subjectOfInformation() instanceof AnfValue.Grounded;
             group.setText(about);
             group.setVisible(named && !concept);
             group.setManaged(named && !concept);
             groupLine.getChildren().clear();
-            if (statement.subjectOfInformation() instanceof AnfValue.Grounded grounded) {
+            if (about.isEmpty()) {
+                // no group, so nothing to name
+            } else if (statement.subjectOfInformation() instanceof AnfValue.Grounded grounded) {
                 groupLine.getChildren().add(chip(grounded));
             } else {
                 if (wantsConcept(statement.subjectOfInformation())) {
@@ -540,6 +566,12 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
             }
             groupLine.setVisible(named);
             groupLine.setManaged(named);
+            // a statement in a group stands in beneath the group's heading, and its unfolded form with it
+            groupedIn = about.isEmpty() ? 0 : base * 1.2;
+            statementRow.setPadding(new Insets(1, 0, 3, groupedIn));
+            if (control != null) {
+                VBox.setMargin(control, new Insets(0, 0, 0, groupedIn));
+            }
             observed.getChildren().setAll(observedAs(statement.topic()));
             String detail = StatementLines.detail(read);
             if (!detail.isEmpty()) {
@@ -819,6 +851,7 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
                 control = tree();
             }
             if (!column.getChildren().contains(control)) {
+                VBox.setMargin(control, new Insets(0, 0, 0, plain ? groupedIn : 0));
                 column.getChildren().add(control);
             }
         }

@@ -19,10 +19,10 @@
     -fx-font-style: italic;
 }
 
-/* Choices that exclude each other: one segmented control each. */
-.complex-concept-control .cc-segmented {
-    -fx-padding: 0 4 0 8;
-}
+/* Choices that exclude each other: one segmented control each. Its segments stand among the
+   header's other controls, so the skin marks the first and the last of them (:first-segment,
+   :last-segment), and the header's wrapping row marks the segments it has put one above another
+   in a narrow card (:stacked). */
 .complex-concept-control .cc-segment {
     -fx-background-color: #b8c1d0, white;
     -fx-background-insets: 0, 1 0 1 1;
@@ -32,9 +32,19 @@
     -fx-text-fill: #2E3240;
     -fx-cursor: hand;
 }
-.complex-concept-control .cc-segment:first-child { -fx-background-radius: 4 0 0 4; }
-.complex-concept-control .cc-segment:last-child {
-    -fx-background-radius: 0 4 4 0;
+.complex-concept-control .cc-segment:first-segment { -fx-background-radius: 4 0 0 4, 3 0 0 3; }
+.complex-concept-control .cc-segment:last-segment {
+    -fx-background-radius: 0 4 4 0, 0 3 3 0;
+    -fx-background-insets: 0, 1;
+}
+.complex-concept-control .cc-segment:stacked {
+    -fx-background-insets: 0, 1 1 0 1;
+    -fx-background-radius: 0;
+    -fx-alignment: center-left;
+}
+.complex-concept-control .cc-segment:stacked:first-segment { -fx-background-radius: 4 4 0 0, 3 3 0 0; }
+.complex-concept-control .cc-segment:stacked:last-segment {
+    -fx-background-radius: 0 0 4 4, 0 0 3 3;
     -fx-background-insets: 0, 1;
 }
 .complex-concept-control .cc-segment:selected {

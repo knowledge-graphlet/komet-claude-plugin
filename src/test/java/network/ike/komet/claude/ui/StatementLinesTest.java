@@ -43,6 +43,18 @@ class StatementLinesTest {
             "statement_time:: [1989,1989] k:Year[year] @id=258707000",
             "result:: [55,55] candidate[Joints] disp=PENDING");
 
+    /** A statement that says outright it is about the subject of its record, as a block entered in a form does. */
+    private static final List<String> ANTIGEN = List.of(
+            "topic:: k:Antigen[Severe acute respiratory syndrome coronavirus 2 antigen] @id=1119343008",
+            "subject_of_information:: k:SubjectOfRecord[Subject of record] @id=410604004",
+            "statement_time:: [2026,2026] k:Year[year] @id=258707000",
+            "result:: [1,1] k:Presence[Presence] @id=52101004",
+            "method:: k:Rapid[Rapid immunoassay technique] @id=726449005");
+
+    /** The same statement about a relative, a subject other than the record's. */
+    private static final List<String> MOTHERS_ANTIGEN = ANTIGEN.stream().map(line -> line.startsWith("subject_of_information")
+            ? "subject_of_information:: k:Mother[Mother of subject] @id=72705000" : line).toList();
+
     private static final List<String> NARRATIVE = List.of(
             "topic:: candidate[Capping of the cut head of the jawbone with the PTFE composite] disp=PENDING",
             "subject_of_information:: candidate[Jaw joints with the disc left in place, in patients] disp=PENDING",
@@ -152,6 +164,70 @@ class StatementLinesTest {
         assertEquals(List.of("55 joints"), words(second, "statement-result"));
         DecisionFigure alone = kind.figures(counted, context).getFirst();
         assertEquals(List.of("The implant in the jaw joint, in patients"), words(alone, "statement-group"), "a statement that begins a run names its group");
+    }
+
+    @Test
+    void aStatementAboutTheSubjectOfItsRecordHasNoHeading() {
+        StatementLines.Statement antigen = StatementLines.read("[anf,type=performance]", ANTIGEN);
+        assertEquals("", antigen.group(), "the subject of the record is no group of its own");
+        assertFalse(antigen.groupInWords());
+        assertEquals(List.of(), antigen.rest(), "and is not said among the statement's other fields");
+        DecisionFigure figure = StatementLines.figure(antigen, true);
+        assertEquals(List.of(), words(figure, "statement-group"), "so the line has no heading, alone or at the head of a run");
+        assertEquals(List.of("Present"), words(figure, "statement-result"));
+        assertFalse(String.join(" ", words(figure)).contains("Subject of record"), String.join(" ", words(figure)));
+
+        // a statement that names no subject of information is about the subject of its record, and reads the same
+        StatementLines.Statement unsaid = StatementLines.read("[anf,type=performance]",
+                ANTIGEN.stream().filter(line -> !line.startsWith("subject_of_information")).toList());
+        assertEquals(words(figure), words(StatementLines.figure(unsaid, true)));
+
+        // the concept is known by its identifier, whatever name a knowledge base gives it
+        assertEquals("", StatementLines.read("[anf,type=performance]", List.of("topic:: candidate[Cough] disp=PENDING",
+                "subject_of_information:: k:Patient[Subject of record (person)] @id=410604004")).group());
+        assertEquals("Subject of record", StatementLines.read("[anf,type=performance]", List.of("topic:: candidate[Cough] disp=PENDING",
+                "subject_of_information:: candidate[Subject of record] disp=PENDING")).group(),
+                "words with no concept are not taken for it");
+    }
+
+    @Test
+    void aStatementAboutAnotherSubjectStandsInBeneathItsHeading() {
+        DecisionFigure ofRecord = StatementLines.figure(StatementLines.read("[anf,type=performance]", ANTIGEN), true);
+        DecisionFigure mothers = StatementLines.figure(StatementLines.read("[anf,type=performance]", MOTHERS_ANTIGEN), true);
+        assertEquals(List.of("Mother of subject"), words(mothers, "statement-group"));
+        assertEquals(0.0, at(mothers, "statement-group"), 0.001, "the heading is at the margin");
+        assertEquals(at(ofRecord, "statement-topic") + 12, at(mothers, "statement-topic"), 0.001,
+                "and the statement about that subject is set in beneath it");
+        assertEquals(at(ofRecord, "statement-detail") + 12, at(mothers, "statement-detail"), 0.001);
+        assertEquals(left(ofRecord, "statement-sign") + 12, left(mothers, "statement-sign"), 0.001, "with its sign");
+        assertEquals(at(ofRecord, "statement-result"), at(mothers, "statement-result"), 0.001, "the results of a run stay in one column");
+
+        // the next statement about the same subject is set in too, with no heading; one about the record's subject is back at the margin
+        DecisionFigure next = StatementLines.figure(StatementLines.read("[anf,type=performance]", MOTHERS_ANTIGEN), false);
+        assertEquals(List.of(), words(next, "statement-group"));
+        assertEquals(at(mothers, "statement-topic"), at(next, "statement-topic"), 0.001);
+
+        DocumentBlockKinds.Anf kind = new DocumentBlockKinds.Anf();
+        StructuredBlockKind.Context context = new StructuredBlockKind.Context(null, new ProfileBlocks().shared(), 14, null);
+        StructuredBlockKind.Source mother = source("[anf,type=performance]", MOTHERS_ANTIGEN);
+        StructuredBlockKind.Source record = source("[anf,type=performance]", ANTIGEN);
+        DecisionFigure after = kind.figures(record, List.of(mother), context).getFirst();
+        assertEquals(List.of(), words(after, "statement-group"), "a statement about the record's subject after a group has no heading");
+        assertEquals(at(ofRecord, "statement-topic"), at(after, "statement-topic"), 0.001, "and is back at the margin");
+        DecisionFigure again = kind.figures(mother, List.of(mother, record), context).getFirst();
+        assertEquals(List.of("Mother of subject"), words(again, "statement-group"), "a group that begins again is named again");
+    }
+
+    /** Where the first text of a role begins. */
+    private static double at(DecisionFigure figure, String role) {
+        return figure.marks().stream().filter(DecisionFigure.Text.class::isInstance).map(DecisionFigure.Text.class::cast)
+                .filter(text -> text.role().equals(role)).findFirst().orElseThrow().x();
+    }
+
+    /** The left edge of the leftmost rectangle of a role. */
+    private static double left(DecisionFigure figure, String role) {
+        return figure.marks().stream().filter(DecisionFigure.Rect.class::isInstance).map(DecisionFigure.Rect.class::cast)
+                .filter(rect -> rect.role().equals(role)).mapToDouble(DecisionFigure.Rect::x).min().orElseThrow();
     }
 
     @Test

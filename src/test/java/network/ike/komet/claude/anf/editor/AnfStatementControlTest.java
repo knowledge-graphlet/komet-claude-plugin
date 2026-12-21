@@ -17,11 +17,13 @@ package network.ike.komet.claude.anf.editor;
 
 import dev.ikm.komet.framework.Identicon;
 import dev.ikm.komet.kview.controls.ComponentItem;
+import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.KLDiTreeControl;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
+import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
@@ -71,7 +73,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The ANF statement control renders an ANF statement tree with the axiom control's rows
  * and styles and edits it through the ANF builder (IKE-Network/ike-issues#1312): attribute rows, a
- * nested logical expression as the axiom control itself, the kind as one segmented control, a
+ * nested logical expression of one concept as that concept and one of more as the axiom control
+ * itself, the kind as one segmented control, a
  * refused edit shown and left undone, chip edits and measure edits routed to the ANF builder,
  * nested expression edits spliced back, undo across all of them, and the missing parts listed.
  *
@@ -150,6 +153,44 @@ class AnfStatementControlTest {
         builder.conceptReference(circumstance, AnfSemantic.METHOD, concept("Auscultation"));
         builder.expression(circumstance, AnfSemantic.PURPOSE, concept("Screening"));
         return builder.asDiTree();
+    }
+
+    /** A logical expression of more than one concept: one necessary set over a conjunction of them all. */
+    private static DiTreeEntity composed(ConceptFacade first, ConceptFacade second) {
+        LogicalExpressionBuilder logical = new LogicalExpressionBuilder();
+        logical.NecessarySet(logical.And(logical.ConceptAxiom(first), logical.ConceptAxiom(second)));
+        return (DiTreeEntity) logical.build().sourceGraph();
+    }
+
+    /** The performance with a topic composed of two concepts, as a statement written elsewhere may have. */
+    private static DiTreeEntity performanceWithAComposedTopic() {
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(performance());
+        Attribute.Expression topic = builder.expression().nodesOfType(Attribute.Expression.class).stream()
+                .filter(expression -> expression.semantic() == AnfSemantic.TOPIC).findFirst().orElseThrow();
+        builder.splice(topic, composed(concept("Systolic blood pressure"), concept("Sitting")));
+        return builder.asDiTree();
+    }
+
+    /** The row of an attribute, by the attribute's name. */
+    private Node row(AnfSemantic attribute) {
+        return control.lookupAll(".anf-attribute-row").stream()
+                .filter(row -> row.lookupAll(".anf-attribute-label").stream()
+                        .anyMatch(label -> ((Label) label).getText().equals(AnfStatementControlSkin.name(attribute))))
+                .findFirst().orElseThrow(() -> new AssertionError("no row for " + attribute));
+    }
+
+    /** How many chips a node has within it. */
+    private static int chips(Node within) {
+        List<Node> all = new ArrayList<>();
+        collect(within, all);
+        return (int) all.stream().filter(ComponentItemNode.class::isInstance).count();
+    }
+
+    private static void collect(Node node, List<Node> into) {
+        into.add(node);
+        if (node instanceof javafx.scene.Parent parent) {
+            parent.getChildrenUnmodifiable().forEach(child -> collect(child, into));
+        }
     }
 
     private void render(DiTreeEntity tree) throws Exception {
@@ -492,16 +533,70 @@ class AnfStatementControlTest {
     }
 
     @Test
-    @DisplayName("Every attribute is a row, and every nested expression is an axiom control")
+    @DisplayName("Every attribute is a row, and a nested expression of one concept is that concept")
     void rendersTheStatement() throws Exception {
         render(performance());
         int rows = onFx(() -> control.lookupAll(".anf-attribute-row").size());
         int nested = onFx(() -> (int) control.lookupAll(".anf-nested-expression").stream()
                 .filter(node -> node instanceof KLDiTreeControl).count());
         assertEquals(6, rows, "subject of record, topic, statement time, result, method, purpose");
-        assertEquals(2, nested, "the topic and the purpose");
+        assertEquals(0, nested, "the topic and the purpose are one concept each, and neither is drawn as its sets");
+        assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.TOPIC))), "the topic is its concept's chip, as the method is");
+        assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.PURPOSE))));
+        assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.METHOD))));
+        List<String> said = onFx(() -> {
+            List<Node> all = new ArrayList<>();
+            collect(control, all);
+            return all.stream().filter(Label.class::isInstance).map(node -> ((Label) node).getText())
+                    .filter(text -> text != null && text.toLowerCase().contains("necessary")).toList();
+        });
+        assertEquals(List.of(), said, "no set is named over a single concept");
         assertTrue(onFx(() -> kindSegment("Performance").isSelected()));
         assertTrue(onFx(() -> control.getMissing().isEmpty()), "the statement is complete");
+    }
+
+    @Test
+    @DisplayName("A topic of one concept is replaced by the concept chosen on its chip, and undo restores it")
+    void aTopicOfOneConceptIsReplacedByTheConceptChosen() throws Exception {
+        render(performance());
+        ConceptFacade diastolic = concept("Diastolic blood pressure");
+        fx(() -> skin().chooseConcept(control.getValue().vertex(topic().vertexIndex()), diastolic.nid()));
+        assertEquals(diastolic.nid(), topic().singleConcept().orElseThrow().nid());
+        assertEquals(AnfExpressionBuilder.singleConceptExpression(diastolic), topic().expressionTree().orElseThrow(),
+                "the topic is still an expression by value, of the one concept");
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".anf-nested-expression").size()));
+
+        assertTrue(onFx(control::undo));
+        assertEquals(concept("Systolic blood pressure").nid(), topic().singleConcept().orElseThrow().nid());
+    }
+
+    @Test
+    @DisplayName("An expression of more than one concept is drawn as its sets, so nothing it contains is out of view")
+    void anExpressionOfMoreThanOneConceptIsDrawnAsItsSets() throws Exception {
+        render(performanceWithAComposedTopic());
+        assertTrue(topic().singleConcept().isEmpty());
+        int nested = onFx(() -> (int) control.lookupAll(".anf-nested-expression").stream()
+                .filter(node -> node instanceof KLDiTreeControl).count());
+        assertEquals(1, nested, "the composed topic; the purpose, one concept, is its chip");
+        assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.PURPOSE))));
+    }
+
+    @Test
+    @DisplayName("An author's role of one concept is that concept, and the concept chosen on it replaces the role")
+    void anAuthorsRoleOfOneConceptIsThatConcept() throws Exception {
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(performance());
+        AnfStatement.Context context = builder.expression().nodesOfType(AnfStatement.Context.class).getFirst();
+        builder.author(context, concept("Dr. Osler"), AnfExpressionBuilder.singleConceptExpression(concept("Attending physician")));
+        render(builder.asDiTree());
+        Attribute.Author author = only(Attribute.Author.class);
+        assertEquals(concept("Attending physician").nid(), author.singleRole().orElseThrow().nid());
+        assertEquals(0, (int) onFx(() -> control.lookupAll(".anf-nested-expression").size()), "the role is not drawn as its sets");
+        assertEquals(2, (int) onFx(() -> chips(row(AnfSemantic.AUTHOR))), "the author and the role");
+
+        ConceptFacade resident = concept("Resident physician");
+        fx(() -> skin().chooseRole(control.getValue().vertex(only(Attribute.Author.class).vertexIndex()), resident.nid()));
+        assertEquals(resident.nid(), only(Attribute.Author.class).singleRole().orElseThrow().nid());
+        assertEquals(concept("Dr. Osler").nid(), only(Attribute.Author.class).participant().orElseThrow().nid(), "the author is as it was");
     }
 
     @Test
@@ -526,6 +621,38 @@ class AnfStatementControlTest {
         assertEquals(AnfSemantic.REQUEST, value().root().kindSemantic());
         assertTrue(value().root().circumstance().orElseThrow() instanceof Circumstance.Request);
         assertNull(onFx(control::getLastRefusal));
+    }
+
+    @Test
+    @DisplayName("The kind is stated once: the statement type has no row, and the circumstance is headed Circumstance")
+    void theKindIsStatedOnceByItsControl() throws Exception {
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfStatement.Context context = builder.context();
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
+        builder.circumstance();
+        render(builder.asDiTree());
+
+        assertTrue(value().root().context().orElseThrow().statementType().isPresent(), "the statement as stored has its type");
+        List<String> said = onFx(() -> {
+            List<Node> all = new ArrayList<>();
+            collect(control, all);
+            return all.stream().filter(Label.class::isInstance).map(node -> ((Label) node).getText())
+                    .filter(text -> text != null && !text.isBlank()).toList();
+        });
+        assertEquals(1, (int) onFx(() -> control.lookupAll(".anf-attribute-row").size()), "the topic, and no row for the type");
+        assertFalse(said.stream().anyMatch(text -> text.equalsIgnoreCase("Statement type")), said.toString());
+        assertFalse(said.stream().anyMatch(text -> text.toLowerCase().contains("performance circumstance")), said.toString());
+        assertTrue(said.stream().anyMatch(text -> text.equalsIgnoreCase("Circumstance")), said.toString());
+        assertTrue(onFx(() -> kindSegment("Performance").isSelected()));
+
+        fx(() -> kindSegment("Request").fire());
+        assertNull(onFx(control::getLastRefusal), "the type does not stand in the way of the kind");
+        assertEquals(AnfSemantic.REQUEST, value().root().kindSemantic());
+        assertEquals(IkeConcept.REQUEST_CIRCUMSTANCE.nid(),
+                value().root().context().orElseThrow().statementType().orElseThrow().concept().orElseThrow().nid(),
+                "the stored type follows the kind");
+        assertTrue(value().root().circumstance().orElseThrow() instanceof Circumstance.Request);
     }
 
     @Test
@@ -579,8 +706,9 @@ class AnfStatementControlTest {
     @Test
     @DisplayName("An edit inside a nested expression is spliced back as the attribute's value")
     void nestedExpressionEditIsSpliced() throws Exception {
-        render(performance());
-        DiTreeEntity diastolic = AnfExpressionBuilder.singleConceptExpression(concept("Diastolic blood pressure"));
+        render(performanceWithAComposedTopic());
+        DiTreeEntity composedTopic = topic().expressionTree().orElseThrow();
+        DiTreeEntity diastolic = composed(concept("Diastolic blood pressure"), concept("Sitting"));
         fx(() -> {
             KLDiTreeControl topicControl = (KLDiTreeControl) control.lookupAll(".anf-nested-expression").stream()
                     .filter(node -> node instanceof KLDiTreeControl nested
@@ -590,7 +718,7 @@ class AnfStatementControlTest {
         });
         assertEquals(diastolic, topic().expressionTree().orElseThrow());
         assertTrue(onFx(control::undo));
-        assertEquals(concept("Systolic blood pressure").nid(), topic().singleConcept().orElseThrow().nid());
+        assertEquals(composedTopic, topic().expressionTree().orElseThrow());
     }
 
     @Test

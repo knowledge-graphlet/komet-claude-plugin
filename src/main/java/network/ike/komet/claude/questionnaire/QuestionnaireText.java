@@ -21,8 +21,10 @@ import network.ike.komet.claude.block.BlockLines;
 import network.ike.komet.claude.block.Tokens;
 import network.ike.komet.claude.decision.DecisionTreeFeedback;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -692,12 +694,27 @@ public final class QuestionnaireText {
      * @param items    its entries and groups, in order
      * @param problems what could not be read, each naming its line
      */
-    public record Form(String title, Optional<String> source, List<Element> elements, List<Item> items, List<String> problems) {
-        /** Copies the elements, the items and the problems. */
+    public record Form(String title, Optional<String> source, List<Element> elements, List<Item> items, List<String> problems,
+                       Map<String, Expansion> specifications) {
+        /** Copies the elements, the items, the problems and the specifications. */
         public Form {
             elements = List.copyOf(elements);
             items = List.copyOf(items);
             problems = List.copyOf(problems);
+            specifications = Map.copyOf(specifications);
+        }
+
+        /**
+         * A form as its text alone says it, with no specification of a Complex Concept read.
+         *
+         * @param title    its title
+         * @param source   the form in its registry it was taken from
+         * @param elements what it declares of the data elements it uses
+         * @param items    its entries and groups
+         * @param problems what its text has wrong
+         */
+        public Form(String title, Optional<String> source, List<Element> elements, List<Item> items, List<String> problems) {
+            this(title, source, elements, items, problems, Map.of());
         }
 
         /**
@@ -730,7 +747,11 @@ public final class QuestionnaireText {
 
         /**
          * This form with each entry whose topic is a Complex Concept given that concept's expansion.
-         * An entry that adds to another entry's statement has no topic and is left as it is.
+         * An entry that adds to another entry's statement has no topic and is left as it is. What
+         * an answer can reach beyond its entry's own topic is read as well: the topic of each
+         * further statement a choice states, and of each member and prerequisite of an expansion,
+         * so that a statement about a Complex Concept is expanded wherever an answer states one
+         * ({@link #specifications()}).
          *
          * @param specified answers a topic, as written, with how an answer about it is expanded; empty
          *                  for a topic that is a simple concept
@@ -745,7 +766,38 @@ public final class QuestionnaireText {
                             group.entries().stream().map(entry -> expanding(entry, specified)).toList());
                 });
             }
-            return new Form(title, source, elements, expanding, problems);
+            Form read = new Form(title, source, elements, expanding, problems);
+            Map<String, Expansion> reached = new LinkedHashMap<>();
+            Set<String> asked = new HashSet<>();
+            Deque<String> topics = new ArrayDeque<>();
+            for (Entry entry : read.entries()) {
+                entry.expansion().ifPresent(expansion -> topics.addAll(topics(expansion)));
+                if (entry.answering() instanceof Choices offered) {
+                    for (Choice choice : offered.choices()) {
+                        for (Further further : choice.further()) {
+                            further.fields().stream().filter(field -> field.word().equals("topic")).map(Field::value).forEach(topics::add);
+                        }
+                    }
+                }
+            }
+            while (!topics.isEmpty()) {
+                String topic = topics.remove();
+                if (asked.add(topic)) {
+                    specified.apply(topic).ifPresent(expansion -> {
+                        reached.put(topic, expansion);
+                        topics.addAll(topics(expansion));
+                    });
+                }
+            }
+            return new Form(title, source, elements, expanding, problems, reached);
+        }
+
+        /** The topics an expansion states a statement about, beside the Complex Concept itself. */
+        private static List<String> topics(Expansion expansion) {
+            return switch (expansion) {
+                case Focused focused -> focused.prerequisites().stream().map(Prerequisite::topic).toList();
+                case Uniform uniform -> uniform.members().stream().map(Member::topic).toList();
+            };
         }
 
         private static Entry expanding(Entry entry, Function<String, Optional<Expansion>> specified) {
@@ -1219,11 +1271,7 @@ public final class QuestionnaireText {
      *         another entry's statement
      */
     public static List<Stated> statements(Form form, Entry entry) {
-        List<Stated> statements = new ArrayList<>();
-        stated(form, entry).ifPresent(statements::add);
-        statements.addAll(further(entry));
-        statements.addAll(expanded(form, entry));
-        return statements;
+        return QuestionnaireExplication.of(form, entry).statements();
     }
 
     /**
@@ -1244,46 +1292,55 @@ public final class QuestionnaireText {
      *         {@link #withheld(Form, Entry)} explains
      */
     public static List<Stated> expanded(Form form, Entry entry) {
-        return settled(entry, expandedAsked(form, entry));
+        return QuestionnaireExplication.of(form, entry).expanded();
     }
 
-    /** The statements a Complex Concept states for an entry's answer, before any follow-up answer. */
-    private static List<Stated> expandedAsked(Form form, Entry entry) {
-        Optional<Stated> whole = whole(form, entry);
-        Optional<Expansion> expansion = whole.flatMap(asked -> expansion(entry, asked));
-        if (expansion.isEmpty()) {
-            return List.of();
+    /** What comes before the name of a statement raised for another: nothing for the entry's own, else that one's name. */
+    private static String within(Stated whole) {
+        return whole.name().isEmpty() ? "" : whole.name() + QuestionnaireExplication.WITHIN;
+    }
+
+    /**
+     * The statement a focused expansion raises about one prerequisite, beside a statement about
+     * its Complex Concept: about the prerequisite, with the value the specification fixes, over
+     * the fields every statement of the entry's form and group has. It is named within the
+     * statement it is raised for, as {@code whole/prerequisite}.
+     *
+     * @param whole        a statement about the Complex Concept, as its answer gives it
+     * @param prerequisite one prerequisite of the concept's specification
+     * @param shared       the fields every statement of the entry's form and group has
+     * @return the statement
+     */
+    static Stated ofPrerequisite(Stated whole, Prerequisite prerequisite, List<Field> shared) {
+        List<Field> fields = new ArrayList<>();
+        fields.add(new Field("topic", prerequisite.topic()));
+        prerequisite.value().ifPresent(value -> fields.add(new Field(resultWord(whole.type()), value)));
+        return new Stated(within(whole) + prerequisite.name(), whole.type(), over(shared, fields), Role.PREREQUISITE);
+    }
+
+    /**
+     * The statement a uniform expansion raises about one member, beside a statement about its
+     * Complex Concept: with every field of that statement where it is true of each member, and as
+     * not determined, with every other field, where it does not say which member it is true of.
+     * It is named within the statement it is raised for, as {@code whole/member}.
+     *
+     * @param whole   a statement about the Complex Concept, as its answer gives it
+     * @param uniform the concept's specification
+     * @param member  one member of it
+     * @return the statement; empty where the statement does not say which member and its scale
+     *         has no value for not determined
+     */
+    static Optional<Stated> ofMember(Stated whole, Uniform uniform, Member member) {
+        String name = within(whole) + member.name();
+        List<Field> fields = about(whole.fields(), member.topic());
+        if (!undistributed(uniform, whole)) {
+            return Optional.of(new Stated(name, whole.type(), fields, Role.MEMBER));
         }
-        StatementType type = whole.get().type();
-        List<Stated> statements = new ArrayList<>();
-        switch (expansion.get()) {
-            case Focused focused -> {
-                for (Prerequisite each : focused.prerequisites()) {
-                    List<Field> fields = new ArrayList<>();
-                    fields.add(new Field("topic", each.topic()));
-                    each.value().ifPresent(value -> fields.add(new Field(resultWord(type), value)));
-                    statements.add(new Stated(each.name(), type, over(entry.shared(), fields), Role.PREREQUISITE));
-                }
-            }
-            case Uniform uniform -> {
-                if (!undistributed(uniform, whole.get())) {
-                    for (Member each : uniform.members()) {
-                        statements.add(new Stated(each.name(), type, about(whole.get().fields(), each.topic()), Role.MEMBER));
-                    }
-                } else if (notDetermined(whole.get()).isPresent()) {
-                    // the answer does not say which member: each is relevant and not settled, so each is stated as
-                    // not determined, with every other field of the answer
-                    String word = resultWord(type);
-                    String unknown = notDetermined(whole.get()).get();
-                    for (Member each : uniform.members()) {
-                        List<Field> fields = about(whole.get().fields(), each.topic()).stream()
-                                .map(field -> field.word().equals(word) ? new Field(word, unknown) : field).toList();
-                        statements.add(new Stated(each.name(), type, fields, Role.MEMBER));
-                    }
-                }
-            }
-        }
-        return statements;
+        // the answer does not say which member: each is relevant and not settled, so each is stated as not
+        // determined, with every other field of the answer
+        String word = resultWord(whole.type());
+        return notDetermined(whole).map(unknown -> new Stated(name, whole.type(),
+                fields.stream().map(field -> field.word().equals(word) ? new Field(word, unknown) : field).toList(), Role.MEMBER));
     }
 
     /** A statement's result, as written; empty when it has none. */
@@ -1308,7 +1365,7 @@ public final class QuestionnaireText {
      * @return the result as a field writes it; empty when the statement has no result, or its
      *         scale has no value for not determined
      */
-    private static Optional<String> notDetermined(Stated statement) {
+    static Optional<String> notDetermined(Stated statement) {
         return result(statement).flatMap(Tokens::intervalPrefix).map(Tokens.IntervalPrefix::rest)
                 .filter(QuestionnaireText::presence).map(scale -> "[0,1] " + scale);
     }
@@ -1319,7 +1376,7 @@ public final class QuestionnaireText {
      *
      * @return the scale as written; empty for a statement whose result is known, or on another scale
      */
-    private static Optional<String> undetermined(Stated statement) {
+    static Optional<String> undetermined(Stated statement) {
         Optional<Tokens.IntervalPrefix> read = result(statement).flatMap(Tokens::intervalPrefix);
         if (read.isEmpty() || !presence(read.get().rest())) {
             return Optional.empty();
@@ -1331,36 +1388,32 @@ public final class QuestionnaireText {
     }
 
     /**
-     * Some statements of an entry's answer, each one that is stated as not determined and whose
-     * follow-up question is answered given the result that answer makes known. Its name, its
-     * type and its other fields stay, so it is the same statement, now known.
+     * A statement that is stated as not determined, with the result an answer to its additional
+     * question makes known. Its name, its type and its other fields stay, so it is the same
+     * statement, now known.
+     *
+     * @param statement a statement
+     * @param answer    the answer to its additional question
+     * @return the statement, known; the statement as given when it was not stated as not determined
      */
-    private static List<Stated> settled(Entry entry, List<Stated> asked) {
-        if (entry.followed().isEmpty()) {
-            return asked;
+    static Stated known(Stated statement, Settled answer) {
+        Optional<String> scale = undetermined(statement);
+        if (scale.isEmpty()) {
+            return statement;
         }
-        List<Stated> statements = new ArrayList<>();
-        for (Stated each : asked) {
-            Optional<Settled> answer = entry.settled(each.name());
-            Optional<String> scale = answer.isPresent() ? undetermined(each) : Optional.empty();
-            if (scale.isEmpty()) {
-                statements.add(each);
-                continue;
-            }
-            String bound = answer.get() == Settled.YES ? "1" : "0";
-            String word = resultWord(each.type());
-            Field known = new Field(word, "[" + bound + "," + bound + "] " + scale.get());
-            statements.add(new Stated(each.name(), each.type(),
-                    each.fields().stream().map(field -> field.word().equals(word) ? known : field).toList(), each.role()));
-        }
-        return statements;
+        String bound = answer == Settled.YES ? "1" : "0";
+        String word = resultWord(statement.type());
+        Field known = new Field(word, "[" + bound + "," + bound + "] " + scale.get());
+        return new Stated(statement.name(), statement.type(),
+                statement.fields().stream().map(field -> field.word().equals(word) ? known : field).toList(), statement.role());
     }
 
     /**
-     * The follow-up questions of an answered entry: one for each statement its answer states as
+     * The additional questions of an answered entry: one for each statement its answer raises as
      * explicitly unknown, a further statement of the chosen choice first and then a statement of
-     * its Complex Concept, in the order {@link #statements(Form, Entry)} lists them. The entry's
-     * own statement is never one.
+     * its Complex Concept, in the order {@link #statements(Form, Entry)} lists them, and beneath
+     * each one that is answered the questions its own Complex Concept raises. The entry's own
+     * statement is never one.
      *
      * @param form  the form
      * @param entry an entry of the form
@@ -1368,26 +1421,7 @@ public final class QuestionnaireText {
      *         nothing unknown, and for an entry that adds to another entry's statement
      */
     public static List<FollowUp> followUps(Form form, Entry entry) {
-        if (entry.adds().isPresent()) {
-            return List.of();
-        }
-        Map<String, String> asks = new LinkedHashMap<>();
-        for (Further each : entry.choice().map(Choice::further).orElse(List.of())) {
-            each.asks().ifPresent(words -> asks.put(each.name(), words));
-        }
-        List<Stated> asked = new ArrayList<>(furtherAsked(entry));
-        asked.addAll(expandedAsked(form, entry));
-        List<FollowUp> questions = new ArrayList<>();
-        for (Stated each : asked) {
-            if (undetermined(each).isEmpty()) {
-                continue;
-            }
-            String topic = each.fields().stream().filter(field -> field.word().equals("topic")).map(Field::value).findFirst().orElse("");
-            String words = asks.containsKey(each.name()) ? asks.get(each.name())
-                    : Tokens.concept(topic).map(Tokens.Concept::label).orElse(topic);
-            questions.add(new FollowUp(each.name(), words, entry.settled(each.name())));
-        }
-        return questions;
+        return QuestionnaireExplication.of(form, entry).questions();
     }
 
     /**
@@ -1461,7 +1495,7 @@ public final class QuestionnaireText {
     }
 
     /** The expansion that applies to an entry's answer: none when the answer's topic is not the one the entry asks about. */
-    private static Optional<Expansion> expansion(Entry entry, Stated asked) {
+    static Optional<Expansion> expansion(Entry entry, Stated asked) {
         Optional<String> topic = asked.fields().stream().filter(field -> field.word().equals("topic")).map(Field::value).findFirst();
         return entry.expansion().filter(specified -> topic.isPresent() && topic.equals(entry.topic()));
     }
@@ -1471,7 +1505,7 @@ public final class QuestionnaireText {
      * the result is not the absent one. An answer with no result is as unknown of each member as
      * of the whole, and is distributed.
      */
-    private static boolean undistributed(Uniform uniform, Stated asked) {
+    static boolean undistributed(Uniform uniform, Stated asked) {
         if (uniform.conjunction() != Conjunction.OR) {
             return false;
         }
@@ -1487,7 +1521,7 @@ public final class QuestionnaireText {
     }
 
     /** Some fields with their topic replaced. */
-    private static List<Field> about(List<Field> fields, String topic) {
+    static List<Field> about(List<Field> fields, String topic) {
         return fields.stream().map(field -> field.word().equals("topic") ? new Field("topic", topic) : field).toList();
     }
 
@@ -1495,7 +1529,7 @@ public final class QuestionnaireText {
      * The statement of an entry as its form asks it, with what other entries add: one statement
      * about the entry's topic, before any expansion.
      */
-    private static Optional<Stated> whole(Form form, Entry entry) {
+    static Optional<Stated> whole(Form form, Entry entry) {
         Optional<Stated> asked = asked(entry);
         if (asked.isEmpty()) {
             return asked;
@@ -1515,28 +1549,39 @@ public final class QuestionnaireText {
     }
 
     /**
-     * What an entry's own statement is once its Complex Concept is read: about the focus of a
-     * focused expansion; not stated for a uniform one, whose members are stated instead, unless
-     * the answer does not say which member it is true of. Then the statement about the Complex
-     * Concept itself is what the answer makes known, and it is stated where the members are
-     * stated as not determined, or else where the specification keeps the whole.
+     * What a statement about a topic is once the topic's Complex Concept is read: about the focus
+     * of a focused expansion; not stated for a uniform one, whose members are stated instead,
+     * unless the answer does not say which member it is true of. Then the statement about the
+     * Complex Concept itself is what the answer makes known, and it is stated where the members
+     * are stated as not determined, or else where the specification keeps the whole. An entry's
+     * own statement is then the focus or the whole; a statement another one raised keeps how it
+     * stands beside that one.
+     *
+     * @param whole     a statement about the topic, as its answer gives it
+     * @param expansion the expansion of the topic's Complex Concept; empty for a simple concept
+     * @return the statement to state; empty when its members are stated instead
      */
-    private static Optional<Stated> expandedOwn(Entry entry, Stated whole) {
-        Optional<Expansion> expansion = expansion(entry, whole);
+    static Optional<Stated> own(Stated whole, Optional<Expansion> expansion) {
         if (expansion.isEmpty()) {
             return Optional.of(whole);
         }
         return switch (expansion.get()) {
-            case Focused focused -> Optional.of(new Stated("", whole.type(), about(whole.fields(), focused.focus()), Role.FOCUS));
+            case Focused focused -> Optional.of(new Stated(whole.name(), whole.type(), about(whole.fields(), focused.focus()),
+                    whole.own() ? Role.FOCUS : whole.role()));
             case Uniform uniform -> {
                 // about the Complex Concept as the knowledge base identifies it: a form may write it by its name alone
                 List<Field> fields = uniform.whole().map(topic -> about(whole.fields(), topic)).orElse(whole.fields());
                 yield !undistributed(uniform, whole) ? Optional.empty()
-                        : notDetermined(whole).isPresent() ? Optional.of(new Stated("", whole.type(), fields, Role.WHOLE))
-                        : uniform.unsafe() == Unsafe.RETAIN ? Optional.of(new Stated("", whole.type(), fields, whole.role()))
+                        : notDetermined(whole).isPresent()
+                        ? Optional.of(new Stated(whole.name(), whole.type(), fields, whole.own() ? Role.WHOLE : whole.role()))
+                        : uniform.unsafe() == Unsafe.RETAIN ? Optional.of(new Stated(whole.name(), whole.type(), fields, whole.role()))
                         : Optional.empty();
             }
         };
+    }
+
+    private static Optional<Stated> expandedOwn(Entry entry, Stated whole) {
+        return own(whole, expansion(entry, whole));
     }
 
     /**
@@ -1551,11 +1596,24 @@ public final class QuestionnaireText {
      *         choice that has any, and for an entry that adds to another entry's statement
      */
     public static List<Stated> further(Entry entry) {
-        return settled(entry, furtherAsked(entry));
+        return furtherAsked(entry).stream()
+                .map(each -> entry.settled(each.name()).map(answer -> known(each, answer)).orElse(each)).toList();
+    }
+
+    /**
+     * The further statements of the choice chosen for an entry, each with what it states once the
+     * Complex Concepts the form's answers reach are read.
+     *
+     * @param form  the form
+     * @param entry an entry of the form
+     * @return the statements, in the order written, each followed by the statements it raises
+     */
+    public static List<Stated> further(Form form, Entry entry) {
+        return QuestionnaireExplication.of(form, entry).further();
     }
 
     /** The further statements of the choice chosen for an entry, as the choice writes them, before any follow-up answer. */
-    private static List<Stated> furtherAsked(Entry entry) {
+    static List<Stated> furtherAsked(Entry entry) {
         if (entry.adds().isPresent()) {
             return List.of();
         }
@@ -1583,7 +1641,7 @@ public final class QuestionnaireText {
      *         when no field names a topic, or when its Complex Concept states its members instead
      */
     public static Optional<Stated> stated(Form form, Entry entry) {
-        return whole(form, entry).flatMap(whole -> expandedOwn(entry, whole));
+        return QuestionnaireExplication.of(form, entry).own();
     }
 
     /**
@@ -1712,7 +1770,7 @@ public final class QuestionnaireText {
     }
 
     /** The field a number is the value of: what was found, or what is asked for. */
-    private static String resultWord(StatementType type) {
+    static String resultWord(StatementType type) {
         return switch (type) {
             case PERFORMANCE -> "result";
             case REQUEST -> "requested_result";
@@ -1902,7 +1960,7 @@ public final class QuestionnaireText {
                 gone.add(entry.answerLine());
             }
         } else if (answer.isPresent()) {
-            lines.add(entry.line(), indentOf(lines.get(entry.line() - 1)) + "  " + answerLine(answer.get()));
+            lines.add(entry.line(), childIndent(lines, entry.line()) + answerLine(answer.get()));
         }
         // from the last line up, so a line's number is still its place when it is taken away
         gone.stream().sorted(Comparator.reverseOrder()).forEach(at -> lines.remove(at - 1));
@@ -1923,32 +1981,87 @@ public final class QuestionnaireText {
     public static String withFollowUp(String content, Entry entry, String name, Optional<Settled> answer) {
         List<String> lines = new ArrayList<>(List.of(content.split("\n", -1)));
         Optional<Followed> was = entry.followed().stream().filter(each -> each.name().equals(name)).findFirst();
+        // an additional question belongs to the answer that raised it: another answer, or none, takes the answers to
+        // the questions it raised away
+        List<Integer> gone = new ArrayList<>();
+        if (!was.map(Followed::answer).equals(answer)) {
+            entry.followed().stream().filter(each -> each.name().startsWith(name + QuestionnaireExplication.WITHIN))
+                    .forEach(each -> gone.add(each.line()));
+        }
         if (was.isPresent()) {
             int at = was.get().line() - 1;
             if (answer.isPresent()) {
                 lines.set(at, indentOf(lines.get(at)) + followUpLine(name, answer.get()));
             } else {
-                lines.remove(at);
+                gone.add(was.get().line());
             }
         } else if (answer.isPresent() && entry.answerLine() > 0) {
             int after = Math.max(entry.answerLine(), entry.followed().stream().mapToInt(Followed::line).max().orElse(0));
             lines.add(after, indentOf(lines.get(entry.answerLine() - 1)) + followUpLine(name, answer.get()));
         }
+        // from the last line up, so a line's number is still its place when it is taken away
+        gone.stream().sorted(Comparator.reverseOrder()).forEach(at -> lines.remove(at - 1));
+        return String.join("\n", lines);
+    }
+
+    /**
+     * The block's content with the answers of some entries taken away: each one's answer, and the
+     * answers to its follow-up questions.
+     *
+     * @param content the lines between the block's fences, as the entries were read from them
+     * @param entries the entries whose answers go
+     * @return the new content; the content as it is when none of them is answered
+     */
+    public static String withoutAnswers(String content, java.util.Collection<Entry> entries) {
+        Set<Integer> gone = new HashSet<>();
+        for (Entry entry : entries) {
+            if (entry.answerLine() > 0) {
+                gone.add(entry.answerLine());
+            }
+            entry.followed().forEach(each -> gone.add(each.line()));
+        }
+        if (gone.isEmpty()) {
+            return content;
+        }
+        List<String> lines = new ArrayList<>(List.of(content.split("\n", -1)));
+        // from the last line up, so a line's number is still its place when it is taken away
+        gone.stream().sorted(Comparator.reverseOrder()).forEach(at -> lines.remove(at - 1));
         return String.join("\n", lines);
     }
 
     /** A line's leading whitespace. */
-    private static String indentOf(String line) {
+    static String indentOf(String line) {
         return line.substring(0, line.length() - line.stripLeading().length());
     }
 
+    /**
+     * The leading whitespace a new line beneath a line takes: that of the first line already
+     * beneath it, so the new line is its sibling whatever unit the block indents by, or two
+     * spaces more than the line's own when nothing stands beneath it. A line indented less than
+     * the lines after it would become their parent.
+     *
+     * @param lines the block's lines
+     * @param line  the number of the line the new one goes beneath, from one
+     * @return the whitespace
+     */
+    static String childIndent(List<String> lines, int line) {
+        String own = indentOf(lines.get(line - 1));
+        for (int at = line; at < lines.size(); at++) {
+            if (!lines.get(at).isBlank()) {
+                String next = indentOf(lines.get(at));
+                return next.length() > own.length() ? next : own + "  ";
+            }
+        }
+        return own + "  ";
+    }
+
     /** The answer to a follow-up question as its line writes it. */
-    private static String followUpLine(String name, Settled answer) {
+    static String followUpLine(String name, Settled answer) {
         return EntryValue.FOLLOW_UP.word() + " = " + name + " " + answer.word();
     }
 
     /** An answer as its line writes it: quoted unless it is one plain word or a number. */
-    private static String answerLine(String answer) {
+    static String answerLine(String answer) {
         boolean plain = answer.matches("[A-Za-z0-9][A-Za-z0-9._-]*");
         return EntryValue.ANSWER.word() + " = " + (plain ? answer : Tokens.quote(answer));
     }

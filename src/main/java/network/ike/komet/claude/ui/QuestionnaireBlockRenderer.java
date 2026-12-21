@@ -21,8 +21,10 @@ import dev.ikm.tinkar.common.id.LongIdSet;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.application.Platform;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
@@ -40,8 +42,10 @@ import javafx.scene.text.FontWeight;
 import jfx.incubator.scene.control.richtext.model.StyleAttributeMap;
 import network.ike.komet.claude.block.Tokens;
 import network.ike.komet.claude.questionnaire.ElementReference;
+import network.ike.komet.claude.questionnaire.QuestionnaireAnswers;
 import network.ike.komet.claude.questionnaire.QuestionnaireChecks;
 import network.ike.komet.claude.questionnaire.QuestionnaireExpansions;
+import network.ike.komet.claude.questionnaire.QuestionnaireExplication;
 import network.ike.komet.claude.questionnaire.QuestionnaireText;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Choice;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Choices;
@@ -109,6 +113,18 @@ import java.util.concurrent.CompletableFuture;
  * where one entry's topic is a kind of another's, two answers that cannot both hold are marked
  * beneath both, and an answer that follows from another is named beneath the entry it is for.
  *
+ * <p>A questionnaire keeps its answers in its own text, or apart from it. A
+ * {@code questionnaire-answers} block is one set of answers to a questionnaire of its own document
+ * or of another ({@link QuestionnaireAnswers}), and this renderer draws it too: the questionnaire
+ * it names is read from the knowledge base, the set's answers are read against it, and the
+ * questions that are answered stand with the statements their answers state. Its switch shows
+ * those statements as lines or whole, or every question of the questionnaire, to answer there.
+ * While a set of answers is drawn, the questionnaire it answers shows the set's answers and takes
+ * answers for it: an answer given in the questionnaire is written into the set's block, in the
+ * set's document, and the statements it states are written about that block and appear there as
+ * the answer is given ({@link AnswerSets}). A questionnaire with several sets drawn, or with
+ * answers of its own, says where its answers are kept and lets a person choose.
+ *
  * <p>Parsing is string work, done when the block is rendered to decide whether it is a form; the
  * control is built on the JavaFX application thread. A block that is not one form declines, and
  * is shown as its text.
@@ -157,6 +173,102 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         }
     }
 
+    /** How a set of answers lists its statements. */
+    enum Listing {
+        /** Each answered question, with its answer, and beneath it the statements that came from it. */
+        QUESTION("By question", "Each answered question with its answer, and beneath it the ANF statements that came from it"),
+        /** The statements alone, in the order of the questions they came from. */
+        ALONE("Statements alone", "The ANF statements alone, in the order of the questions they came from"),
+        /** Every question of the questionnaire, answered or not, each with the statements that came from it. */
+        EVERY("Every question", "Every question of the questionnaire, to answer here, each with the ANF statements that came from it");
+
+        private final String label;
+        private final String tip;
+
+        Listing(String label, String tip) {
+            this.label = label;
+            this.tip = tip;
+        }
+    }
+
+    /**
+     * One thing beneath an answered question: a statement the answer states, or an additional
+     * question it raises.
+     *
+     * @param question whether it is an additional question; a statement otherwise
+     * @param name     the statement's name, which is also the name of the additional question that settles it
+     * @param beneath  for a statement: whether it stands beneath an additional question, as what came from that question
+     * @param depth    how many additional questions it stands within: none for a question the answer itself raised,
+     *                 one for a question the answer to that one raised
+     */
+    record Placed(boolean question, String name, boolean beneath, int depth) {
+        /** Something the answer itself raised, within no additional question. */
+        Placed(boolean question, String name, boolean beneath) {
+            this(question, name, beneath, 0);
+        }
+    }
+
+    /**
+     * What stands beneath an answered question, in order, so that each statement stands with the
+     * question it came from: first the statements the answer itself makes known, then each
+     * additional question with, beneath it, the statements its answer makes known, and then the
+     * questions that answer raised in its turn, each with its own. A statement came from the
+     * question of its own name, or else from the nearest question it is named within, as
+     * {@code whole/member} is named within {@code whole}. With the statements alone, they stand
+     * in the order the answer states them, and no question is listed.
+     *
+     * @param stated     the names of the statements the answer states, in order
+     * @param questions  the names of the additional questions the answer raises, in order, each
+     *                   after the question whose answer raised it
+     * @param statements whether statements are shown
+     * @param alone      whether the statements are listed alone, with no question
+     * @return what is drawn, in order
+     */
+    static List<Placed> placed(List<String> stated, List<String> questions, boolean statements, boolean alone) {
+        List<Placed> order = new ArrayList<>();
+        if (statements) {
+            for (String each : stated) {
+                if (alone || from(each, questions).isEmpty()) {
+                    order.add(new Placed(false, each, false));
+                }
+            }
+        }
+        if (!alone) {
+            for (String question : questions) {
+                int depth = 0;
+                for (Optional<String> above = above(question).flatMap(name -> from(name, questions)); above.isPresent();
+                     above = above(above.get()).flatMap(name -> from(name, questions))) {
+                    depth++;
+                }
+                order.add(new Placed(true, question, false, depth));
+                if (statements) {
+                    for (String each : stated) {
+                        if (from(each, questions).equals(Optional.of(question))) {
+                            order.add(new Placed(false, each, true, depth));
+                        }
+                    }
+                }
+            }
+        }
+        return order;
+    }
+
+    /** The additional question a statement came from: the one of its name, else the nearest one it is named within. */
+    private static Optional<String> from(String name, List<String> questions) {
+        for (Optional<String> at = Optional.of(name); at.isPresent(); at = above(at.get())) {
+            if (questions.contains(at.get())) {
+                return at;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The name a statement's name is within, as {@code whole} for {@code whole/member}; empty for a name within none. */
+    private static Optional<String> above(String name) {
+        int at = name.lastIndexOf(QuestionnaireExplication.WITHIN);
+        return at < 0 ? Optional.empty() : Optional.of(name.substring(0, at));
+    }
+
     private final ViewCalculator viewCalc;
     private final ViewProperties viewProperties;
     private final double base;
@@ -166,6 +278,22 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
     private OptionalLong element = OptionalLong.empty();
     /** How a form's questions about Complex Concepts are given their expansions: from the knowledge base, under this renderer's view. */
     private UnaryOperator<Form> expansions;
+    /** How a questionnaire and the sets of answers to it find each other: in the knowledge base. */
+    private QuestionnairePlaces.Places places = QuestionnairePlaces.STORE;
+
+    /**
+     * What each block last showed beneath its questions, by its element's nid, while Komet runs: a
+     * block that is drawn again, as a set of answers is when an answer reaches it from its
+     * questionnaire's document, shows what the person chose. Never saved.
+     */
+    private static final Map<Long, Show> SHOWN = new java.util.concurrent.ConcurrentHashMap<>();
+    /** How each set of answers last listed its statements, by its element's nid, while Komet runs. Never saved. */
+    private static final Map<Long, Listing> LISTED = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * Where each questionnaire's answers are kept, as a person chose it, while Komet runs: the
+     * name of a set of answers, or the empty name for the questionnaire's own block. Never saved.
+     */
+    private static final Map<AnswerSets.Key, String> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
 
     QuestionnaireBlockRenderer(ViewCalculator viewCalc, ViewProperties viewProperties, double base, ProfileBlocks context) {
         this.expansions = form -> QuestionnaireExpansions.expand(form, viewCalc);
@@ -186,6 +314,16 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
     }
 
     /**
+     * Says how a questionnaire and the sets of answers to it find each other, in place of reading
+     * the knowledge base's documents.
+     *
+     * @param places finds the blocks
+     */
+    void setPlaces(QuestionnairePlaces.Places places) {
+        this.places = Objects.requireNonNull(places, "places");
+    }
+
+    /**
      * Says which stored block this renderer draws, so the statements its answers state are known
      * by the identities the knowledge base gives them.
      *
@@ -203,14 +341,22 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
 
     @Override
     public List<BlockPiece> render(String info, String literal, StyleAttributeMap baseStyle) {
+        String body = literal == null ? "" : literal;
+        if (QuestionnaireAnswers.isTagged(info)) {
+            QuestionnaireAnswers.Answers answers = QuestionnaireAnswers.parse(body);
+            // a block that names no questionnaire is not a set of answers, and is shown as its text
+            if (answers.block().isEmpty() && answers.given().isEmpty()) {
+                return List.of();
+            }
+            return List.of(new BlockPiece(() -> new Card(info, body, true).column, body.stripTrailing()));
+        }
         if (!QuestionnaireText.isTagged(info)) {
             return List.of();
         }
-        String body = literal == null ? "" : literal;
         if (QuestionnaireText.parse(body).items().isEmpty()) {
             return List.of();
         }
-        return List.of(new BlockPiece(() -> new Card(info, body).column, body.stripTrailing()));
+        return List.of(new BlockPiece(() -> new Card(info, body, false).column, body.stripTrailing()));
     }
 
     /** The block's {@code id=}, by which its statements are named; empty when it has none. */
@@ -238,44 +384,127 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
      * @return the name
      */
     static String statementName(String blockId, String entry, String name) {
-        return statementName(blockId, name.isEmpty() ? entry : entry + "-" + name);
+        // a statement raised for another is named within it, as whole/member: an id has no slash
+        return statementName(blockId, name.isEmpty() ? entry : entry + "-" + name.replace(QuestionnaireExplication.WITHIN, "-"));
     }
 
     // ── The card (JavaFX application thread) ────────────────────────────
 
-    /** One rendering of the block: the form as it stands, and a row for each entry. */
-    private final class Card {
+    /** Where a questionnaire's answers may be kept: its own block, or a set of answers that is drawn. */
+    private record Keeper(String name, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /**
+     * One rendering of a block: a questionnaire as it stands, or a set of answers read against the
+     * questionnaire it answers, and a row for each entry.
+     */
+    private final class Card implements AnswerSets.Drawn {
         final String info;
         final String blockId;
+        /** True for a set of answers kept apart from its questionnaire; false for a questionnaire. */
+        final boolean apart;
+        /** What the ids of the card's nodes begin with: a questionnaire's, or those of a set of answers. */
+        final String stem;
         final VBox column = new VBox(4);
         final VBox findings = new VBox(1);
+        final Label nothing;
         final Map<String, Row> rows = new LinkedHashMap<>();
-        /** The block's content as it stands, each answer written into it. */
+        /** Each group's box with the names of its entries: a group none of whose entries is drawn is not drawn. */
+        final Map<Node, List<String>> groups = new LinkedHashMap<>();
+        /** The block's own content: a questionnaire with the answers it keeps itself, or a set of answers. */
+        String own;
+        /** The questionnaire's content as it is drawn, each answer written into it. */
         String current;
         Form form;
-        Show show = Show.STATEMENTS;
+        Show show;
         /** The statements this card unfolded to show them whole, by name: folded again when the switch leaves that. */
         final java.util.Set<String> unfolded = new java.util.HashSet<>();
 
-        Card(String info, String body) {
+        /** A set of answers: the answers, as the card now has them. */
+        QuestionnaireAnswers.Answers answers;
+        /** A set of answers: the questionnaire it names, as it was last read; empty when the knowledge base lacks it. */
+        Optional<QuestionnairePlaces.Found> named = Optional.empty();
+        /** A set of answers: what it contains that its questionnaire does not ask. */
+        List<String> strays = List.of();
+        /** A set of answers: the title of its own document. */
+        final String where;
+
+        /** A questionnaire: the name its sets of answers know it by; empty for one that no set can name. */
+        Optional<AnswerSets.Key> key = Optional.empty();
+        /** A questionnaire: the set whose answers it shows and takes; null when it keeps its answers itself. */
+        AnswerSets.Drawn kept;
+        HBox keeperRow;
+        ChoiceBox<Keeper> keeper;
+        /** A questionnaire: what became of the last new set of answers a person asked for. */
+        Label started;
+        /** The switch between what the card shows. */
+        SegmentedControl<Show> shownSwitch;
+        /** A set of answers: how its statements are listed. */
+        Listing listing = Listing.QUESTION;
+        /** The heading of each group, which is not drawn where the statements stand alone. */
+        final Map<Node, Node> headings = new HashMap<>();
+        /** A questionnaire: the sets that were drawn when a person asked for a new one; null when none is awaited. */
+        java.util.Set<String> before;
+        /** Set while the chooser is given the place the answers are kept, so that is not taken for a person's choice. */
+        boolean choosing;
+        /** Held here, since the list of what is drawn holds them weakly. */
+        final Runnable setsChanged = this::follow;
+        final Runnable questionnaireChanged = this::readQuestionnaire;
+
+        Card(String info, String body, boolean apart) {
             this.info = info;
             this.blockId = idOf(info);
-            this.current = body;
-            this.form = read(body);
+            this.apart = apart;
+            this.stem = apart ? "answers" : "questionnaire";
+            this.own = body;
+            this.where = apart ? places.where(element) : "";
+            Show remembered = element.isPresent() ? SHOWN.get(element.getAsLong()) : null;
+            this.show = remembered != null && shows().contains(remembered) ? remembered : Show.STATEMENTS;
+            if (apart && element.isPresent()) {
+                this.listing = LISTED.getOrDefault(element.getAsLong(), Listing.QUESTION);
+            }
+            this.nothing = small("No question is answered yet. Answer the questionnaire, or choose Every question to answer here.", MUTED);
+            nothing.getStyleClass().add("questionnaire-nothing-answered");
             column.getStyleClass().add("questionnaire-block");
-            column.setId(blockId.isEmpty() ? null : "questionnaire-" + blockId);
+            if (apart) {
+                column.getStyleClass().add("questionnaire-answers-block");
+            }
+            column.setId(blockId.isEmpty() ? null : stem + "-" + blockId);
             column.setCursor(Cursor.DEFAULT);
             column.setFillWidth(true);
             column.setPadding(new Insets(4, 0, 6, 0));
-            column.getChildren().add(header());
-            for (QuestionnaireText.Item item : form.items()) {
-                switch (item) {
-                    case Entry entry -> column.getChildren().add(row(entry, false, false).box);
-                    case Group group -> column.getChildren().add(group(group));
-                }
+            if (apart) {
+                answers = QuestionnaireAnswers.parse(body);
+                readQuestionnaire();
+            } else {
+                current = body;
+                form = read(body);
+                key = places.questionnaire(element, blockId);
+                build();
             }
-            column.getChildren().add(findings);
-            refresh();
+            // while it stands in a scene, a set of answers is listed for its questionnaire, and a questionnaire follows its sets
+            column.sceneProperty().subscribe(scene -> {
+                if (scene == null) {
+                    if (this.apart && named.isPresent()) {
+                        AnswerSets.left(this);
+                    }
+                } else if (this.apart) {
+                    named.ifPresent(found -> {
+                        AnswerSets.followQuestionnaire(found.key(), questionnaireChanged);
+                        AnswerSets.drawn(this);
+                    });
+                } else {
+                    key.ifPresent(mine -> {
+                        AnswerSets.follow(mine, setsChanged);
+                        follow();
+                        AnswerSets.questionnaireDrawn(mine);
+                    });
+                }
+            });
             // a block is read again once its answer is saved and its statements written: the statements may have their identities now
             column.parentProperty().subscribe(parent -> {
                 if (parent != null) {
@@ -284,9 +513,36 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             });
         }
 
-        /** The form's title, what it was taken from, and the switch that shows the statements. */
+        /** What the card's switch offers: a set of answers has no view of the questions alone, and offers every question instead. */
+        private List<Show> shows() {
+            return apart ? List.of(Show.STATEMENTS, Show.WHOLE) : List.of(Show.QUESTIONS, Show.STATEMENTS, Show.WHOLE);
+        }
+
+        /**
+         * Draws the header and a row for each entry of the questionnaire as it was read: when the
+         * card is made, and when the questionnaire a set of answers names was read again.
+         */
+        private void build() {
+            rows.clear();
+            groups.clear();
+            headings.clear();
+            List<Node> drawn = new ArrayList<>();
+            drawn.add(header());
+            for (QuestionnaireText.Item item : form.items()) {
+                switch (item) {
+                    case Entry entry -> drawn.add(row(entry, false, false).box);
+                    case Group group -> drawn.add(group(group));
+                }
+            }
+            drawn.add(nothing);
+            drawn.add(findings);
+            column.getChildren().setAll(drawn);
+            refresh();
+        }
+
+        /** The form's title, what it was taken from, the switch that shows the statements, and where the answers are kept. */
         private Node header() {
-            Label title = new Label(form.title());
+            Label title = new Label(form.title().isBlank() && apart ? answers.title() : form.title());
             title.getStyleClass().add("questionnaire-title");
             title.setFont(Font.font(null, FontWeight.BOLD, base * 1.05));
             title.setTextFill(Color.web(INK));
@@ -296,9 +552,10 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             form.source().ifPresent(source -> pieces.add(chip(form, source, ElementReference.Target.FORM)));
             titled.show(null, pieces);
             HBox.setHgrow(titled, Priority.ALWAYS);
-            SegmentedControl<Show> shown = new SegmentedControl<>(List.of(Show.values()), each -> each.label, each -> each.tip,
-                    each -> "questionnaire-show-" + each.name().toLowerCase(java.util.Locale.ROOT)).light(base * 0.8);
+            SegmentedControl<Show> shown = new SegmentedControl<>(shows(), each -> each.label, each -> each.tip,
+                    each -> stem + "-show-" + each.name().toLowerCase(java.util.Locale.ROOT)).light(base * 0.8);
             shown.select(show);
+            shownSwitch = shown;
             // the switch keeps its words whole: a long title wraps beside it instead
             shown.setMinWidth(Region.USE_PREF_SIZE);
             shown.valueProperty().subscribe(value -> {
@@ -309,24 +566,129 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                         unfolded.clear();
                     }
                     show = value;
+                    element.ifPresent(block -> SHOWN.put(block, value));
                     refresh();
                 }
             });
-            HBox header = new HBox(8, titled, shown);
-            header.setAlignment(Pos.TOP_LEFT);
+            HBox top = new HBox(8, titled, shown);
+            top.setAlignment(Pos.TOP_LEFT);
+            VBox header = new VBox(2, top);
             header.setPadding(new Insets(0, 0, 2, 0));
+            if (apart) {
+                header.getChildren().add(answered());
+                // the statements stand with the questions they came from, or alone
+                SegmentedControl<Listing> listed = new SegmentedControl<>(List.of(Listing.values()), each -> each.label, each -> each.tip,
+                        each -> stem + "-list-" + each.name().toLowerCase(java.util.Locale.ROOT)).light(base * 0.8);
+                listed.select(listing);
+                listed.setMinWidth(Region.USE_PREF_SIZE);
+                listed.valueProperty().subscribe(value -> {
+                    if (value != null && value != listing) {
+                        listing = value;
+                        element.ifPresent(block -> LISTED.put(block, value));
+                        refresh();
+                    }
+                });
+                HBox row = new HBox(listed);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setPadding(new Insets(2, 0, 0, 0));
+                header.getChildren().add(row);
+            } else {
+                header.getChildren().add(keeper());
+            }
             return header;
+        }
+
+        /** Beneath a set's title: which questionnaire it answers, or that the knowledge base does not contain it. */
+        private Node answered() {
+            String block = answers.block().isEmpty() ? "it names" : answers.block();
+            Label said;
+            if (named.isEmpty()) {
+                said = small("⚠ The questionnaire " + block + (answers.document().isPresent()
+                        ? " of the document " + answers.document().get() : " of this document")
+                        + " is not in this knowledge base. The answers are kept as they are, and state nothing until it is.", WARNING);
+            } else if (answers.document().isEmpty()) {
+                said = small("Answers to the questionnaire " + block + " of this document.", MUTED);
+            } else {
+                String in = named.get().where().isBlank() ? "another document" : "“" + named.get().where() + "”";
+                said = small("Answers to the questionnaire " + block + " of " + in + ".", MUTED);
+            }
+            said.getStyleClass().add("questionnaire-answers-of");
+            said.setId(blockId.isEmpty() ? null : stem + "-" + blockId + "-of");
+            return said;
+        }
+
+        /** Beneath a questionnaire's title: where its answers are kept, once a set of answers to it is drawn. */
+        private Node keeper() {
+            Label words = small("Answers are kept in", MUTED);
+            words.setMinWidth(Region.USE_PREF_SIZE);
+            keeper = new ChoiceBox<>();
+            keeper.setId(blockId.isEmpty() ? null : stem + "-" + blockId + "-kept-in");
+            keeper.getStyleClass().add("questionnaire-kept-in");
+            keeper.setStyle("-fx-font-size: " + Math.round(base * 0.85) + "px;");
+            keeper.setTooltip(new Tooltip("Where the answers given here are written: in this block, or in a set of answers to this"
+                    + " questionnaire that is open"));
+            keeper.valueProperty().subscribe(chosen -> {
+                if (!choosing && chosen != null && key.isPresent()) {
+                    KEPT.put(key.get(), chosen.name());
+                    follow();
+                }
+            });
+            keeperRow = new HBox(6, words, keeper);
+            keeperRow.setAlignment(Pos.CENTER_LEFT);
+            keeperRow.setVisible(false);
+            keeperRow.setManaged(false);
+            VBox holder = new VBox(1, keeperRow);
+            // a set of answers is a document of its own: only where a person edits, in a knowledge base
+            if (rewriter != null && key.isPresent()) {
+                Label another = small("New set of answers", SLATE);
+                another.setId(blockId.isEmpty() ? null : stem + "-" + blockId + "-new-answers");
+                another.getStyleClass().add("questionnaire-new-answers");
+                another.setUnderline(true);
+                another.setCursor(Cursor.HAND);
+                Tooltip.install(another, new Tooltip("Make a document of its own that keeps one set of answers to this questionnaire,"
+                        + " with the ANF statements they state, and show it beside this one"));
+                started = small("", MUTED);
+                started.getStyleClass().add("questionnaire-new-answers-said");
+                started.setVisible(false);
+                started.setManaged(false);
+                another.setOnMouseClicked(e -> {
+                    e.consume();
+                    said("Writing a new set of answers in the knowledge base \u2026");
+                    // the set this makes is where the answers are kept from then on: it was asked for here
+                    java.util.Set<String> drawn = new java.util.HashSet<>();
+                    AnswerSets.of(key.get()).forEach(each -> drawn.add(each.name()));
+                    before = drawn;
+                    places.newAnswers(element, blockId, form.title(), viewCalc,
+                                    viewProperties == null ? null : viewProperties.nodeView().editCoordinate().toEditCoordinateRecord())
+                            .whenComplete((started, failure) -> Platform.runLater(() -> {
+                                if (failure != null || !started.made()) {
+                                    before = null;
+                                }
+                                said(failure != null ? String.valueOf(failure.getMessage()) : started.said());
+                                follow();
+                            }));
+                });
+                holder.getChildren().addAll(another, started);
+            }
+            return holder;
+        }
+
+        /** Says what became of a new set of answers, beneath the control that asked for it. */
+        private void said(String sentence) {
+            started.setText(sentence);
+            started.setVisible(!sentence.isBlank());
+            started.setManaged(!sentence.isBlank());
         }
 
         /** A group: what its entries are asked under, then the entries, each question in a column of one width. */
         private Node group(Group group) {
-            Label stem = new Label(group.label());
-            stem.getStyleClass().add("questionnaire-group");
-            stem.setFont(Font.font(null, FontWeight.BOLD, base * 0.95));
-            stem.setTextFill(Color.web(INK));
-            stem.setWrapText(true);
+            Label heading = new Label(group.label());
+            heading.getStyleClass().add("questionnaire-group");
+            heading.setFont(Font.font(null, FontWeight.BOLD, base * 0.95));
+            heading.setTextFill(Color.web(INK));
+            heading.setWrapText(true);
             WrappedRow stemRow = new WrappedRow(8, 2);
-            List<Node> pieces = new ArrayList<>(List.of(stem));
+            List<Node> pieces = new ArrayList<>(List.of(heading));
             group.element().ifPresent(reference -> pieces.add(chip(form, reference, ElementReference.Target.ELEMENT)));
             // the element a shared list of answers is the values of is named once, here, not on every row
             List<String> lists = new ArrayList<>();
@@ -346,6 +708,8 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             for (Entry entry : group.entries()) {
                 box.getChildren().add(row(entry, true, aligned).box);
             }
+            groups.put(box, group.entries().stream().map(Entry::id).toList());
+            headings.put(box, stemRow);
             return box;
         }
 
@@ -356,26 +720,20 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         }
 
         /**
-         * Sets an entry's answer: into the block's content, which is read again since its lines
-         * have moved, and out to the document when the block is one a person may edit.
+         * Sets an entry's answer: into the questionnaire's content, which is read again since its
+         * lines have moved, and out to where the answers are kept.
          */
         void answer(String id, Optional<String> answer) {
             Optional<Entry> entry = form.entry(id);
             if (entry.isEmpty() || entry.get().answer().equals(answer)) {
                 return;
             }
-            String before = current;
-            current = QuestionnaireText.withAnswer(current, entry.get(), answer);
-            form = read(current);
-            refresh();
-            if (rewriter != null) {
-                rewriter.rewrite(info, before, info, current);
-            }
+            change(QuestionnaireText.withAnswer(current, entry.get(), answer));
         }
 
         /**
          * Answers one follow-up question of an entry, or takes its answer away: the answer is written
-         * into the block's text beneath the entry's own, and the statement it is about becomes known.
+         * into the questionnaire's content beneath the entry's own, and the statement it is about becomes known.
          *
          * @param id     the entry's name
          * @param name   the name of the statement the question is about
@@ -386,17 +744,241 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             if (entry.isEmpty() || entry.get().settled(name).equals(answer)) {
                 return;
             }
+            change(QuestionnaireText.withFollowUp(current, entry.get(), name, answer));
+        }
+
+        /**
+         * Takes the questionnaire's content as an answer left it: shows it, and keeps the answers
+         * where they are kept. A questionnaire that keeps its own writes its block's text; one that
+         * shows a set of answers hands them to the set, whose own control writes them into its own
+         * document; a set of answers writes its block's text and tells the questionnaires that show it.
+         */
+        private void change(String after) {
             String before = current;
-            String after = QuestionnaireText.withFollowUp(current, entry.get(), name, answer);
             if (after.equals(before)) {
                 return;
             }
             current = after;
             form = read(current);
             refresh();
-            if (rewriter != null) {
-                rewriter.rewrite(info, before, info, current);
+            if (apart) {
+                keep();
+            } else if (kept != null) {
+                kept.take(current);
+            } else {
+                own = current;
+                if (rewriter != null) {
+                    rewriter.rewrite(info, before, info, current);
+                }
             }
+        }
+
+        /** Whether an answer given in this card is taken: where the answers are kept is a block a person may edit. */
+        /** @return whether this is a set of answers that lists its statements alone, with no question */
+        boolean alone() {
+            return apart && listing == Listing.ALONE;
+        }
+
+        boolean takesAnswersHere() {
+            return apart ? takesAnswers() : kept != null ? kept.takesAnswers() : rewriter != null;
+        }
+
+        // ── a set of answers ────────────────────────────────────────────
+
+        /**
+         * Finds the questionnaire a set of answers names, and reads the answers against it as it now
+         * is. Nothing is drawn again when the questionnaire is as it was last read.
+         */
+        private void readQuestionnaire() {
+            Optional<QuestionnairePlaces.Found> found = places.questionnaireOf(answers, element);
+            if (form != null && found.map(QuestionnairePlaces.Found::content).equals(named.map(QuestionnairePlaces.Found::content))) {
+                return;
+            }
+            boolean listed = named.isPresent();
+            named = found;
+            merge();
+            build();
+            if (!listed && found.isPresent() && showing()) {
+                AnswerSets.followQuestionnaire(found.get().key(), questionnaireChanged);
+                AnswerSets.drawn(this);
+            }
+        }
+
+        /** Reads a set's answers against its questionnaire: the questionnaire's content with these answers in it. */
+        private void merge() {
+            if (named.isPresent()) {
+                QuestionnaireAnswers.Merged merged = QuestionnaireAnswers.merge(named.get().content(), answers);
+                current = merged.content();
+                strays = merged.notes();
+                form = read(current);
+            } else {
+                current = "";
+                strays = List.of();
+                form = new Form(answers.title(), Optional.empty(), List.of(), List.of(), List.of());
+            }
+        }
+
+        /**
+         * Writes a set's answers, as the questionnaire's content now contains them, into the set's own
+         * block, and tells the questionnaires that show them.
+         */
+        private void keep() {
+            String was = own;
+            QuestionnaireAnswers.Answers taken = QuestionnaireAnswers.taken(current, answers);
+            boolean same = QuestionnaireAnswers.write(taken).equals(QuestionnaireAnswers.write(answers));
+            answers = taken;
+            if (same) {
+                return;
+            }
+            own = QuestionnaireAnswers.write(answers);
+            if (rewriter != null) {
+                rewriter.rewrite(info, was, info, own);
+            }
+            if (named.isPresent()) {
+                AnswerSets.changed(this);
+            }
+        }
+
+        @Override
+        public AnswerSets.Key questionnaire() {
+            return named.map(QuestionnairePlaces.Found::key).orElse(null);
+        }
+
+        @Override
+        public String name() {
+            return element.isPresent() ? Long.toString(element.getAsLong()) : blockId;
+        }
+
+        @Override
+        public String blockId() {
+            return blockId;
+        }
+
+        @Override
+        public OptionalLong block() {
+            return element;
+        }
+
+        @Override
+        public String where() {
+            return where.isBlank() ? (blockId.isEmpty() ? "a set of answers" : blockId) : where;
+        }
+
+        @Override
+        public QuestionnaireAnswers.Answers answers() {
+            return answers;
+        }
+
+        @Override
+        public boolean takesAnswers() {
+            return rewriter != null && named.isPresent();
+        }
+
+        @Override
+        public boolean showing() {
+            javafx.scene.Scene scene = column.getScene();
+            return scene != null && (scene.getWindow() == null || scene.getWindow().isShowing());
+        }
+
+        /** An answer given in the questionnaire's own control: the set takes it, shows it and writes it into its block. */
+        @Override
+        public void take(String content) {
+            QuestionnaireAnswers.Answers taken = QuestionnaireAnswers.taken(content, answers);
+            if (QuestionnaireAnswers.write(taken).equals(QuestionnaireAnswers.write(answers))) {
+                return;
+            }
+            String was = own;
+            answers = taken;
+            own = QuestionnaireAnswers.write(answers);
+            merge();
+            refresh();
+            if (rewriter != null) {
+                rewriter.rewrite(info, was, info, own);
+            }
+            AnswerSets.changed(this);
+        }
+
+        // ── a questionnaire ─────────────────────────────────────────────
+
+        /**
+         * Shows the answers where they are kept: the questionnaire's own, or those of the set of
+         * answers a person chose among the sets that are drawn. With no choice made, a
+         * questionnaire that contains no answer of its own shows the one set that is drawn, when
+         * that set takes answers.
+         */
+        private void follow() {
+            if (key.isEmpty()) {
+                return;
+            }
+            List<AnswerSets.Drawn> sets = AnswerSets.of(key.get());
+            if (before != null) {
+                // the new set a person asked for here, once its document is drawn
+                Optional<AnswerSets.Drawn> made = sets.stream().filter(each -> !before.contains(each.name()) && each.takesAnswers()).findFirst();
+                if (made.isPresent()) {
+                    KEPT.put(key.get(), made.get().name());
+                    before = null;
+                }
+            }
+            String chosen = KEPT.get(key.get());
+            AnswerSets.Drawn next = null;
+            if (chosen != null && !chosen.isEmpty()) {
+                next = sets.stream().filter(each -> each.name().equals(chosen)).findFirst().orElse(null);
+            }
+            // the set the answers are kept in stays that while it is drawn, whatever other set is drawn beside it
+            if (next == null && !"".equals(chosen) && kept != null && sets.contains(kept)) {
+                next = kept;
+            }
+            // no choice made, or the set chosen is no longer drawn: the one set that is drawn, for a questionnaire with no answer of its own
+            if (next == null && !"".equals(chosen) && sets.size() == 1 && sets.getFirst().takesAnswers()
+                    && QuestionnaireText.parse(own).entries().stream().noneMatch(entry -> entry.answer().isPresent())) {
+                next = sets.getFirst();
+            }
+            boolean moved = (kept == null) != (next == null);
+            kept = next;
+            // a questionnaire whose answers are kept in a document of their own shows its questions, and
+            // that document the statements; what a person chose to see stays as they chose it
+            if (moved && (element.isEmpty() || !SHOWN.containsKey(element.getAsLong()))) {
+                show = kept != null ? Show.QUESTIONS : Show.STATEMENTS;
+                if (shownSwitch != null) {
+                    shownSwitch.select(show);
+                }
+            }
+            String content = kept == null ? own : QuestionnaireAnswers.merge(own, kept.answers()).content();
+            if (!content.equals(current)) {
+                current = content;
+                form = read(current);
+            }
+            offer(sets);
+            refresh();
+        }
+
+        /** Shows where the answers are kept, with the sets of answers that are drawn to choose among; nothing with no set drawn. */
+        private void offer(List<AnswerSets.Drawn> sets) {
+            if (keeper == null) {
+                return;
+            }
+            choosing = true;
+            try {
+                List<Keeper> offered = new ArrayList<>();
+                Keeper here = new Keeper("", "this block");
+                offered.add(here);
+                Keeper now = here;
+                for (AnswerSets.Drawn each : sets) {
+                    String label = each.where();
+                    long same = sets.stream().filter(other -> other.where().equals(each.where())).count();
+                    Keeper place = new Keeper(each.name(), same > 1 && !each.blockId().isEmpty() ? label + " · " + each.blockId() : label);
+                    offered.add(place);
+                    if (each == kept) {
+                        now = place;
+                    }
+                }
+                keeper.getItems().setAll(offered);
+                keeper.setValue(now);
+            } finally {
+                choosing = false;
+            }
+            keeperRow.setVisible(!sets.isEmpty());
+            keeperRow.setManaged(!sets.isEmpty());
         }
 
         /** The form the block's text states, each question about a Complex Concept with that concept's expansion. */
@@ -407,11 +989,45 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
         /** Draws what stands beneath each entry, and the block's findings, for the form as it now is. */
         void refresh() {
             Map<String, List<QuestionnaireChecks.Note>> notes = notes();
+            // a set of answers shows the questions that are answered, unless every question is asked for;
+            // with the statements alone, an answer that states nothing has nothing to show
+            boolean every = !apart || listing == Listing.EVERY;
+            boolean alone = alone();
+            int drawn = 0;
+            boolean answered = false;
             for (Row row : rows.values()) {
-                form.entry(row.id).ifPresent(entry -> row.show(entry, notes.getOrDefault(entry.id(), List.of())));
+                Optional<Entry> entry = form.entry(row.id);
+                entry.ifPresent(read -> row.show(read, notes.getOrDefault(read.id(), List.of())));
+                boolean has = entry.flatMap(Entry::answer).isPresent();
+                answered |= has;
+                boolean visible = alone ? has && !row.under.getChildren().isEmpty() : every || has;
+                row.box.setVisible(visible);
+                row.box.setManaged(visible);
+                if (visible) {
+                    drawn++;
+                }
             }
+            groups.forEach((box, entries) -> {
+                boolean any = entries.stream().anyMatch(id -> rows.containsKey(id) && rows.get(id).box.isVisible());
+                box.setVisible(any);
+                box.setManaged(any);
+                Node heading = headings.get(box);
+                if (heading != null) {
+                    heading.setVisible(!alone);
+                    heading.setManaged(!alone);
+                }
+            });
+            boolean none = apart && named.isPresent() && drawn == 0;
+            nothing.setText(answered ? "The answers given state no statement."
+                    : "No question is answered yet. Answer the questionnaire, or choose Every question to answer here.");
+            nothing.setVisible(none);
+            nothing.setManaged(none);
             List<String> found = new ArrayList<>(form.problems());
             found.addAll(QuestionnaireText.statementProblems(form));
+            if (apart) {
+                found.addAll(answers.problems());
+                found.addAll(strays);
+            }
             findings.getChildren().clear();
             if (!found.isEmpty()) {
                 Label heading = small(found.size() == 1 ? "Finding" : "Findings", WARNING);
@@ -463,15 +1079,17 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 context.setStatementOpen(name, true);
                 unfolded.add(name);
             }
-            if (element.isPresent()) {
-                QuestionnaireWrites.written(element.getAsLong(), entry.id(), stated.name(), viewCalc)
+            // the statements are about the block that keeps the answers: this one, or the set of answers this questionnaire shows
+            OptionalLong about = kept != null ? kept.block() : element;
+            if (about.isPresent()) {
+                QuestionnaireWrites.written(about.getAsLong(), entry.id(), stated.name(), viewCalc)
                         .ifPresent(identity -> context.defineStatementIdentity(name, identity));
             }
             String statementInfo = stated.info() + " id=" + name;
             AnfBlockRenderer anf = new AnfBlockRenderer(viewCalc, viewProperties, base, context);
             anf.setShownOnly(true);
-            // the statement names who it is about once, in the form's own fields: the line does not head itself with it
-            anf.setGroupBefore(StatementLines.read(statementInfo, List.of(stated.body().split("\n", -1))).group());
+            // the statement names who it is about once, in the form's own fields: the line has no heading of its own
+            anf.setGrouping(false);
             try {
                 List<BlockPiece> pieces = anf.render(statementInfo, stated.body(), null);
                 return pieces.isEmpty() ? null : pieces.getFirst().node().get();
@@ -503,6 +1121,8 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             final String id;
             final VBox box = new VBox(1);
             final VBox under = new VBox(1);
+            /** The question and the control that answers it, which are not drawn where the statements stand alone. */
+            final List<Node> asking = new ArrayList<>();
             final Label clear = small("Clear", SLATE);
             SegmentedControl<Choice> segments;
             ToggleGroup radios;
@@ -510,6 +1130,8 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             TextField number;
             /** Set while the control is given the answer the block's text has, so that is not taken for a person's answer. */
             boolean setting;
+            /** Whether each control takes the keyboard when the card takes answers, as it was made. */
+            final Map<Node, Boolean> traversable = new HashMap<>();
 
             /**
              * @param entry   the entry
@@ -519,7 +1141,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
             Row(Entry entry, boolean grouped, boolean aligned) {
                 this.id = entry.id();
                 box.getStyleClass().add("questionnaire-entry");
-                box.setId("questionnaire-entry-" + id);
+                box.setId(stem + "-entry-" + id);
                 box.setPadding(new Insets(grouped ? 1 : 4, 0, 1, grouped ? base * 0.9 : 0));
                 Label question = new Label(entry.label());
                 question.getStyleClass().add("questionnaire-question");
@@ -550,7 +1172,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                         pieces.add(number(quantity));
                     }
                 }
-                clear.setId("questionnaire-" + id + "-clear");
+                clear.setId(stem + "-" + id + "-clear");
                 clear.setUnderline(true);
                 clear.setCursor(Cursor.HAND);
                 Tooltip.install(clear, new Tooltip("Take this answer away"));
@@ -572,17 +1194,15 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 WrappedRow top = new WrappedRow(8, 2);
                 top.show(null, pieces);
                 box.getChildren().add(top);
+                asking.add(top);
                 if (list != null) {
                     box.getChildren().add(list);
+                    asking.add(list);
                 }
                 under.setPadding(new Insets(0, 0, 2, base * 0.6));
                 box.getChildren().add(under);
-                if (rewriter == null) {
-                    // a surface that takes no edit shows the form as it was answered
-                    for (Node control : controls()) {
-                        control.setMouseTransparent(true);
-                        control.setFocusTraversable(false);
-                    }
+                for (Node control : controls()) {
+                    traversable.put(control, control.isFocusTraversable());
                 }
             }
 
@@ -606,7 +1226,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
 
             private Node segments(Choices offered) {
                 segments = SegmentedControl.unanswered(offered.choices(), Choice::label, Row::tip,
-                        choice -> "questionnaire-" + id + "-" + QuestionnaireText.slug(choice.label())).light(base * 0.85);
+                        choice -> stem + "-" + id + "-" + QuestionnaireText.slug(choice.label())).light(base * 0.85);
                 segments.getStyleClass().add("questionnaire-choices");
                 segments.valueProperty().subscribe(chosen -> {
                     if (!setting && chosen != null) {
@@ -628,7 +1248,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 list.setPadding(new Insets(1, 0, 1, base * 0.9));
                 for (Choice choice : offered.choices()) {
                     RadioButton item = new RadioButton(choice.label());
-                    item.setId("questionnaire-" + id + "-" + QuestionnaireText.slug(choice.label()));
+                    item.setId(stem + "-" + id + "-" + QuestionnaireText.slug(choice.label()));
                     item.setUserData(choice);
                     item.setToggleGroup(radios);
                     item.setFont(Font.font(base * 0.92));
@@ -650,7 +1270,7 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
 
             private Node number(Quantity quantity) {
                 number = new TextField();
-                number.setId("questionnaire-" + id + "-number");
+                number.setId(stem + "-" + id + "-number");
                 number.setPrefColumnCount(6);
                 number.setFont(Font.font(base * 0.92));
                 Runnable take = () -> {
@@ -709,64 +1329,120 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 } finally {
                     setting = false;
                 }
+                // a card that takes no answer, where its answers are kept, shows the form as it was answered
+                boolean taking = takesAnswersHere();
+                for (Node control : controls()) {
+                    control.setMouseTransparent(!taking);
+                    control.setFocusTraversable(taking && traversable.getOrDefault(control, true));
+                }
                 boolean answered = entry.answer().isPresent();
-                clear.setVisible(answered && rewriter != null);
-                clear.setManaged(answered && rewriter != null);
+                clear.setVisible(answered && taking);
+                clear.setManaged(answered && taking);
                 under.getChildren().clear();
-                List<Stated> stated = QuestionnaireText.statements(form, entry);
+                boolean alone = alone();
+                for (Node each : asking) {
+                    each.setVisible(!alone);
+                    each.setManaged(!alone);
+                }
+                under.setPadding(new Insets(0, 0, 2, alone ? 0 : base * 0.6));
+                // the answer's explication: the statements it states, and the additional questions it raises
+                QuestionnaireExplication.Explicated explicated = QuestionnaireExplication.of(form, entry);
+                List<Stated> stated = explicated.statements();
                 Optional<QuestionnaireText.Addition> addition = QuestionnaireText.addition(form, entry);
                 Optional<String> withheld = QuestionnaireText.withheld(form, entry);
+                List<QuestionnaireText.FollowUp> questions = explicated.questions();
+                // each statement stands with the question it came from: what the answer itself makes known beneath the
+                // answer, and what an additional question makes known beneath that question
+                List<Placed> order = addition.isPresent() ? List.of()
+                        : placed(stated.stream().map(Stated::name).toList(), questions.stream().map(QuestionnaireText.FollowUp::name).toList(),
+                        show.statements(), alone);
                 // an answer its Complex Concept cannot state of each member says so, in both views
-                withheld.ifPresent(why -> {
-                    Label said = small("\u26a0 " + why, WARNING);
-                    said.getStyleClass().add("questionnaire-withheld");
-                    under.getChildren().add(said);
-                });
+                if (!alone) {
+                    withheld.ifPresent(why -> {
+                        Label said = small("\u26a0 " + why, WARNING);
+                        said.getStyleClass().add("questionnaire-withheld");
+                        under.getChildren().add(said);
+                    });
+                }
                 if (addition.isPresent()) {
-                    adds(addition.get());
+                    if (!alone) {
+                        adds(addition.get());
+                    }
                 } else if (show.statements() && !stated.isEmpty()) {
                     // the entry's own statement, then each further statement its answer states, then each its Complex Concept states
-                    for (Stated each : stated) {
-                        Node line = statementLine(entry, each);
-                        if (line != null) {
-                            under.getChildren().add(roled(each, line));
+                    for (Placed each : order) {
+                        if (!each.question() && !each.beneath()) {
+                            place(entry, stated, each);
                         }
                     }
-                } else if (show.statements() && answered && withheld.isEmpty()) {
+                } else if (show.statements() && answered && withheld.isEmpty() && !alone) {
                     Label nothing = small("This answer states nothing, so no statement is written for it.", MUTED);
                     nothing.getStyleClass().add("questionnaire-states-nothing");
                     under.getChildren().add(nothing);
                 }
-                // what the answer makes known and not which member it is true of, and then a question for each
-                // statement it leaves not determined: in both views, since they are questions
-                QuestionnaireText.unsettled(form, entry).ifPresent(said -> {
-                    Label note = small((said.warning() ? "\u26a0 " : "") + said.sentence(), said.warning() ? WARNING : MUTED);
-                    note.getStyleClass().add("questionnaire-unsettled");
-                    under.getChildren().add(note);
-                });
-                for (QuestionnaireText.FollowUp question : QuestionnaireText.followUps(form, entry)) {
-                    under.getChildren().add(followUp(question));
-                }
-                for (QuestionnaireChecks.Note note : notes) {
-                    Label said = small(switch (note.kind()) {
-                        case DISAGREES -> "⚠ " + note.text();
-                        case FOLLOWS -> "→ " + note.text();
-                    }, note.kind() == QuestionnaireChecks.Kind.DISAGREES ? WARNING : SLATE);
-                    said.getStyleClass().add(note.kind() == QuestionnaireChecks.Kind.DISAGREES
-                            ? "questionnaire-disagrees" : "questionnaire-follows");
-                    under.getChildren().add(said);
+                if (!alone) {
+                    // what the answer makes known and not which member it is true of, and then a question for each
+                    // statement it leaves not determined: in both views, since they are questions
+                    QuestionnaireText.unsettled(form, entry).ifPresent(said -> {
+                        Label note = small((said.warning() ? "\u26a0 " : "") + said.sentence(), said.warning() ? WARNING : MUTED);
+                        note.getStyleClass().add("questionnaire-unsettled");
+                        under.getChildren().add(note);
+                    });
+                    for (Placed each : order) {
+                        if (each.question()) {
+                            questions.stream().filter(question -> question.name().equals(each.name())).findFirst()
+                                    .ifPresent(question -> under.getChildren().add(followUp(question, each.depth())));
+                        } else if (each.beneath()) {
+                            place(entry, stated, each);
+                        }
+                    }
+                    for (QuestionnaireChecks.Note note : notes) {
+                        Label said = small(switch (note.kind()) {
+                            case DISAGREES -> "⚠ " + note.text();
+                            case FOLLOWS -> "→ " + note.text();
+                        }, note.kind() == QuestionnaireChecks.Kind.DISAGREES ? WARNING : SLATE);
+                        said.getStyleClass().add(note.kind() == QuestionnaireChecks.Kind.DISAGREES
+                                ? "questionnaire-disagrees" : "questionnaire-follows");
+                        under.getChildren().add(said);
+                    }
                 }
                 under.setVisible(!under.getChildren().isEmpty());
                 under.setManaged(!under.getChildren().isEmpty());
             }
 
+            /** Draws one statement of the entry's answer where it is placed: beneath the answer, or beneath its additional question. */
+            private void place(Entry entry, List<Stated> stated, Placed placed) {
+                Optional<Stated> found = stated.stream().filter(each -> each.name().equals(placed.name())).findFirst();
+                if (found.isEmpty()) {
+                    return;
+                }
+                Node line = statementLine(entry, found.get());
+                if (line == null) {
+                    return;
+                }
+                Node drawn = roled(found.get(), line);
+                if (placed.beneath()) {
+                    // beneath its question, and within it
+                    VBox within = new VBox(drawn);
+                    within.setPadding(new Insets(0, 0, 2, base * (1.8 + 0.9 * placed.depth())));
+                    within.getStyleClass().add("questionnaire-follow-up-statement");
+                    drawn = within;
+                }
+                under.getChildren().add(drawn);
+            }
+
             /**
-             * One follow-up question beneath an answered entry: its words, Yes and No, and Clear once
+             * One additional question beneath an answered entry: its words, Yes and No, and Clear once
              * it is answered. Each control has the entry's name and the statement's in its id, as
-             * {@code questionnaire-entry-statement-yes}.
+             * {@code questionnaire-entry-statement-yes}. A question the answer to another one raised
+             * stands further in, beneath that one.
+             *
+             * @param question the question
+             * @param depth    how many additional questions it stands within
              */
-            private Node followUp(QuestionnaireText.FollowUp question) {
-                String stem = "questionnaire-" + id + "-" + question.name();
+            private Node followUp(QuestionnaireText.FollowUp question, int depth) {
+                // a question another one's answer raised is named within it, as whole/member: an id has no slash
+                String stem = Card.this.stem + "-" + id + "-" + question.name().replace(QuestionnaireExplication.WITHIN, "-");
                 Label words = small(question.words(), INK);
                 words.getStyleClass().add("questionnaire-follow-up-question");
                 SegmentedControl<QuestionnaireText.Settled> choices = SegmentedControl.unanswered(
@@ -786,10 +1462,14 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
                 });
                 HBox row = new HBox(6, words, choices);
                 row.setAlignment(Pos.CENTER_LEFT);
-                row.setPadding(new Insets(1, 0, 1, base * 0.9));
+                row.setPadding(new Insets(1, 0, 1, base * 0.9 * (1 + depth)));
                 row.getStyleClass().add("questionnaire-follow-up");
+                if (depth > 0) {
+                    row.getStyleClass().add("questionnaire-follow-up-within");
+                }
                 row.setId(stem);
-                if (question.answer().isPresent() && rewriter != null) {
+                choices.setMouseTransparent(!takesAnswersHere());
+                if (question.answer().isPresent() && takesAnswersHere()) {
                     Label away = small("Clear", SLATE);
                     away.setId(stem + "-clear");
                     away.setUnderline(true);

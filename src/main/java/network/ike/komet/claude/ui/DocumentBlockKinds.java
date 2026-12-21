@@ -555,6 +555,86 @@ public final class DocumentBlockKinds {
         }
     }
 
+    /**
+     * {@code [questionnaire-answers]}: one set of answers to a questionnaire that another block
+     * states, in this document or in another, each answer an ANF statement of this block
+     * ({@link network.ike.komet.claude.questionnaire.QuestionnaireAnswers}). The questionnaire is
+     * a model in its own document, and each set of answers to it, with what the answers state, is
+     * a block of a document of its own.
+     */
+    public static final class QuestionnaireAnswers extends RenderedKind {
+        public QuestionnaireAnswers() {
+            super(network.ike.komet.claude.questionnaire.QuestionnaireAnswers.STYLE, "questionnaire answers");
+        }
+
+        /** The concepts the set's own fields name, for the document's list of its concepts ({@link BlockNames}). */
+        @Override
+        public List<Named> named(Source source) {
+            return BlockNames.concepts(source.content());
+        }
+
+        @Override
+        FenceRenderer renderer(Context context, BlockRewriter rewriter) {
+            QuestionnaireBlockRenderer renderer = new QuestionnaireBlockRenderer(context.view(), context.viewProperties(),
+                    context.base(), ProfileBlocks.of(context.blocks()));
+            renderer.setRewriter(rewriter);
+            renderer.setElement(context.element());
+            return renderer;
+        }
+
+        /**
+         * The set shows each answer as it is given, here or in its questionnaire's document, so the
+         * surface keeps its control when the answer is saved: it stays where it stands.
+         */
+        @Override
+        public boolean showsOwnEdits() {
+            return true;
+        }
+
+        /** The questionnaire as a page prints it, answered by this set; nothing when the knowledge base lacks the questionnaire. */
+        @Override
+        public List<network.ike.komet.document.DecisionFigure> figures(Source source, Context context) {
+            network.ike.komet.claude.questionnaire.QuestionnaireAnswers.Answers answers =
+                    network.ike.komet.claude.questionnaire.QuestionnaireAnswers.parse(source.content());
+            return QuestionnairePlaces.STORE.questionnaireOf(answers, context.element())
+                    .map(found -> BlockPrint.questionnaire(
+                            network.ike.komet.claude.questionnaire.QuestionnaireAnswers.merge(found.content(), answers).content()))
+                    .orElse(List.of());
+        }
+
+        /** A set of answers that still names its questionnaire: the document's public id and the block's id. */
+        @Override
+        public Optional<Skeleton> skeleton(Context context) {
+            String body = """
+                    questionnaire: "The questionnaire answered" document=00000000-0000-0000-0000-000000000000 block=its-id
+                    """;
+            return Optional.of(Skeleton.listing("[questionnaire-answers, id=new-answers]", body, true));
+        }
+
+        /**
+         * The statements the set's answers state, read against the questionnaire as it now is: each
+         * answered entry's own, and each further statement of its answer, about this block. Nothing
+         * is written, and nothing retired, while the knowledge base lacks the questionnaire.
+         */
+        @Override
+        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+            if (source.content().isBlank()) {
+                return Optional.empty();
+            }
+            network.ike.komet.claude.questionnaire.QuestionnaireAnswers.Answers answers =
+                    network.ike.komet.claude.questionnaire.QuestionnaireAnswers.parse(source.content());
+            String id = network.ike.komet.claude.decision.DecisionTreeWrites.blockId(info(source.parameters())).orElse("");
+            String name = id.isEmpty() ? "The set of answers" : "The set of answers " + id;
+            Optional<QuestionnairePlaces.Found> found = QuestionnairePlaces.STORE.questionnaireOf(answers, java.util.OptionalLong.of(block));
+            if (found.isEmpty()) {
+                return Optional.of(name + " wrote no statement: the questionnaire it answers is not in this knowledge base.");
+            }
+            return Optional.of(network.ike.komet.claude.questionnaire.QuestionnaireWrites.writeNamed(name,
+                    network.ike.komet.claude.questionnaire.QuestionnaireAnswers.merge(found.get().content(), answers).content(),
+                    block, view, edit));
+        }
+    }
+
     /** {@code [calculator]}: a calculator's method, which a calculation evaluates. */
     public static final class Calculator extends RenderedKind {
         public Calculator() {

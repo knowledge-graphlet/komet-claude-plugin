@@ -187,6 +187,25 @@ class AnfExpressionBuilderTest {
     }
 
     @Test
+    void changingTheKindChangesTheStatementTypeWithIt() {
+        AnfExpressionBuilder builder = performance();
+        Context context = builder.context();
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.circumstance();
+
+        builder.changeKind(IkeConcept.REQUEST_CIRCUMSTANCE);
+
+        Root root = builder.expression().root();
+        assertEquals(AnfSemantic.REQUEST, root.kindSemantic());
+        assertEquals(IkeConcept.REQUEST_CIRCUMSTANCE.nid(),
+                root.context().orElseThrow().statementType().orElseThrow().concept().orElseThrow().nid(),
+                "the type restates the kind, so it follows it");
+        assertTrue(root.circumstance().orElseThrow() instanceof Circumstance.Request);
+        assertTrue(AnfExpressionBuilder.wellFormedness(builder.asDiTree()).stream()
+                .noneMatch(rule -> rule.contains("statement type")), "the type and the kind agree");
+    }
+
+    @Test
     void aStatementTypeNamingAnotherKindIsRefused() {
         AnfExpressionBuilder builder = performance();
         Context context = builder.context();

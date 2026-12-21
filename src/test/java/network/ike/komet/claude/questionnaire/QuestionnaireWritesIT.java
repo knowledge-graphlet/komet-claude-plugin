@@ -795,4 +795,77 @@ class QuestionnaireWritesIT {
         Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
         assertEquals(List.of(), QuestionnaireText.followUps(denied, denied.entry("asked").orElseThrow()));
     }
+
+    @Test
+    void anAnswerToAnAdditionalQuestionAboutAComplexConceptWritesAStatementForEachOfItsMembersUnderANameWithinIt() {
+        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        specify("concept: k:Signs[Either sign of the nested trial] @id=nested-signs\n"
+                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  expansion: uniform or " + presence + " unsafe=refuse\n"
+                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+        // a second Complex Concept, one of whose members is the first
+        PublicId signs = LocalConcepts.identity("Either sign of the nested trial", view);
+        specify("concept: k:Findings[Any finding of the nested trial] @id=nested-findings\n"
+                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  expansion: uniform or " + presence + " unsafe=refuse\n"
+                + "    member: k:Signs[Either sign of the nested trial] @id="
+                + signs.asUuidList().stream().map(UUID::toString).collect(Collectors.joining(",")) + "\n"
+                + "    member: k:Three[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + "\n");
+        long block = block("nested");
+
+        // Yes: the whole is known, and each member is not determined. The member that is a Complex Concept is not
+        // expanded while it is not determined
+        String yes = about("Any finding of the nested trial", "Yes").replace(SCALE, presence);
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
+        Form read = QuestionnaireExpansions.expand(QuestionnaireText.parse(yes), view);
+        assertEquals(List.of(), QuestionnaireText.statementProblems(read));
+        List<QuestionnaireText.FollowUp> questions = QuestionnaireText.followUps(read, read.entry("asked").orElseThrow());
+        // each question is asked by the name the knowledge base has for what it is about
+        assertEquals(2, questions.size());
+        assertEquals("Either sign of the nested trial", questions.getFirst().words());
+        String other = questions.getLast().words();
+        String inner = questions.getFirst().name();
+
+        // Yes to the question about that member: it is known, and each of its own members is written as not
+        // determined, under a name within it
+        String one = QuestionnaireText.withFollowUp(yes, read.entry("asked").orElseThrow(), inner, Optional.of(QuestionnaireText.Settled.YES));
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, one));
+        assertEquals(5, statements(block).size());
+        Form again = QuestionnaireExpansions.expand(QuestionnaireText.parse(one), view);
+        List<QuestionnaireText.FollowUp> deeper = QuestionnaireText.followUps(again, again.entry("asked").orElseThrow());
+        assertEquals(4, deeper.size(), "the member's own two members, beneath it");
+        assertEquals(List.of("Either sign of the nested trial", other), List.of(deeper.getFirst().words(), deeper.getLast().words()));
+        assertEquals(List.of(inner, inner), List.of(QuestionnaireExplication.above(deeper.get(1).name()),
+                QuestionnaireExplication.above(deeper.get(2).name())));
+        String first = deeper.get(1).name();
+        assertEquals(inner, QuestionnaireExplication.above(first), "named within the statement it was raised for");
+        PublicId before = QuestionnaireWrites.written(block, "asked", first, view).orElseThrow();
+        AnfStatement.Attribute.Measure unknown = result(about(block, IkeConcept.STATEMENT_SUPPORTS));
+        assertEquals(0, unknown.lowerBound().orElseThrow().intValue());
+        assertEquals(1, unknown.upperBound().orElseThrow().intValue());
+
+        // an answer at that depth makes that same statement known
+        String two = QuestionnaireText.withFollowUp(one, again.entry("asked").orElseThrow(), first, Optional.of(QuestionnaireText.Settled.YES));
+        assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", write(block, two));
+        assertEquals(before, QuestionnaireWrites.written(block, "asked", first, view).orElseThrow(), "the same statement");
+        assertEquals(1, result(about(block, IkeConcept.STATEMENT_SUPPORTS)).lowerBound().orElseThrow().intValue());
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, two));
+        commit(block);
+
+        // No to the question about the member says it of each of its members: its own statement goes, each of theirs
+        // is absent, and the answer kept beneath it goes with it
+        Form third = QuestionnaireExpansions.expand(QuestionnaireText.parse(two), view);
+        String no = QuestionnaireText.withFollowUp(two, third.entry("asked").orElseThrow(), inner, Optional.of(QuestionnaireText.Settled.NO));
+        assertFalse(no.contains(first), no);
+        assertEquals("The questionnaire trial: 2 statements written, 1 statement retired in uncommitted versions; commit to keep them.",
+                write(block, no));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", inner, view));
+        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+            assertEquals(0, result(about(block, member)).upperBound().orElseThrow().intValue());
+        }
+        Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
+        assertEquals(2, QuestionnaireText.followUps(denied, denied.entry("asked").orElseThrow()).size(),
+                "the question about the member, answered No, and the one about the other member");
+    }
 }

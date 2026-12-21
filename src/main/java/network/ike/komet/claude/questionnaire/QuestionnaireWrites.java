@@ -195,7 +195,24 @@ public final class QuestionnaireWrites {
      * @return a sentence for the person
      */
     public static String write(String content, String id, long block, ViewCalculator view, EditCoordinate edit) {
-        String name = id.isEmpty() ? "The questionnaire" : "The questionnaire " + id;
+        return writeNamed(id.isEmpty() ? "The questionnaire" : "The questionnaire " + id, content, block, view, edit);
+    }
+
+    /**
+     * Makes the statements about a block agree with a questionnaire's content, as
+     * {@link #write(String, String, long, ViewCalculator, EditCoordinate)} does, for a block that
+     * is not the questionnaire's own: a set of answers kept apart from its questionnaire, whose
+     * content is the questionnaire's with the set's answers in it. The statements are about the
+     * block given, so each set of answers to one questionnaire has statements of its own.
+     *
+     * @param name    what the block is called in the person's sentence, as {@code The set of answers first-patient}
+     * @param content a questionnaire's content, with answers
+     * @param block   the nid of the element semantic of the block the statements are about
+     * @param view    the view the content's identifiers are read under
+     * @param edit    whose change it is, and on which path
+     * @return a sentence for the person
+     */
+    public static String writeNamed(String name, String content, long block, ViewCalculator view, EditCoordinate edit) {
         if (!(EntityHandle.get(block).orNull() instanceof SemanticEntity<?> element)
                 || element.patternNid() != IkePattern.DOCUMENT_BLOCK_PATTERN.nid()
                 && !VertexReader.isDocumentPattern(element.patternNid())) {
@@ -218,9 +235,9 @@ public final class QuestionnaireWrites {
             // the entry's own statement, stated or not, then each further statement its answer states, then each
             // statement its Complex Concept states. An entry that adds to another entry's statement states none of
             // its own: its fields are in that one
-            Optional<Stated> own = QuestionnaireText.stated(form, entry);
-            List<Stated> further = new ArrayList<>(QuestionnaireText.further(entry));
-            further.addAll(QuestionnaireText.expanded(form, entry));
+            QuestionnaireExplication.Explicated explicated = QuestionnaireExplication.of(form, entry);
+            Optional<Stated> own = explicated.own();
+            List<Stated> further = explicated.beside();
             for (int i = -1; i < further.size(); i++) {
                 Optional<Stated> stated = i < 0 ? own : Optional.of(further.get(i));
                 String named = i < 0 ? "" : further.get(i).name();
@@ -230,9 +247,11 @@ public final class QuestionnaireWrites {
                 if (stated.isPresent()) {
                     try {
                         DiTreeEntity read = tree(stated.get(), view);
-                        // a prerequisite is a precondition of the entry's own statement, the focus, settled just before it
+                        // a prerequisite is a precondition of the statement about its focus, settled before it: the
+                        // entry's own statement, or for a Complex Concept another statement raised, that statement
                         tree = Optional.of(stated.get().role() == QuestionnaireText.Role.PREREQUISITE
-                                ? precondition(read, statementOf(element.publicId(), entry.id())) : read);
+                                ? precondition(read, statementOf(element.publicId(), entry.id(), QuestionnaireExplication.above(named)))
+                                : read);
                     } catch (RuntimeException unreadable) {
                         refused.add("the answer of " + entry.id() + " states no statement"
                                 + (named.isEmpty() ? "" : " " + called(further.get(i))) + ": " + unreadable.getMessage());

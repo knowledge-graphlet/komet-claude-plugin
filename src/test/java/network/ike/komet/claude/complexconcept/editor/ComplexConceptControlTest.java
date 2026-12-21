@@ -23,9 +23,14 @@ import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.EntityProxy;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.editor.AnfStatementControl;
@@ -176,6 +181,62 @@ class ComplexConceptControlTest {
         return (ComplexConceptControlSkin) control.getSkin();
     }
 
+    /** Renders the editor in a host of one width, as a card gives it, and lets the layout come to rest. */
+    private void renderAt(DiTreeEntity tree, double width) throws Exception {
+        fx(() -> {
+            control = new ComplexConceptControl();
+            control.setComponentItemResolver(nid -> new ComponentItem(NAMES.getOrDefault(nid, "Concept"),
+                    Identicon.generateIdenticonImage(PrimitiveData.publicId(nid))));
+            control.setDescriptionResolver(nid -> NAMES.getOrDefault(nid, "Concept"));
+            control.setComponentSlotFactory(KLComponentControl::new);
+            control.setValue(tree);
+            new Scene(new VBox(control), width, 700);
+        });
+        widen(width);
+    }
+
+    /** Gives the editor's host a width. A header that wraps answers for its height on a second pass. */
+    private void widen(double width) throws Exception {
+        for (int pass = 0; pass < 4; pass++) {
+            fx(() -> {
+                Parent host = control.getParent();
+                host.resize(width, 700);
+                host.applyCss();
+                host.layout();
+            });
+        }
+    }
+
+    /** A control of the expansion's header, where it is drawn in the editor. */
+    private record Drawn(String name, Bounds bounds, double needs) {
+
+        boolean isDrawnOver(Drawn other) {
+            return Math.min(bounds.getMaxX(), other.bounds.getMaxX()) - Math.max(bounds.getMinX(), other.bounds.getMinX()) > 0.5
+                    && Math.min(bounds.getMaxY(), other.bounds.getMaxY()) - Math.max(bounds.getMinY(), other.bounds.getMinY()) > 0.5;
+        }
+
+        double middle() {
+            return (bounds.getMinY() + bounds.getMaxY()) / 2;
+        }
+    }
+
+    private Drawn drawn(Node node) {
+        String name = node instanceof Labeled labeled && !labeled.getText().isBlank()
+                ? labeled.getText() : node.getClass().getSimpleName();
+        return new Drawn(name, control.sceneToLocal(node.localToScene(node.getBoundsInLocal())), node.prefWidth(-1));
+    }
+
+    /** The controls of the uniform expansion's header, in reading order. */
+    private List<Drawn> headerControls() throws Exception {
+        return onFx(() -> ((Parent) control.lookup(".cc-wrapping-header")).getChildrenUnmodifiable().stream()
+                .map(this::drawn).toList());
+    }
+
+    private Drawn named(List<Drawn> controls, String name) {
+        return controls.stream().filter(one -> one.name().equalsIgnoreCase(name)).findFirst()
+                .orElseThrow(() -> new AssertionError("no " + name + " among " + controls.stream().map(Drawn::name).toList()));
+    }
+
     private ComplexConceptExpression value() {
         return ComplexConceptExpression.from(control.getValue());
     }
@@ -230,6 +291,89 @@ class ComplexConceptControlTest {
         assertNotNull(refusal, "an AND conjunction keeping a policy is refused");
         assertTrue(refusal.contains("remove the policy"), refusal);
         assertEquals(before, onFx(control::getValue), "a refused edit leaves the tree as it was");
+    }
+
+    @Test
+    @DisplayName("In a narrow card the expansion's header wraps: no control is cut short or drawn over another")
+    void theExpansionHeaderWrapsInANarrowCard() throws Exception {
+        double width = 400;
+        renderAt(nvdScreening(), width);
+        List<Drawn> controls = headerControls();
+        assertEquals(List.of("UNIFORM EXPANSION", "AND", "OR", "over"), controls.stream().map(Drawn::name).limit(4).toList());
+        for (Drawn one : controls) {
+            assertTrue(one.bounds().getWidth() >= one.needs() - 0.5,
+                    one.name() + " is cut short: " + one.bounds().getWidth() + " of " + one.needs());
+            assertTrue(one.bounds().getMinX() >= -0.5 && one.bounds().getMaxX() <= width + 0.5,
+                    one.name() + " is drawn outside the editor: " + one.bounds());
+        }
+        for (int i = 0; i < controls.size(); i++) {
+            for (int j = i + 1; j < controls.size(); j++) {
+                assertFalse(controls.get(i).isDrawnOver(controls.get(j)),
+                        controls.get(i).name() + " and " + controls.get(j).name() + " are drawn over each other");
+            }
+        }
+
+        Drawn refuse = named(controls, "Refuse expansion");
+        Drawn flag = named(controls, "Flag as indeterminate positive");
+        Drawn retain = named(controls, "Retain compound code");
+        assertEquals(refuse.bounds().getMinX(), flag.bounds().getMinX(), 0.5, "the three policies stand one above another");
+        assertEquals(refuse.bounds().getMinX(), retain.bounds().getMinX(), 0.5);
+        assertEquals(refuse.bounds().getMaxY(), flag.bounds().getMinY(), 0.5);
+        assertEquals(flag.bounds().getMaxY(), retain.bounds().getMinY(), 0.5);
+        assertEquals(flag.bounds().getWidth(), refuse.bounds().getWidth(), 0.5, "each as wide as the widest");
+        assertTrue(onFx(() -> segment("Retain compound code").getPseudoClassStates().stream()
+                .anyMatch(state -> state.getPseudoClassName().equals("stacked"))), "and say so, for their style");
+        assertTrue(named(controls, "if present:").middle() < flag.bounds().getMinY(),
+                "the policy's label is on the first policy's line");
+        assertTrue(onFx(() -> segment("Refuse expansion").getBackground().getFills().getFirst().getRadii().getTopRightHorizontalRadius()) > 0,
+                "the stack's first end is rounded");
+        assertTrue(onFx(() -> segment("Retain compound code").getBackground().getFills().getFirst().getRadii().getBottomLeftHorizontalRadius()) > 0,
+                "and its last end");
+
+        // The lines the header took are the header's height: the members begin beneath them.
+        List<Drawn> rows = onFx(() -> control.lookupAll(".ditree-concept-row").stream().map(this::drawn).toList());
+        assertFalse(rows.isEmpty());
+        for (Drawn row : rows) {
+            for (Drawn one : controls) {
+                assertFalse(row.isDrawnOver(one), "a row is drawn over " + one.name() + " of the header");
+            }
+        }
+        double lowest = rows.stream().mapToDouble(row -> row.bounds().getMaxY()).max().orElseThrow();
+        assertTrue(onFx(control::getHeight) >= lowest - 0.5, "and the editor is as tall as its rows");
+        assertTrue(onFx(() -> segment("OR").isSelected()), "the conjunction is as it was");
+    }
+
+    @Test
+    @DisplayName("Where there is room the expansion's header is one line, also after a narrow card is widened")
+    void theExpansionHeaderIsOneLineWhereThereIsRoom() throws Exception {
+        renderAt(nvdScreening(), 400);
+        double narrow = onFx(control::getHeight);
+        widen(1400);
+        List<Drawn> controls = headerControls();
+        double line = controls.getFirst().middle();
+        for (Drawn one : controls) {
+            assertEquals(line, one.middle(), 1.0, one.name() + " is on the header's one line");
+            assertTrue(one.bounds().getWidth() >= one.needs() - 0.5, one.name() + " is cut short");
+        }
+        for (int i = 1; i < controls.size(); i++) {
+            assertTrue(controls.get(i).bounds().getMinX() >= controls.get(i - 1).bounds().getMaxX() - 0.5,
+                    controls.get(i).name() + " follows " + controls.get(i - 1).name());
+        }
+        assertFalse(onFx(() -> segment("Retain compound code").getPseudoClassStates().stream()
+                .anyMatch(state -> state.getPseudoClassName().equals("stacked"))));
+        assertTrue(onFx(control::getHeight) < narrow, "and the editor gives the lines back");
+        assertTrue(onFx(() -> segment("AND").getBackground().getFills().getFirst().getRadii().getTopLeftHorizontalRadius()) > 0,
+                "a segmented control's first end is rounded");
+        assertTrue(onFx(() -> segment("OR").getBackground().getFills().getFirst().getRadii().getTopRightHorizontalRadius()) > 0,
+                "and its last end");
+        assertEquals(0, onFx(() -> segment("Flag as indeterminate positive").getBackground().getFills().getFirst().getRadii()
+                .getTopLeftHorizontalRadius()), 0.01, "a segment between the ends is square");
+
+        renderAt(nvdScreening(), 1400);
+        List<Drawn> fresh = headerControls();
+        for (Drawn one : fresh) {
+            assertEquals(fresh.getFirst().middle(), one.middle(), 1.0, one.name() + " is on one line from the start");
+        }
     }
 
     @Test

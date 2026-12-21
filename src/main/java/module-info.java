@@ -91,6 +91,9 @@ module komet.claude {
     // starter set's Edit document block, which the STAMPed Document card's Save performs.
     requires dev.ikm.komet.actions;
     requires org.evrete.dsl.java;
+    // The explication of a questionnaire's answers runs in an Evrete session of its own, built with the rule
+    // builder (network.ike.komet.claude.questionnaire.QuestionnaireExplication).
+    requires org.evrete.core;
 
     // STAMP-in-git engine: history walk, affirmations, identity adapter (ike-issues#468).
     // Its dev.ikm.jpms.jgit and roaringbitmap requirements resolve from the Komet boot image.
@@ -238,6 +241,7 @@ module komet.claude {
                     network.ike.komet.claude.ui.DocumentBlockKinds.ComplexConcept,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Anf,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Questionnaire,
+                    network.ike.komet.claude.ui.DocumentBlockKinds.QuestionnaireAnswers,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Calculator,
                     network.ike.komet.claude.ui.DocumentBlockKinds.Calculation,
                     network.ike.komet.claude.ui.DocumentBlockKinds.ValueTree,

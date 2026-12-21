@@ -16,6 +16,7 @@
 package network.ike.komet.claude.ui;
 
 import network.ike.komet.claude.anf.AnfAdoc;
+import network.ike.komet.claude.anf.AnfStatement;
 import network.ike.komet.claude.anf.editor.StatementSign;
 import network.ike.komet.document.DecisionFigure;
 import network.ike.komet.document.DecisionFigure.Mark;
@@ -35,10 +36,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An ANF statement as a page reads it (KEC, 2026-11-13): one line, under the group it is about.
- * The group, the statement's subject of information, is a heading; the line has what was
+ * An ANF statement as a page reads it (KEC, 2026-11-13): one line. The line has what was
  * observed, the result beside it, and beneath it in small type how and when it was known. A
  * narrative statement has its quoted words where a result would be.
+ *
+ * <p>A document's statements are about the subject of its record unless one says otherwise, as
+ * the entries of a clinical document are about its patient (KEC, 2026-12-20). A statement about
+ * the subject of the record has no heading. A statement about anyone or anything else, a
+ * relative or a population, stands under that subject as a heading, set in beneath it, so the
+ * statements about one subject read as a group and a statement after them, back at the margin,
+ * reads as about the subject of the record again.
  *
  * <p>No field name and no interval notation reaches the reader. Equal bounds print as one value,
  * {@code [1982,1982] year} as 1982 and {@code [55,55] Joints} as 55 joints; an interval prints
@@ -59,7 +66,8 @@ final class StatementLines {
     private static final double SMALL = 8.5;
     private static final double LINE = DecisionFigureText.lineHeight(SIZE);
     private static final double SMALL_LINE = DecisionFigureText.lineHeight(SMALL);
-    /** How far a statement's line stands in from its group's heading. */
+    /** How far a statement about another subject than the record's stands in from that subject's heading. */
+    private static final double GROUPED = 12;
     /** Where the topic begins: clear of the statement's sign, so the sign and a mark before the topic's words read apart. */
     private static final double INDENT = 14;
     /** Where the statement's sign stands, at the head of the line. */
@@ -85,7 +93,8 @@ final class StatementLines {
      * @param type   the statement's type as its attribute line names it, {@code performance},
      *               {@code request} or {@code narrative}; empty when it names none
      * @param topic  what was observed or requested; empty for a block that names none
-     * @param group  whom or what it is about, the subject of information; empty when it names none
+     * @param group  whom or what it is about, the subject of information, when that is not the
+     *               subject of the record; empty when it names none or names the subject of record
      * @param result the result, or the requested result, in words; empty when it has none
      * @param within the timing, in words, set beneath the result; empty when it has none
      * @param how    the method by which it was known; empty when it has none
@@ -137,6 +146,11 @@ final class StatementLines {
         Matcher type = TYPE.matcher(parameters == null ? "" : parameters);
         String topic = take(fields, "topic");
         String group = take(fields, "subject_of_information");
+        // a statement about the subject of its record is in no group of its own
+        boolean ofRecord = AnfStatement.isSubjectOfRecordAsWritten(written.get("subject_of_information"));
+        if (ofRecord) {
+            group = "";
+        }
         String result = fields.containsKey("result") ? take(fields, "result") : take(fields, "requested_result");
         String within = take(fields, "timing");
         String how = take(fields, "method");
@@ -145,7 +159,8 @@ final class StatementLines {
         List<String> rest = new ArrayList<>();
         fields.forEach((name, value) -> rest.add(name.replace('_', ' ') + ": " + measure(value)));
         return new Statement(type.find() ? type.group(1).toLowerCase(Locale.ROOT) : "", topic, group, measure(result), timing(within), how,
-                time(when), unquoted(note), rest, inWords(written.get("topic")), inWords(written.get("subject_of_information")));
+                time(when), unquoted(note), rest, inWords(written.get("topic")),
+                !ofRecord && inWords(written.get("subject_of_information")));
     }
 
     /**
@@ -172,7 +187,8 @@ final class StatementLines {
      *
      * @param statement the statement
      * @param heading   whether its group is printed above it: true for the first statement about
-     *                  a group, false for one that follows a statement about the same group
+     *                  a group, false for one that follows a statement about the same group; a
+     *                  statement about the subject of its record has no group and so no heading
      * @return the figure
      */
     static DecisionFigure figure(Statement statement, boolean heading) {
@@ -192,19 +208,21 @@ final class StatementLines {
         List<String> result = statement.result().isEmpty() ? List.of() : DecisionFigureText.wrap(statement.result(), SIZE, RESULT);
         List<String> within = statement.within().isEmpty() ? List.of() : DecisionFigureText.wrap(statement.within(), SMALL, RESULT);
         boolean column = !result.isEmpty() || !within.isEmpty();
+        // a statement in a group stands in beneath the group's heading
+        double in = statement.group().isEmpty() ? 0 : GROUPED;
         double top = y + 2;
         double left = top;
-        double topicFrom = statement.topicInWords() ? wordsMark(marks, INDENT, top) : INDENT;
+        double topicFrom = statement.topicInWords() ? wordsMark(marks, in + INDENT, top) : in + INDENT;
         double room = WIDTH - topicFrom - (column ? RESULT + GAP : 0);
         for (String line : DecisionFigureText.wrap(statement.topic(), SIZE, room)) {
             marks.add(new Text(topicFrom, left, line, SIZE, false, false, DecisionFigureText.INK, "statement-topic"));
             left += LINE;
         }
-        room = WIDTH - INDENT - (column ? RESULT + GAP : 0);
+        room = WIDTH - in - INDENT - (column ? RESULT + GAP : 0);
         String detail = detail(statement);
         if (!detail.isEmpty()) {
             for (String line : DecisionFigureText.wrap(detail, SMALL, room)) {
-                marks.add(new Text(INDENT, left, line, SMALL, false, false, DecisionFigureText.CAPTION, "statement-detail"));
+                marks.add(new Text(in + INDENT, left, line, SMALL, false, false, DecisionFigureText.CAPTION, "statement-detail"));
                 left += SMALL_LINE;
             }
         }
@@ -220,8 +238,8 @@ final class StatementLines {
         }
         y = Math.max(left, right) + 3;
         // the sign at the head of the line says the line is a statement
-        StatementSign.draw(marks, SIGN, top, SIZE, "statement-sign");
-        marks.add(new Rect(INDENT, y, WIDTH - INDENT, 0.5, RULE, 1, null, "statement-rule"));
+        StatementSign.draw(marks, in + SIGN, top, SIZE, "statement-sign");
+        marks.add(new Rect(in + INDENT, y, WIDTH - in - INDENT, 0.5, RULE, 1, null, "statement-rule"));
         return new DecisionFigure(WIDTH, y + 0.5, ROLE, marks);
     }
 

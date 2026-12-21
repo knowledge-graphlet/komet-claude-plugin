@@ -120,8 +120,7 @@ public final class QuestionnaireChecks {
         }
         // what an answer states beside its entry's own statement is read against the hierarchy as well
         for (Entry entry : form.entries()) {
-            List<QuestionnaireText.Stated> beside = new ArrayList<>(QuestionnaireText.further(entry));
-            beside.addAll(QuestionnaireText.expanded(form, entry));
+            List<QuestionnaireText.Stated> beside = new ArrayList<>(QuestionnaireExplication.of(form, entry).beside());
             for (QuestionnaireText.Stated further : beside) {
                 Optional<Tokens.Concept> written = field(further.fields(), "topic").flatMap(Tokens::concept);
                 OptionalLong topic = written.flatMap(Tokens.Concept::identifier).map(concept).orElse(OptionalLong.empty());

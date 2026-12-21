@@ -111,6 +111,17 @@ class BlockLayoutSettlesIT {
                 member: k:PupilEquality[Pupil equality assessment] @id=settle-pupil-equality
                 member: k:PupilRoundness[Pupil roundness assessment] @id=settle-pupil-roundness
             """;
+    /**
+     * Either of two, with what to do when one is present: its header has the conjunction, the
+     * measurement domain and the three policies, more than a narrow card has room for on a line.
+     */
+    private static final String COMPLEX_CONCEPT_OF_EITHER = """
+            concept: k:PupilFinding[Pupil equality or roundness finding] @id=settle-pupil-finding
+              parent: k:AssessmentPanel[Clinical assessment panel] @id=settle-assessment-panel
+              expansion: uniform or k:Presence[presence] @id=settle-presence unsafe=refuse
+                member: k:PupilEquality[Pupil equality assessment] @id=settle-pupil-equality
+                member: k:PupilRoundness[Pupil roundness assessment] @id=settle-pupil-roundness
+            """;
     private static final String ANF = """
             topic::   candidate[clinical site inspection] disp=PENDING
             """;
@@ -192,15 +203,28 @@ class BlockLayoutSettlesIT {
 
     @Test
     void aComplexConceptBeingEditedComesToRest() throws Exception {
-        settles("complex concept in its editor", () -> {
-            Node block = only(new ComplexConceptBlockRenderer(view, BASE, new ProfileBlocks())
-                    .render("complex-concept", COMPLEX_CONCEPT, null));
-            if (block.lookup("#complexConceptEdit") instanceof Button edit) {
-                edit.fire();
-            }
-            assertNotNull(block.lookup(".complex-concept-control"), "the editor is in place of the read-only form");
-            return List.of(block);
-        });
+        settles("complex concept in its editor", () -> List.of(inItsEditor(COMPLEX_CONCEPT)));
+    }
+
+    /** The header of an OR expansion wraps onto more lines in a narrow card; it must stop there. */
+    @Test
+    void aComplexConceptOfEitherMemberBeingEditedComesToRest() throws Exception {
+        Node[] narrowest = new Node[1];
+        settles("complex concept of either member in its editor",
+                () -> List.of(narrowest[0] = inItsEditor(COMPLEX_CONCEPT_OF_EITHER)));
+        assertEquals(5, (int) onFx(() -> narrowest[0].lookupAll(".cc-segment").size()),
+                "the conjunction's two segments and the policy's three were laid out");
+    }
+
+    /** A Complex Concept block with its editor in place of the read-only form. */
+    private Node inItsEditor(String text) {
+        Node block = only(new ComplexConceptBlockRenderer(view, BASE, new ProfileBlocks())
+                .render("complex-concept", text, null));
+        if (block.lookup("#complexConceptEdit") instanceof Button edit) {
+            edit.fire();
+        }
+        assertNotNull(block.lookup(".complex-concept-control"), "the editor is in place of the read-only form");
+        return block;
     }
 
     /**
@@ -251,6 +275,84 @@ class BlockLayoutSettlesIT {
     private static List<String> said(Node block, String styleClass) {
         return block.lookupAll("." + styleClass).stream().filter(Node::isManaged)
                 .map(node -> ((javafx.scene.control.Label) node).getText()).toList();
+    }
+
+    /** How far a statement's line stands in from the left edge of its block. */
+    private static double standsIn(Node block, String name) {
+        return ((javafx.scene.layout.Region) block.lookup("#anf-" + name)).getPadding().getLeft();
+    }
+
+    /**
+     * A document's statements are about the subject of its record unless one says otherwise: such
+     * a statement has no heading. One about another subject stands under that subject, set in.
+     */
+    @Test
+    void aStatementAboutTheSubjectOfItsRecordHasNoHeading() throws Exception {
+        String ofRecord = STATEMENT.replace("subject_of_information:: candidate[The implant in the jaw joint, in patients] disp=PENDING",
+                "subject_of_information:: k:SubjectOfRecord[Subject of record] @id=410604004");
+        assertTrue(ofRecord.contains("@id=410604004"), ofRecord);
+        settles("a statement about the subject of its record", () -> List.of(only(new AnfBlockRenderer(view, BASE, new ProfileBlocks())
+                .render("anf type=performance id=settle-of-record", ofRecord, null))));
+        Node record = onFx(() -> {
+            Node block = only(new AnfBlockRenderer(view, BASE, new ProfileBlocks())
+                    .render("anf type=performance id=settle-of-record", ofRecord, null));
+            new Scene(new VBox(block), 700, 300);
+            return block;
+        });
+        assertEquals(List.of(), onFx(() -> said(record, "anf-statement-group")), "the subject of the record is not a heading");
+        assertFalse(onFx(() -> record.lookup(".anf-statement-group-line").isManaged()), "and no room is kept for one");
+        assertEquals(List.of("Removal of the implant"), onFx(() -> said(record, "anf-statement-topic")));
+        assertEquals(0.0, onFx(() -> standsIn(record, "settle-of-record")), 0.001, "the line is at the margin");
+        List<String> every = onFx(() -> record.lookupAll(".label").stream().filter(Node::isVisible)
+                .map(node -> ((javafx.scene.control.Label) node).getText()).toList());
+        assertTrue(every.stream().noneMatch(text -> text != null && text.contains("Subject of record")), "the line does not name it: " + every);
+
+        // a statement that names no subject of information reads the same
+        Node unsaid = onFx(() -> {
+            Node block = only(new AnfBlockRenderer(view, BASE, new ProfileBlocks()).render("anf type=performance id=settle-unsaid",
+                    STATEMENT.replace("subject_of_information:: candidate[The implant in the jaw joint, in patients] disp=PENDING\n", ""), null));
+            new Scene(new VBox(block), 700, 300);
+            return block;
+        });
+        assertEquals(List.of(), onFx(() -> said(unsaid, "anf-statement-group")));
+        assertEquals(0.0, onFx(() -> standsIn(unsaid, "settle-unsaid")), 0.001);
+
+        // a statement about another subject stands under it, set in; the next about the same subject is set in with no heading
+        Node first = onFx(() -> {
+            Node block = statement(null);
+            new Scene(new VBox(block), 700, 300);
+            return block;
+        });
+        assertEquals(List.of("The implant in the jaw joint, in patients"), onFx(() -> said(first, "anf-statement-group")));
+        double in = onFx(() -> standsIn(first, "settle-removal"));
+        assertTrue(in > 8, "set in beneath its heading: " + in);
+        Node next = onFx(() -> {
+            Node block = statement("The implant in the jaw joint, in patients");
+            new Scene(new VBox(block), 700, 300);
+            return block;
+        });
+        assertEquals(List.of(), onFx(() -> said(next, "anf-statement-group")));
+        assertEquals(in, onFx(() -> standsIn(next, "settle-removal")), 0.001, "the group reads as one");
+
+        // its unfolded form stands in with it
+        onFx(() -> {
+            first.lookup("#anf-settle-removal").getOnMouseClicked().handle(null);
+            return null;
+        });
+        Node form = onFx(() -> ((Parent) first).getChildrenUnmodifiable().stream()
+                .filter(network.ike.komet.claude.anf.editor.AnfStatementControl.class::isInstance).findFirst().orElseThrow());
+        assertEquals(in, onFx(() -> VBox.getMargin(form).getLeft()), 0.001);
+
+        // a host whose own fields say who its statements are about has lines with no heading, at the margin
+        Node hosted = onFx(() -> {
+            AnfBlockRenderer renderer = new AnfBlockRenderer(view, BASE, new ProfileBlocks());
+            renderer.setGrouping(false);
+            Node block = only(renderer.render("anf type=performance id=settle-removal", STATEMENT, null));
+            new Scene(new VBox(block), 700, 300);
+            return block;
+        });
+        assertEquals(List.of(), onFx(() -> said(hosted, "anf-statement-group")));
+        assertEquals(0.0, onFx(() -> standsIn(hosted, "settle-removal")), 0.001);
     }
 
     @Test

@@ -16,3 +16,4 @@ network.ike.komet.claude.ui.DocumentBlockKinds$Findings
 network.ike.komet.claude.ui.DocumentBlockKinds$FindingsLookup
 network.ike.komet.claude.ui.DocumentBlockKinds$KonceptTree
 network.ike.komet.claude.ui.DocumentBlockKinds$KonceptDefinition
+network.ike.komet.claude.ui.DocumentBlockKinds$QuestionnaireAnswers

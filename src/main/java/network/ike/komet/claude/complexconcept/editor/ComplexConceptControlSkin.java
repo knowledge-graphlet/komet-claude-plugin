@@ -22,6 +22,8 @@ import dev.ikm.komet.kview.controls.skin.KLDiTreeControlSkin;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
+import javafx.beans.binding.Bindings;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
@@ -52,6 +54,7 @@ import network.ike.komet.claude.complexconcept.model.ComplexConceptExpression;
 import network.ike.komet.claude.complexconcept.model.ComplexConceptRefusal;
 import network.ike.komet.claude.complexconcept.model.ComplexConceptSemantic;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -83,6 +86,18 @@ import java.util.function.Function;
  * undone. Under the tree, the control also lists what the specification still lacks.</p>
  */
 public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
+
+    /**
+     * The first and the last segment of a segmented control (complex-concept-control.css). The
+     * segments stand among a header's other controls, so JavaFX's own first-child and last-child
+     * do not say which they are.
+     */
+    private static final PseudoClass FIRST_SEGMENT = PseudoClass.getPseudoClass("first-segment");
+    private static final PseudoClass LAST_SEGMENT = PseudoClass.getPseudoClass("last-segment");
+    /** The space between a label and what it labels in a clause's header. */
+    private static final double LABEL_GAP = 7;
+    /** The space between two groups of a clause's header, beyond the header's own spacing. */
+    private static final double GROUP_GAP = 4;
 
     private final Label missingLabel;
     private final Label refusalLabel;
@@ -466,8 +481,9 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
             return;
         }
         ComplexConcept clause = expressionOf(getSkinnable().getValue()).vertex(vertex.asUuid());
+        WrappingHeaderRow wrapping = null;
         switch (clause) {
-            case Expansion.Uniform uniform -> uniformHeader(header, vertex, uniform);
+            case Expansion.Uniform uniform -> wrapping = uniformHeader(header, vertex, uniform);
             case Expansion.Focused focused -> header.getChildren().add(focused.focus()
                     .map(focus -> ccChip(vertex, focus, ChipKind.CONCEPT_REFERENCE, "Choose focus", null))
                     .orElseGet(() -> unchosen(vertex, ChipKind.CONCEPT_REFERENCE, "Choose focus")));
@@ -480,6 +496,9 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         StackPane addButton = createAddButton();
         header.getChildren().addAll(spacer, addButton);
+        if (wrapping != null) {
+            onFirstLine(addButton, wrapping);
+        }
         addButton.setOnMouseClicked(e -> {
             clauseMenu(clause, vertex, childrenBox).show(addButton, Side.BOTTOM, 0, 2);
             e.consume();
@@ -490,38 +509,76 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
         });
     }
 
-    /** A uniform expansion's header: conjunction, measurement domain, and the OR policy. */
-    private void uniformHeader(HBox header, EntityVertex vertex, Expansion.Uniform uniform) {
+    /**
+     * A uniform expansion's header: conjunction, measurement domain, and the OR policy. They are
+     * on the header's one line where it is wide enough, and on more lines in a narrow card
+     * ({@link WrappingHeaderRow}); the clause's name is the first of them, so a further line
+     * begins beneath the name.
+     *
+     * @return the row the header's controls are in
+     */
+    private WrappingHeaderRow uniformHeader(HBox header, EntityVertex vertex, Expansion.Uniform uniform) {
         ConceptFacade conjunction = uniform.conjunction().orElse(null);
-        header.getChildren().add(segmented("cc-conjunction", List.of(IkeConcept.AND_CONJUNCTION, IkeConcept.OR_CONJUNCTION),
-                conjunction, picked -> ccEdit(builder ->
-                        builder.setConjunction(in(builder, vertex, Expansion.Uniform.class), picked))));
-        Label over = operator("over");
-        header.getChildren().add(over);
-        header.getChildren().add(uniform.measurementDomain()
+        List<WrappingHeaderRow.Group> groups = new ArrayList<>();
+        header.getChildren().stream()
+                .filter(child -> child.getStyleClass().contains("ditree-clause-label"))
+                .findFirst()
+                .ifPresent(name -> {
+                    header.getChildren().remove(name);
+                    ((Region) name).setMinWidth(Region.USE_PREF_SIZE);
+                    groups.add(WrappingHeaderRow.Group.of(name));
+                });
+        groups.add(WrappingHeaderRow.Group.choice(null,
+                segmented(List.of(IkeConcept.AND_CONJUNCTION, IkeConcept.OR_CONJUNCTION), conjunction,
+                        picked -> ccEdit(builder ->
+                                builder.setConjunction(in(builder, vertex, Expansion.Uniform.class), picked))),
+                0, false));
+        groups.add(WrappingHeaderRow.Group.labelled(operator("over"), uniform.measurementDomain()
                 .map(domain -> ccChip(vertex, domain, ChipKind.INTERVAL_UNIT, "Choose measurement domain", null))
-                .orElseGet(() -> unchosen(vertex, ChipKind.INTERVAL_UNIT, "Choose measurement domain")));
+                .orElseGet(() -> unchosen(vertex, ChipKind.INTERVAL_UNIT, "Choose measurement domain")),
+                LABEL_GAP));
         if (conjunction != null && conjunction.nid() == IkeConcept.OR_CONJUNCTION.nid()) {
-            header.getChildren().add(operator("if present:"));
-            header.getChildren().add(segmented("cc-policy", List.of(IkeConcept.REFUSE_EXPANSION,
-                            IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE, IkeConcept.RETAIN_COMPOUND_CODE),
-                    uniform.unsafeDistributionPolicy().orElse(null), picked -> ccEdit(builder ->
-                            builder.setUnsafeDistributionPolicy(in(builder, vertex, Expansion.Uniform.class), picked))));
+            groups.add(WrappingHeaderRow.Group.choice(operator("if present:"),
+                    segmented(List.of(IkeConcept.REFUSE_EXPANSION, IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE,
+                                    IkeConcept.RETAIN_COMPOUND_CODE),
+                            uniform.unsafeDistributionPolicy().orElse(null), picked -> ccEdit(builder ->
+                                    builder.setUnsafeDistributionPolicy(in(builder, vertex, Expansion.Uniform.class), picked))),
+                    LABEL_GAP, true));
         }
+        WrappingHeaderRow row = new WrappingHeaderRow(() -> header.getSpacing() + GROUP_GAP, groups);
+        HBox.setHgrow(row, Priority.ALWAYS);
+        // What stands beside the row stays on its first line, however many lines the row takes.
+        header.setAlignment(Pos.TOP_LEFT);
+        for (Node beside : header.getChildren()) {
+            if (beside instanceof Label label) {
+                onFirstLine(label, row);
+            }
+        }
+        header.getChildren().add(row);
+        return row;
+    }
+
+    /** Puts a control that stands beside a wrapping row on the row's first line. */
+    private static void onFirstLine(Region beside, WrappingHeaderRow row) {
+        beside.setMinWidth(Region.USE_PREF_SIZE);
+        beside.translateYProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.rint(row.firstLineCenterProperty().get() - beside.getHeight() / 2),
+                row.firstLineCenterProperty(), beside.heightProperty()));
     }
 
     /**
-     * One segmented control for choices that exclude each other: selecting a segment applies its
-     * value; the selected segment stays selected.
+     * The segments of one control for choices that exclude each other: selecting a segment
+     * applies its value; the selected segment stays selected. The first and the last segment
+     * say so, for the control's rounded ends.
      */
-    private Node segmented(String styleClass, List<ConceptFacade> choices, ConceptFacade selected,
-                           Consumer<ConceptFacade> pick) {
+    private List<ToggleButton> segmented(List<ConceptFacade> choices, ConceptFacade selected,
+                                         Consumer<ConceptFacade> pick) {
         ToggleGroup group = new ToggleGroup();
-        HBox segments = new HBox();
-        segments.getStyleClass().addAll("cc-segmented", styleClass);
+        List<ToggleButton> segments = new ArrayList<>();
         for (ConceptFacade choice : choices) {
             ToggleButton segment = new ToggleButton(name(choice).replaceFirst(" conjunction$", ""));
             segment.getStyleClass().add("cc-segment");
+            segment.setMinWidth(Region.USE_PREF_SIZE);
             segment.setToggleGroup(group);
             boolean isSelected = selected != null && selected.nid() == choice.nid();
             segment.setSelected(isSelected);
@@ -533,8 +590,10 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
                 }
                 pick.accept(choice);
             });
-            segments.getChildren().add(segment);
+            segments.add(segment);
         }
+        segments.getFirst().pseudoClassStateChanged(FIRST_SEGMENT, true);
+        segments.getLast().pseudoClassStateChanged(LAST_SEGMENT, true);
         return segments;
     }
 

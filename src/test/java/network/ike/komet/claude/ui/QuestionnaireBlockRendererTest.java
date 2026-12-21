@@ -484,6 +484,65 @@ class QuestionnaireBlockRendererTest {
     }
 
     @Test
+    void anAnswerToAnAdditionalQuestionAboutAComplexConceptAsksThatConceptsOwnQuestionsBeneathIt() throws Exception {
+        String form = """
+                form: "Symptoms"
+                  entry: "Any stomach or bowel symptom?" id=gi
+                    topic = k:Gi[Stomach or bowel symptom] @id=gi
+                    choice: "Yes"
+                      result = [1,1] k:Presence[presence] @id=705057003
+                    choice: "No"
+                      result = [0,0] k:Presence[presence] @id=705057003
+                """;
+        // what a knowledge base would specify: either of two, one of which is itself either of two
+        String upper = "k:Upper[Nausea or vomiting] @id=upper";
+        UnaryOperator<QuestionnaireText.Form> specified = read -> read.expanded(topic -> topic.contains("@id=gi")
+                ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("upper", upper),
+                        new QuestionnaireText.Member("diarrhea", "k:Diarrhea[Diarrhea] @id=62315008")),
+                        QuestionnaireText.Unsafe.REFUSE))
+                : topic.equals(upper) ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("nausea", "k:Nausea[Nausea] @id=422587007"),
+                        new QuestionnaireText.Member("vomiting", "k:Vomiting[Vomiting] @id=422400008")),
+                        QuestionnaireText.Unsafe.REFUSE))
+                : Optional.empty());
+        List<String> rewrites = new ArrayList<>();
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(form, rewrites, specified);
+            List<List<String>> found = new ArrayList<>();
+            ((ToggleButton) node(card, "questionnaire-gi-yes")).fire();
+            found.add(questions(card, "gi"));
+            // Yes to the question about a Complex Concept raises that concept's own questions, beneath it
+            ((ToggleButton) node(card, "questionnaire-gi-upper-yes")).fire();
+            found.add(questions(card, "gi"));
+            found.add(List.of("within " + node(card, "questionnaire-gi-upper-nausea").getStyleClass().contains("questionnaire-follow-up-within"),
+                    "first within " + node(card, "questionnaire-gi-upper").getStyleClass().contains("questionnaire-follow-up-within")));
+            ((ToggleButton) node(card, "questionnaire-gi-upper-nausea-yes")).fire();
+            found.add(List.of("kept " + rewrites.getLast().contains("follow_up = upper/nausea Yes"),
+                    "nausea yes " + ((ToggleButton) node(card, "questionnaire-gi-upper-nausea-yes")).isSelected()));
+            // No says it of each member: nothing is left to ask beneath it, and the answer kept there goes
+            ((ToggleButton) node(card, "questionnaire-gi-upper-no")).fire();
+            found.add(questions(card, "gi"));
+            found.add(List.of("kept " + rewrites.getLast().contains("upper/nausea"), "no " + rewrites.getLast().contains("follow_up = upper No")));
+            return found;
+        });
+
+        assertEquals(List.of("Nausea or vomiting", "Diarrhea"), seen.get(0));
+        assertEquals(List.of("Nausea or vomiting", "Nausea", "Vomiting", "Diarrhea"), seen.get(1),
+                "each question the answer raised stands beneath the question it answered");
+        assertEquals(List.of("within true", "first within false"), seen.get(2));
+        assertEquals(List.of("kept true", "nausea yes true"), seen.get(3));
+        assertEquals(List.of("Nausea or vomiting", "Diarrhea"), seen.get(4));
+        assertEquals(List.of("kept false", "no true"), seen.get(5));
+    }
+
+    /** The words of the additional questions beneath an entry, in the order drawn. */
+    private static List<String> questions(Node card, String entry) {
+        String mark = "questionnaire-follow-up-question: ";
+        return under(card, entry).stream().filter(each -> each.startsWith(mark)).map(each -> each.substring(mark.length())).toList();
+    }
+
+    @Test
     void anAnswerThatDoesNotSayWhichMemberAsksAFollowUpQuestionAboutEach() throws Exception {
         String form = """
                 form: "Symptoms"
