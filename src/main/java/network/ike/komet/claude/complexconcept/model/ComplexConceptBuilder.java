@@ -54,7 +54,13 @@ import java.util.function.Supplier;
  * unsafe cell of the behavioral space, and the policy is one of refuse expansion, flag as
  * indeterminate positive, or retain the compound code; a phenomenon is a member at most once. A
  * focused expansion's prerequisites each hold a well-formed ANF statement by value, checked by the
- * ANF adaptor layer, and relate to the focus by a precondition association.
+ * ANF adaptor layer, and each names how it relates to the focus: by the precondition association,
+ * which says the prerequisite is taken to be so when the focus is asked about, or by a relation of
+ * the knowledge base, such as SNOMED CT's {@code Due to}, which says the focus stands in that
+ * relation to the prerequisite and is part of what the Complex Concept asserts (ike-lab-documents
+ * topics {@code anf-structural-definition}, where an association type is a concept of the
+ * knowledge layer, and {@code anf-obesity-severity-complex-concepts}, where etiology is an
+ * associated statement).
  *
  * <p>Edits change the builder's tree in place; {@link #asDiTree()} returns the built tree.
  * {@link #completeness()} lists what a specification still lacks without refusing it, and
@@ -66,8 +72,6 @@ public final class ComplexConceptBuilder {
 
     private static final List<ConceptFacade> UNSAFE_DISTRIBUTION_POLICIES = List.of(
             IkeConcept.REFUSE_EXPANSION, IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE, IkeConcept.RETAIN_COMPOUND_CODE);
-
-    private static final List<ConceptFacade> PREREQUISITE_ASSOCIATIONS = List.of(IkeConcept.PRECONDITION_ASSOCIATION);
 
     private DiTreeEntity.Builder builder;
     private ComplexConceptExpression expression;
@@ -216,10 +220,11 @@ public final class ComplexConceptBuilder {
      * @param focused       the expansion
      * @param statementTree the prerequisite as an ANF statement, held by value: its topic is the
      *                      condition and its result the fixed definitional value
-     * @param association   how it relates to the focus statement: a precondition association
+     * @param association   how it relates to the focus statement: the precondition association,
+     *                      or a relation of the knowledge base the focus has to it, as {@code Due to}
      * @return the prerequisite
-     * @throws ComplexConceptRefusal if the statement is not a well-formed ANF statement, or the
-     *                               association is not a prerequisite association
+     * @throws ComplexConceptRefusal if the statement is not a well-formed ANF statement, or no
+     *                               association is named
      */
     public Prerequisite prerequisite(Expansion.Focused focused, DiTreeEntity statementTree, ConceptFacade association) {
         checkStatement(statementTree);
@@ -344,8 +349,9 @@ public final class ComplexConceptBuilder {
      * Changes how a prerequisite relates to the focus statement.
      *
      * @param prerequisite the prerequisite
-     * @param association  a prerequisite association
-     * @throws ComplexConceptRefusal if it is not one
+     * @param association  the precondition association, or a relation of the knowledge base the
+     *                     focus has to the prerequisite
+     * @throws ComplexConceptRefusal if none is named
      */
     public void updateAssociation(Prerequisite prerequisite, ConceptFacade association) {
         checkAssociation(association);
@@ -611,8 +617,9 @@ public final class ComplexConceptBuilder {
     }
 
     private static void checkAssociation(ConceptFacade association) {
-        if (association == null || !isOneOf(association, PREREQUISITE_ASSOCIATIONS)) {
-            throw new ComplexConceptRefusal("A prerequisite relates to the focus by a precondition association");
+        if (association == null) {
+            throw new ComplexConceptRefusal("A prerequisite names how it relates to the focus: the precondition"
+                    + " association, or a relation of the knowledge base");
         }
     }
 

@@ -97,7 +97,62 @@ class QuestionnaireExplicationTest {
             SITTING_SYSTOLIC, new Focused(SYSTOLIC, List.of(new Prerequisite("sitting", SITTING, Optional.of(PRESENT)))),
             SELF, new Uniform(Conjunction.OR, List.of(new Member("self", SELF), new Member("nausea", NAUSEA)), Unsafe.REFUSE));
 
-    private static final Function<String, Optional<Expansion>> LOOKUP = topic -> Optional.ofNullable(SPECIFIED.get(topic));
+    private static final String COMPLICATION = "k:Complication[Complication of COVID-19] @id=complication";
+    private static final String CLOT = "k:Clot[Thrombosis due to COVID-19] @id=clot";
+    private static final String BRAIN = "k:Brain[Meningitis or encephalitis due to COVID-19] @id=brain";
+    private static final String EITHER = "k:Either[Meningitis or encephalitis] @id=either";
+    private static final String THROMBOSIS = "k:Thrombosis[Thrombosis] @id=118927008";
+    private static final String MENINGITIS = "k:Meningitis[Meningitis] @id=7180009";
+    private static final String ENCEPHALITIS = "k:Encephalitis[Encephalitis] @id=45170000";
+    private static final String COVID = "k:Covid19[COVID-19] @id=840539006";
+    private static final String DUE_TO = "k:DueTo[Due to] @id=42752001";
+    private static final String FRACTURE_OR_CLOT = "k:FractureOrClot[Fracture, or thrombosis due to COVID-19] @id=fracture-or-clot";
+    private static final String FRACTURE = "k:Fracture[Fracture] @id=125605004";
+
+    /** What each complication asserts beside its focus: the disease it is due to, present. */
+    private static final Prerequisite DUE_TO_COVID = new Prerequisite("covid", COVID, Optional.of(PRESENT), Optional.of(DUE_TO));
+
+    /** One question about any complication of a disease, and one about a complication of it by itself. */
+    private static final String COMPLICATIONS = """
+            form: "A complication of COVID-19"
+              subject_of_information = k:SubjectOfRecord[Subject of record] @id=410604004
+              entry: "Did the patient develop a complication as a result of COVID-19?" id=complication
+                topic = k:Complication[Complication of COVID-19] @id=complication
+                choice: "Yes"
+                  result = [1,1] k:Presence[presence] @id=705057003
+                choice: "No"
+                  result = [0,0] k:Presence[presence] @id=705057003
+              entry: "Did the patient develop a thrombosis as a result of COVID-19?" id=clot
+                topic = k:Clot[Thrombosis due to COVID-19] @id=clot
+                choice: "Yes"
+                  result = [1,1] k:Presence[presence] @id=705057003
+                choice: "No"
+                  result = [0,0] k:Presence[presence] @id=705057003
+              entry: "A fracture, or a thrombosis as a result of COVID-19?" id=mixed
+                topic = k:FractureOrClot[Fracture, or thrombosis due to COVID-19] @id=fracture-or-clot
+                choice: "Yes"
+                  result = [1,1] k:Presence[presence] @id=705057003
+                choice: "No"
+                  result = [0,0] k:Presence[presence] @id=705057003
+            """;
+
+    /**
+     * What a knowledge base would specify for the Complex Concepts of {@link #COMPLICATIONS}: each
+     * complication has a focus, which is what happened, and is due to the disease; any
+     * complication is one or another of them.
+     */
+    private static final Map<String, Expansion> CAUSED = Map.of(
+            COMPLICATION, new Uniform(Conjunction.OR, List.of(new Member("clot", CLOT), new Member("brain", BRAIN)), Unsafe.RETAIN,
+                    Optional.of(COMPLICATION)),
+            CLOT, new Focused(THROMBOSIS, List.of(DUE_TO_COVID), "thrombosis", Optional.of(CLOT)),
+            BRAIN, new Focused(EITHER, List.of(DUE_TO_COVID), "either", Optional.of(BRAIN)),
+            EITHER, new Uniform(Conjunction.OR, List.of(new Member("meningitis", MENINGITIS), new Member("encephalitis", ENCEPHALITIS)),
+                    Unsafe.REFUSE),
+            FRACTURE_OR_CLOT, new Uniform(Conjunction.OR, List.of(new Member("fracture", FRACTURE), new Member("clot", CLOT)),
+                    Unsafe.REFUSE));
+
+    private static final Function<String, Optional<Expansion>> LOOKUP = topic -> Optional.ofNullable(SPECIFIED.get(topic))
+            .or(() -> Optional.ofNullable(CAUSED.get(topic)));
 
     private static Form read(String text) {
         return QuestionnaireText.parse(text).expanded(LOOKUP);
@@ -135,10 +190,123 @@ class QuestionnaireExplicationTest {
         return explicated.questions().stream().map(FollowUp::name).toList();
     }
 
+    private static List<Role> roles(Explicated explicated) {
+        return explicated.statements().stream().map(Stated::role).toList();
+    }
+
+    private static Stated named(Explicated explicated, String name) {
+        return explicated.statements().stream().filter(each -> each.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void yesToAComplexConceptThatAssertsItsCauseStatesTheConceptItsFocusAndItsCause() {
+        Explicated yes = of(answered(COMPLICATIONS, "clot", "Yes"), "clot");
+        // the answer is about the Complex Concept, and that is stated; what the answer entails is stated beside it
+        assertEquals(List.of("", "thrombosis", "covid"), names(yes));
+        assertEquals(List.of(CLOT, THROMBOSIS, COVID), topics(yes));
+        assertEquals(List.of(PRESENT, PRESENT, PRESENT), results(yes));
+        assertEquals(List.of(Role.WHOLE, Role.FOCUS, Role.RELATED), roles(yes));
+        // the statement about the focus is the one that is due to the statement about the cause
+        assertEquals(Optional.of(new QuestionnaireText.Relation(DUE_TO, "thrombosis")), named(yes, "covid").relation());
+        assertEquals("due to", named(yes, "covid").word());
+        assertEquals("focus", named(yes, "thrombosis").word());
+        assertEquals(Optional.empty(), named(yes, "thrombosis").relation());
+        assertEquals(List.of(), yes.questions());
+        // each has the fields every statement of the form has
+        assertTrue(yes.statements().stream().allMatch(each -> each.body().contains("subject_of_information:: ")), yes.statements().toString());
+    }
+
+    @Test
+    void noToAComplexConceptThatAssertsItsCauseStatesTheConceptAbsentAndNothingMore() {
+        // that a thrombosis due to the disease is absent does not say there was no thrombosis, nor no disease
+        Explicated no = of(answered(COMPLICATIONS, "clot", "No"), "clot");
+        assertEquals(List.of(""), names(no));
+        assertEquals(List.of(CLOT), topics(no));
+        assertEquals(List.of(ABSENT), results(no));
+        assertEquals(List.of(Role.WHOLE), roles(no));
+        assertEquals(List.of(), no.questions());
+    }
+
+    @Test
+    void yesToAConceptWhoseMembersAllAssertTheSameCauseStatesItAndTheCauseAndAsksWhichMember() {
+        Explicated yes = of(answered(COMPLICATIONS, "complication", "Yes"), "complication");
+        // a positive statement about the Complex Concept itself, the cause every member has, and each member not determined
+        assertEquals(List.of("", "covid", "clot", "brain"), names(yes));
+        assertEquals(List.of(COMPLICATION, COVID, CLOT, BRAIN), topics(yes));
+        assertEquals(List.of(PRESENT, PRESENT, UNKNOWN, UNKNOWN), results(yes));
+        assertEquals(List.of(Role.WHOLE, Role.RELATED, Role.MEMBER, Role.MEMBER), roles(yes));
+        // the statement about the Complex Concept is the one that is due to the cause
+        assertEquals(Optional.of(new QuestionnaireText.Relation(DUE_TO, "")), named(yes, "covid").relation());
+        assertEquals(List.of("clot", "brain"), asked(yes));
+        Form form = read(answered(COMPLICATIONS, "complication", "Yes"));
+        assertEquals(Optional.empty(), QuestionnaireText.withheld(form, form.entry("complication").orElseThrow()));
+        assertFalse(QuestionnaireText.unsettled(form, form.entry("complication").orElseThrow()).orElseThrow().warning(),
+                "the answer is stated as it stands");
+    }
+
+    @Test
+    void noToAConceptWhoseMembersAllAssertTheSameCauseStatesItAbsentAndNothingOfItsMembers() {
+        Explicated no = of(answered(COMPLICATIONS, "complication", "No"), "complication");
+        assertEquals(List.of(""), names(no));
+        assertEquals(List.of(COMPLICATION), topics(no));
+        assertEquals(List.of(ABSENT), results(no));
+        assertEquals(List.of(Role.WHOLE), roles(no));
+        assertEquals(List.of(), no.questions());
+        Form form = read(answered(COMPLICATIONS, "complication", "No"));
+        assertEquals(Optional.empty(), QuestionnaireText.unsettled(form, form.entry("complication").orElseThrow()));
+    }
+
+    @Test
+    void yesToAMemberThatAssertsItsCauseStatesTheMemberItsFocusAndItsCause() {
+        String yes = answered(COMPLICATIONS, "complication", "Yes");
+        Explicated clot = of(followed(yes, "complication", "clot", Settled.YES), "complication");
+        assertEquals(List.of("", "covid", "clot", "clot/thrombosis", "clot/covid", "brain"), names(clot));
+        assertEquals(List.of(COMPLICATION, COVID, CLOT, THROMBOSIS, COVID, BRAIN), topics(clot));
+        assertEquals(List.of(PRESENT, PRESENT, PRESENT, PRESENT, PRESENT, UNKNOWN), results(clot));
+        assertEquals(List.of(Role.WHOLE, Role.RELATED, Role.MEMBER, Role.FOCUS, Role.RELATED, Role.MEMBER), roles(clot));
+        assertEquals(Optional.of(new QuestionnaireText.Relation(DUE_TO, "clot/thrombosis")), named(clot, "clot/covid").relation());
+        assertEquals(List.of("clot", "brain"), asked(clot));
+        // answered No, the member is absent, and nothing is said of its focus or of the cause for it
+        Explicated none = of(followed(yes, "complication", "clot", Settled.NO), "complication");
+        assertEquals(List.of("", "covid", "clot", "brain"), names(none));
+        assertEquals(List.of(PRESENT, PRESENT, ABSENT, UNKNOWN), results(none));
+    }
+
+    @Test
+    void aFocusThatIsAComplexConceptIsExplicatedInItsTurn() {
+        String yes = followed(answered(COMPLICATIONS, "complication", "Yes"), "complication", "brain", Settled.YES);
+        Explicated brain = of(yes, "complication");
+        // meningitis or encephalitis due to the disease: the member, its focus, which is one or the other, the cause
+        // next to the focus, and then each of the two the focus is one of, not determined
+        assertEquals(List.of("", "covid", "clot", "brain", "brain/either", "brain/covid", "brain/either/meningitis",
+                "brain/either/encephalitis"), names(brain));
+        assertEquals(List.of(COMPLICATION, COVID, CLOT, BRAIN, EITHER, COVID, MENINGITIS, ENCEPHALITIS), topics(brain));
+        assertEquals(List.of(PRESENT, PRESENT, UNKNOWN, PRESENT, PRESENT, PRESENT, UNKNOWN, UNKNOWN), results(brain));
+        assertEquals(Optional.of(new QuestionnaireText.Relation(DUE_TO, "brain/either")), named(brain, "brain/covid").relation());
+        assertEquals(List.of("clot", "brain", "brain/either/meningitis", "brain/either/encephalitis"), asked(brain));
+        Explicated which = of(followed(yes, "complication", "brain/either/meningitis", Settled.YES), "complication");
+        assertEquals(List.of(PRESENT, PRESENT, UNKNOWN, PRESENT, PRESENT, PRESENT, PRESENT, UNKNOWN), results(which));
+    }
+
+    @Test
+    void membersThatDoNotAllAssertTheSameAreStatedAsBefore() {
+        // a fracture asserts no cause, so the concept that joins it with a complication asserts none
+        Form form = read(answered(COMPLICATIONS, "mixed", "No"));
+        assertEquals(List.of(), ((Uniform) form.entry("mixed").orElseThrow().expansion().orElseThrow()).asserted());
+        Explicated no = QuestionnaireExplication.of(form, form.entry("mixed").orElseThrow());
+        // absent is true of each member, as before; the member that asserts its cause is stated absent, and nothing more
+        assertEquals(List.of("fracture", "clot"), names(no));
+        assertEquals(List.of(FRACTURE, CLOT), topics(no));
+        assertEquals(List.of(ABSENT, ABSENT), results(no));
+        Explicated yes = of(answered(COMPLICATIONS, "mixed", "Yes"), "mixed");
+        assertEquals(List.of("", "fracture", "clot"), names(yes));
+        assertEquals(List.of(PRESENT, UNKNOWN, UNKNOWN), results(yes));
+    }
+
     @Test
     void theRulesAreSaidAsSentencesAndNameNoConcept() {
         List<String> rules = QuestionnaireExplication.rules();
-        assertEquals(7, rules.size());
+        assertEquals(9, rules.size());
         assertEquals(rules.size(), Set.copyOf(rules).size(), "each rule has a sentence of its own");
         assertTrue(rules.contains("A raised statement that is not determined asks an additional question"), rules.toString());
         assertTrue(rules.stream().allMatch(each -> each.contains(" ") && !each.endsWith(".")), rules.toString());
@@ -153,6 +321,12 @@ class QuestionnaireExplicationTest {
                         new QuestionnaireExplication.MemberOf(UPPER, 0, uniform, uniform.members().get(0)),
                         new QuestionnaireExplication.MemberOf(UPPER, 1, uniform, uniform.members().get(1))),
                 QuestionnaireExplication.facts(UPPER, uniform));
+        // and one for each thing its members, joined by OR, assert alike
+        Uniform asserting = (Uniform) read(COMPLICATIONS).entry("complication").orElseThrow().expansion().orElseThrow();
+        assertEquals(List.of(DUE_TO_COVID), asserting.asserted(), "every member is due to the same disease");
+        assertEquals(new QuestionnaireExplication.AssertedOf(COMPLICATION, 0, asserting, DUE_TO_COVID),
+                QuestionnaireExplication.facts(COMPLICATION, asserting).getLast());
+        assertTrue(rules.stream().noneMatch(each -> each.contains("COVID") || each.contains("Due to")), rules.toString());
     }
 
     @Test

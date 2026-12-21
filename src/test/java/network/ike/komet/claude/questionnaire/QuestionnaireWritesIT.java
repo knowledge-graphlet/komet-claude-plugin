@@ -51,6 +51,7 @@ import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.model.AnfExpression;
+import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfStatement;
 import network.ike.komet.claude.complexconcept.ComplexConceptWrites;
 import network.ike.komet.claude.questionnaire.QuestionnaireText.Form;
@@ -82,7 +83,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * states several statements has each written under its own identity, and each retired when the
  * answer no longer states it. A question about a Complex Concept writes what that concept's
  * specification in the store says: the focus and each prerequisite, a precondition of the focus,
- * or each member. The topics, the scale, the
+ * or each member. A Complex Concept that asserts a relation of its own, as a complication is due
+ * to a disease, is written itself whatever the answer, and an answer that affirms it writes its
+ * focus and its cause as well, the first with the second as an associated statement under that
+ * relation. The topics, the scale, the
  * device and the places are concepts of the starter set that stand in for clinical ones, which
  * the starter set does not have.
  */
@@ -867,5 +871,156 @@ class QuestionnaireWritesIT {
         Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
         assertEquals(2, QuestionnaireText.followUps(denied, denied.entry("asked").orElseThrow()).size(),
                 "the question about the member, answered No, and the one about the other member");
+    }
+
+    // ── A Complex Concept that asserts a relation of its own, as its cause ─────
+
+    /** The nid of the statement an entry's answer states under a name. */
+    private long named(long block, String name) {
+        return EntityService.get().nidForPublicId(QuestionnaireWrites.written(block, "asked", name, view).orElseThrow());
+    }
+
+    /** A statement of a block, by its nid. */
+    private static SemanticEntity<SemanticEntityVersion> semantic(long block, long statement) {
+        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+                .filter(semantic -> semantic.nid() == statement).findFirst().orElseThrow();
+    }
+
+    /** A statement's tree as the store has it, read as a statement. */
+    private static AnfStatement.Root root(long block, long statement) {
+        return AnfExpression.from((DiTreeEntity) standing(semantic(block, statement)).getLast().fieldValues().get(0)).root();
+    }
+
+    private static String least(ConceptFacade concept) {
+        return concept.publicId().leastUuid().toString();
+    }
+
+    @Test
+    void aQuestionAboutAComplexConceptThatAssertsItsCauseWritesTheConceptAndWhenAffirmedItsFocusDueToItsCause() {
+        // a finding due to a cause: the cause is no precondition of the question, it is part of what the concept says.
+        // A place stands in for the relation, which is a concept of the knowledge base and no statement association
+        specify("concept: k:Caused[Finding of the trial due to its cause] @id=trial-caused\n"
+                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    prerequisite: k:Cause[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "      association = k:DueTo[due to] @id=" + id(THERE) + "\n"
+                + "      value = [1,1] " + SCALE + "\n");
+        long caused = EntityService.get().nidForPublicId(LocalConcepts.identity("Finding of the trial due to its cause", view));
+        long block = block("caused");
+        String yes = about("Finding of the trial due to its cause", "Yes");
+        assertEquals(List.of(), QuestionnaireText.statementProblems(QuestionnaireExpansions.expand(QuestionnaireText.parse(yes), view)));
+
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
+
+        // the answer is about the Complex Concept, and the entry's own statement says so
+        AnfStatement.Root whole = root(block, statement(block, "asked").nid());
+        assertEquals(caused, topic(whole));
+        assertEquals(1, result(whole).lowerBound().orElseThrow().intValue());
+        assertTrue(whole.associatedStatements().isEmpty(), "the relation is one of the finding, not of the concept that names both");
+        // what the answer entails: the focus, and the cause with its fixed value
+        long focusNid = named(block, least(IkeConcept.STATEMENT_SUPPORTS));
+        long causeNid = named(block, least(IkeConcept.STATEMENT_AMENDS));
+        AnfStatement.Root focus = root(block, focusNid);
+        AnfStatement.Root cause = root(block, causeNid);
+        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(), topic(focus));
+        assertEquals(1, result(focus).lowerBound().orElseThrow().intValue());
+        assertEquals(IkeConcept.STATEMENT_AMENDS.nid(), topic(cause));
+        assertEquals(1, result(cause).lowerBound().orElseThrow().intValue());
+        // the statement about the focus has the statement about the cause as an associated statement, under the
+        // relation the specification names
+        assertEquals(1, focus.associatedStatements().size());
+        AnfStatement.Attribute.AssociatedStatement dueTo = focus.associatedStatements().getFirst();
+        assertEquals(causeNid, dueTo.statement().orElseThrow().nid());
+        assertEquals(THERE.nid(), dueTo.associationType().orElseThrow().nid());
+        assertTrue(cause.associatedStatements().isEmpty(), "the cause names no other statement");
+        assertEquals(List.of(), AnfExpressionBuilder.wellFormedness(
+                (DiTreeEntity) standing(semantic(block, focusNid)).getLast().fieldValues().get(0)));
+
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, yes));
+        commit(block);
+
+        // No: a finding due to the cause is absent. That says neither that the finding is absent nor that the cause is
+        String no = about("Finding of the trial due to its cause", "No");
+        assertEquals("The questionnaire trial: 1 statement written, 2 statements retired in uncommitted versions; commit to keep them.",
+                write(block, no));
+        assertEquals(1, statements(block).stream().filter(statement -> topic(statement) == caused).count());
+        assertEquals(0, result(root(block, statement(block, "asked").nid())).upperBound().orElseThrow().intValue());
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(IkeConcept.STATEMENT_SUPPORTS), view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(IkeConcept.STATEMENT_AMENDS), view));
+        commit(block);
+
+        // Yes again: the same three statements
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
+        assertEquals(focusNid, named(block, least(IkeConcept.STATEMENT_SUPPORTS)), "the same statement");
+        assertEquals(causeNid, root(block, focusNid).associatedStatements().getFirst().statement().orElseThrow().nid());
+    }
+
+    @Test
+    void aQuestionAboutAnyOfSeveralFindingsOfOneCauseWritesTheWholeDueToTheCauseAndEachAffirmedMemberWithItsOwn() {
+        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String cause = "    prerequisite: k:Cause[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "      association = k:DueTo[due to] @id=" + id(THERE) + "\n"
+                + "      value = [1,1] " + presence + "\n";
+        specify("concept: k:One[Finding one of the trial due to its cause] @id=trial-caused-one\n"
+                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n" + cause);
+        specify("concept: k:Two[Finding two of the trial due to its cause] @id=trial-caused-two\n"
+                + "  expansion: focused k:Focus[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + "\n" + cause);
+        PublicId one = LocalConcepts.identity("Finding one of the trial due to its cause", view);
+        PublicId two = LocalConcepts.identity("Finding two of the trial due to its cause", view);
+        specify("concept: k:Any[Any finding of the trial due to its cause] @id=trial-caused-any\n"
+                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  expansion: uniform or " + presence + " unsafe=retain\n"
+                + "    member: k:One[Finding one of the trial due to its cause] @id="
+                + one.asUuidList().stream().map(UUID::toString).collect(Collectors.joining(",")) + "\n"
+                + "    member: k:Two[Finding two of the trial due to its cause] @id="
+                + two.asUuidList().stream().map(UUID::toString).collect(Collectors.joining(",")) + "\n");
+        long any = EntityService.get().nidForPublicId(LocalConcepts.identity("Any finding of the trial due to its cause", view));
+        long block = block("caused any");
+
+        // Yes: the whole is present and due to the cause every member has, which is present; each member is not determined
+        String yes = about("Any finding of the trial due to its cause", "Yes").replace(SCALE, presence);
+        Form read = QuestionnaireExpansions.expand(QuestionnaireText.parse(yes), view);
+        assertEquals(List.of(), QuestionnaireText.statementProblems(read));
+        assertEquals("The questionnaire trial: 4 statements written in uncommitted versions; commit to keep them.", write(block, yes));
+        AnfStatement.Root whole = root(block, statement(block, "asked").nid());
+        assertEquals(any, topic(whole));
+        assertEquals(1, result(whole).lowerBound().orElseThrow().intValue());
+        long wholeCause = named(block, least(IkeConcept.STATEMENT_AMENDS));
+        assertEquals(1, whole.associatedStatements().size());
+        assertEquals(wholeCause, whole.associatedStatements().getFirst().statement().orElseThrow().nid());
+        assertEquals(THERE.nid(), whole.associatedStatements().getFirst().associationType().orElseThrow().nid());
+        assertEquals(1, result(root(block, wholeCause)).lowerBound().orElseThrow().intValue());
+        List<QuestionnaireText.FollowUp> questions = QuestionnaireText.followUps(read, read.entry("asked").orElseThrow());
+        assertEquals(List.of("Finding one of the trial due to its cause", "Finding two of the trial due to its cause"),
+                questions.stream().map(QuestionnaireText.FollowUp::words).toList());
+        String first = questions.getFirst().name();
+        AnfStatement.Attribute.Measure unknown = result(root(block, named(block, first)));
+        assertEquals(0, unknown.lowerBound().orElseThrow().intValue());
+        assertEquals(1, unknown.upperBound().orElseThrow().intValue());
+        assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, yes));
+        commit(block);
+
+        // Yes to the first member: that member is present, and so are its focus and, for it, the cause
+        String known = QuestionnaireText.withFollowUp(yes, read.entry("asked").orElseThrow(), first, Optional.of(QuestionnaireText.Settled.YES));
+        assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, known));
+        AnfStatement.Root member = root(block, named(block, first));
+        assertEquals(EntityService.get().nidForPublicId(one), topic(member));
+        assertEquals(1, result(member).lowerBound().orElseThrow().intValue());
+        long focusNid = named(block, first + "/" + least(IkeConcept.STATEMENT_SUPPORTS));
+        long memberCause = named(block, first + "/" + least(IkeConcept.STATEMENT_AMENDS));
+        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(), topic(root(block, focusNid)));
+        assertEquals(memberCause, root(block, focusNid).associatedStatements().getFirst().statement().orElseThrow().nid());
+        assertEquals(THERE.nid(), root(block, focusNid).associatedStatements().getFirst().associationType().orElseThrow().nid());
+        assertEquals(6, statements(block).size());
+        commit(block);
+
+        // No to the whole: no finding due to the cause. Only that is stated, and nothing of any member, focus or cause
+        String no = about("Any finding of the trial due to its cause", "No").replace(SCALE, presence);
+        assertEquals("The questionnaire trial: 1 statement written, 5 statements retired in uncommitted versions; commit to keep them.",
+                write(block, no));
+        assertEquals(1, statements(block).stream().filter(statement -> topic(statement) == any).count());
+        assertEquals(0, result(root(block, statement(block, "asked").nid())).upperBound().orElseThrow().intValue());
+        assertTrue(root(block, statement(block, "asked").nid()).associatedStatements().isEmpty(), "an absent whole is due to nothing");
+        Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
+        assertEquals(List.of(), QuestionnaireText.followUps(denied, denied.entry("asked").orElseThrow()));
     }
 }

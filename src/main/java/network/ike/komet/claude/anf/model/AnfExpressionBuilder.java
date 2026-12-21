@@ -478,6 +478,30 @@ public final class AnfExpressionBuilder {
     public Attribute.AssociatedStatement associatedStatement(EntityFacade statement, ConceptFacade associationType) {
         Objects.requireNonNull(statement, "statement");
         checkAssociation(associationType);
+        return associate(statement, associationType);
+    }
+
+    /**
+     * Adds a reference to another statement under the root, by a relation the specification of a
+     * Complex Concept names between its focus and a prerequisite: a concept of the knowledge
+     * layer, as SNOMED CT's {@code Due to}, read from this statement to the other. The structural
+     * definition gives an association type as a concept of the knowledge layer (ike-lab-documents
+     * topic {@code anf-structural-definition}), and a cause is stated as an associated statement
+     * ({@code anf-obesity-severity-complex-concepts}); the relation leaves the value of each
+     * statement as it is.
+     *
+     * @param statement the other statement's semantic: the one about the prerequisite
+     * @param relation  the relation this statement has to it, as the specification names it
+     * @return the attribute
+     * @throws AnfRefusal if no relation is named, or it is an inverse of a statement association
+     */
+    public Attribute.AssociatedStatement relatedStatement(EntityFacade statement, ConceptFacade relation) {
+        Objects.requireNonNull(statement, "statement");
+        checkRelation(relation);
+        return associate(statement, relation);
+    }
+
+    private Attribute.AssociatedStatement associate(EntityFacade statement, ConceptFacade associationType) {
         AnfStatement.Root root = root();
         admit(root, AnfSemantic.ASSOCIATED_STATEMENT);
         EntityVertex vertex = newVertex(AnfSemantic.ASSOCIATED_STATEMENT);
@@ -826,7 +850,9 @@ public final class AnfExpressionBuilder {
                 if (association.statement().isEmpty()) {
                     broken.add("An associated statement names the statement it refers to");
                 }
-                keep(broken, () -> checkAssociation(association.associationType().orElse(null)));
+                // a tree does not say which gesture gave it its association: a statement association, the
+                // precondition of an expansion, or a relation a Complex Concept's specification names
+                keep(broken, () -> checkRelation(association.associationType().orElse(null)));
             }
         }
         for (AnfStatement child : vertex.children()) {
@@ -920,7 +946,8 @@ public final class AnfExpressionBuilder {
         }
     }
 
-    private static void checkAssociation(ConceptFacade associationType) {
+    /** What is required of every association type: it is named, and it is not the inverse of a statement association. */
+    private static void checkRelation(ConceptFacade associationType) {
         if (associationType == null) {
             throw new AnfRefusal("An associated statement carries its association type");
         }
@@ -931,6 +958,10 @@ public final class AnfExpressionBuilder {
                         + " on the other statement");
             }
         }
+    }
+
+    private static void checkAssociation(ConceptFacade associationType) {
+        checkRelation(associationType);
         for (ConceptFacade canonical : CANONICAL_ASSOCIATIONS) {
             if (canonical.nid() == associationType.nid()) {
                 return;

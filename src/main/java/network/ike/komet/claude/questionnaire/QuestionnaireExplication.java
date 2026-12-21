@@ -65,6 +65,15 @@ import java.util.function.Predicate;
  * the same rules in its turn. So an answer to one question raises additional questions to any
  * depth, each of them from a specification and none of them written in a rule.
  *
+ * <p>A Complex Concept may assert a relation of its own: its specification relates a prerequisite
+ * to its focus otherwise than as a precondition, as a complication is {@code Due to} a disease
+ * ({@link QuestionnaireText.Expansion#asserted()}), or its members, joined by OR, all assert the
+ * same. A statement about such a concept is kept, whatever its value, so an answer about it
+ * always states the concept itself. Only a statement that affirms it raises its parts: the
+ * statement about the focus, and the statement about what is asserted, to which the first has
+ * the relation. "X due to Y is absent" does not say that X is absent, nor that Y is, so nothing
+ * is said of either.
+ *
  * <p>A statement that is not determined is not expanded until its question is answered: its parts
  * are asked about once it is known, not before. What the session contains when no rule has anything
  * left to do is what the answer states: each statement still raised and not determined, and each
@@ -82,15 +91,24 @@ public final class QuestionnaireExplication {
     private static final String ASKS = "A raised statement that is not determined asks an additional question";
     private static final String ANSWERED = "A raised statement that is not determined, whose additional question is answered, is"
             + " known as that answer says";
-    private static final String FOCUS = "A known statement about a Complex Concept that has a focus is stated about the focus";
+    private static final String FOCUS = "A known statement about a Complex Concept that has a focus is stated about the focus;"
+            + " where the concept asserts a relation of its own, as its cause, it is stated about the concept itself";
+    private static final String AFFIRMED_FOCUS = "A known statement that affirms a Complex Concept that has a focus and asserts a"
+            + " relation of its own raises a statement about the focus, with its value";
     private static final String PREREQUISITE = "A known statement about a Complex Concept that has a prerequisite raises a"
-            + " statement about the prerequisite, with the value the specification fixes";
+            + " statement about the prerequisite, with the value the specification fixes; where the concept asserts a relation of"
+            + " its own, only a statement that affirms it does";
     private static final String JOINED = "A known statement about a Complex Concept whose members are joined gives way to its"
-            + " members, and is stated itself only where it does not say which member it is true of";
+            + " members, and is stated itself only where it does not say which member it is true of; where every member asserts"
+            + " the same relation, it is stated itself whatever its value";
     private static final String MEMBER = "A known statement about a Complex Concept whose members are joined raises a statement"
-            + " about each member: with its own value where that is true of each, and as not determined where it does not say which";
+            + " about each member: with its own value where that is true of each, and as not determined where it does not say"
+            + " which; where every member asserts the same relation, only a statement that affirms the concept does";
+    private static final String ASSERTED = "A known statement that affirms a Complex Concept whose members all assert the same"
+            + " relation raises a statement about what they assert, with the value the specifications fix";
 
-    private static final List<String> RULES = List.of(RESULT_GIVEN, ASKS, ANSWERED, FOCUS, PREREQUISITE, JOINED, MEMBER);
+    private static final List<String> RULES = List.of(RESULT_GIVEN, ASKS, ANSWERED, FOCUS, AFFIRMED_FOCUS, PREREQUISITE, JOINED,
+            MEMBER, ASSERTED);
 
     private QuestionnaireExplication() {
     }
@@ -181,6 +199,19 @@ public final class QuestionnaireExplication {
     public record MemberOf(String concept, int index, Uniform uniform, Member member) {
     }
 
+    /**
+     * The members of a Complex Concept, joined by OR, all assert the same: whichever member a
+     * statement that affirms the concept is true of, that is so.
+     *
+     * @param concept      the Complex Concept, as a statement writes its topic
+     * @param index        where it stands among what the members assert alike
+     * @param uniform      the specification
+     * @param prerequisite what is asserted, with the value the members' specifications fix and the
+     *                     relation they name
+     */
+    public record AssertedOf(String concept, int index, Uniform uniform, Prerequisite prerequisite) {
+    }
+
     // ── What an answer says, as facts ────────────────────────────────────────────────────────
 
     /**
@@ -254,7 +285,7 @@ public final class QuestionnaireExplication {
          * ({@link QuestionnaireText#withheld}); a statement raised for another is stated as it is.
          */
         private boolean givesWayTo(Uniform uniform) {
-            return stated.own() || !QuestionnaireText.undistributed(uniform, stated)
+            return stated.own() || uniform.asserts() || !QuestionnaireText.undistributed(uniform, stated)
                     || QuestionnaireText.notDetermined(stated).isPresent();
         }
 
@@ -264,6 +295,20 @@ public final class QuestionnaireExplication {
             List<Integer> at = new ArrayList<>(stated.own() ? List.of(2) : place);
             at.add(index);
             return List.copyOf(at);
+        }
+
+        /**
+         * Where a statement stands that belongs next to the one at an index among those this one
+         * raises: after that one, and before whatever that one raises in its turn, whose indexes
+         * are zero or more.
+         *
+         * @param index  the index of the statement it stands next to
+         * @param before a negative index among those that stand there, the least first
+         */
+        private List<Integer> beside(int index, int before) {
+            List<Integer> beside = new ArrayList<>(at(index));
+            beside.add(before);
+            return List.copyOf(beside);
         }
 
         /** The Complex Concepts a statement this one raises is raised within. */
@@ -346,15 +391,38 @@ public final class QuestionnaireExplication {
                         QuestionnaireText.own(known.stated(), Optional.of(focus.focused()))
                                 .ifPresent(stated -> context.insert(known.given(stated)));
                     });
-            rules.newRule(PREREQUISITE).forEach("$known", Known.class, "$prerequisite", PrerequisiteOf.class, "$shared", Shared.class)
+            rules.newRule(AFFIRMED_FOCUS).forEach("$known", Known.class, "$focus", FocusOf.class)
+                    .where(both(Known.class, FocusOf.class, (known, focus) -> known.about(focus.concept())
+                            && focus.focused().asserts() && QuestionnaireText.affirmed(known.stated())), "$known", "$focus")
+                    .execute(context -> {
+                        Known known = context.get("$known");
+                        FocusOf focus = context.get("$focus");
+                        // raised, not given: a focus that is a Complex Concept is explicated in its turn
+                        context.insert(new Raised(QuestionnaireText.ofFocus(known.stated(), focus.focused()), known.at(0), known.within(),
+                                Optional.empty()));
+                    });
+            rules.newRule(PREREQUISITE)
+                    .forEach("$known", Known.class, "$prerequisite", PrerequisiteOf.class, "$focus", FocusOf.class, "$shared", Shared.class)
                     .where(both(Known.class, PrerequisiteOf.class, (known, prerequisite) -> known.about(prerequisite.concept())),
                             "$known", "$prerequisite")
+                    .where(both(PrerequisiteOf.class, FocusOf.class, (prerequisite, focus) -> prerequisite.concept().equals(focus.concept())),
+                            "$prerequisite", "$focus")
+                    .where(both(Known.class, FocusOf.class,
+                            (known, focus) -> !focus.focused().asserts() || QuestionnaireText.affirmed(known.stated())), "$known", "$focus")
                     .execute(context -> {
                         Known known = context.get("$known");
                         PrerequisiteOf prerequisite = context.get("$prerequisite");
+                        FocusOf focus = context.get("$focus");
                         Shared shared = context.get("$shared");
-                        context.insert(new Raised(QuestionnaireText.ofPrerequisite(known.stated(), prerequisite.prerequisite(), shared.fields()),
-                                known.at(prerequisite.index()), known.within(), Optional.empty()));
+                        // what is asserted is what the statement about the focus has the relation to; a precondition is one
+                        // of the statement the concept is stated by
+                        boolean asserts = focus.focused().asserts();
+                        String from = asserts ? QuestionnaireText.focusName(known.stated(), focus.focused()) : known.stated().name();
+                        // what the focus is related to stands next to the focus, before whatever the focus raises in its turn
+                        List<Integer> place = asserts ? known.beside(0, prerequisite.index() - focus.focused().prerequisites().size())
+                                : known.at(prerequisite.index() + 1);
+                        context.insert(new Raised(QuestionnaireText.ofPrerequisite(known.stated(), prerequisite.prerequisite(),
+                                shared.fields(), from), place, known.within(), Optional.empty()));
                     });
             rules.newRule(JOINED).forEach("$known", Known.class, "$joined", JoinedBy.class)
                     .where(both(Known.class, JoinedBy.class,
@@ -368,12 +436,27 @@ public final class QuestionnaireExplication {
                     });
             rules.newRule(MEMBER).forEach("$known", Known.class, "$member", MemberOf.class)
                     .where(both(Known.class, MemberOf.class,
-                            (known, member) -> known.about(member.concept()) && known.givesWayTo(member.uniform())), "$known", "$member")
+                            (known, member) -> known.about(member.concept()) && known.givesWayTo(member.uniform())
+                                    && (!member.uniform().asserts() || QuestionnaireText.affirmed(known.stated()))), "$known", "$member")
                     .execute(context -> {
                         Known known = context.get("$known");
                         MemberOf member = context.get("$member");
+                        // what the members assert alike stands before them
+                        int at = member.uniform().asserted().size() + member.index();
                         QuestionnaireText.ofMember(known.stated(), member.uniform(), member.member())
-                                .ifPresent(stated -> context.insert(new Raised(stated, known.at(member.index()), known.within(), Optional.empty())));
+                                .ifPresent(stated -> context.insert(new Raised(stated, known.at(at), known.within(), Optional.empty())));
+                    });
+            rules.newRule(ASSERTED).forEach("$known", Known.class, "$asserted", AssertedOf.class, "$shared", Shared.class)
+                    .where(both(Known.class, AssertedOf.class,
+                            (known, asserted) -> known.about(asserted.concept()) && known.givesWayTo(asserted.uniform())
+                                    && QuestionnaireText.affirmed(known.stated())), "$known", "$asserted")
+                    .execute(context -> {
+                        Known known = context.get("$known");
+                        AssertedOf asserted = context.get("$asserted");
+                        Shared shared = context.get("$shared");
+                        // the statement about the concept itself is the one that has the relation to it
+                        context.insert(new Raised(QuestionnaireText.ofPrerequisite(known.stated(), asserted.prerequisite(), shared.fields(),
+                                known.stated().name()), known.at(asserted.index()), known.within(), Optional.empty()));
                     });
             rules.build();
             return knowledge;
@@ -400,7 +483,7 @@ public final class QuestionnaireExplication {
 
     /**
      * What the specification of a Complex Concept says, as facts: its focus and each prerequisite,
-     * or how its members are joined and each member.
+     * or how its members are joined, each member, and what the members assert alike.
      *
      * @param concept   the Complex Concept, as a statement writes its topic
      * @param expansion the concept's specification, as read from the knowledge base
@@ -419,6 +502,9 @@ public final class QuestionnaireExplication {
                 facts.add(new JoinedBy(concept, uniform));
                 for (int i = 0; i < uniform.members().size(); i++) {
                     facts.add(new MemberOf(concept, i, uniform, uniform.members().get(i)));
+                }
+                for (int i = 0; i < uniform.asserted().size(); i++) {
+                    facts.add(new AssertedOf(concept, i, uniform, uniform.asserted().get(i)));
                 }
             }
         }

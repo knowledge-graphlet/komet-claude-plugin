@@ -42,6 +42,15 @@ class ComplexConceptTextTest {
                   value = [0,0] k:Presence[presence] @id=rda-presence
             """;
 
+    /** A complication: what happened is its focus, and the disease it is due to is what it asserts beside that. */
+    static final String CAUSED = """
+            concept: k:ThrombosisDueToCOVID19[Thrombosis due to COVID-19] @id=cc-clot-due-to-covid
+              expansion: focused k:Thrombosis[Thrombosis] @id=cc-thrombosis
+                prerequisite: k:COVID19[COVID-19] @id=cc-covid-19
+                  association = k:DueTo[Due to] @id=cc-due-to
+                  value = [1,1] k:Presence[presence] @id=cc-presence
+            """;
+
     static final String PERRLA = """
             concept: k:Perrla[PERRLA panel] @id=perrla
               parent: k:AssessmentPanel[Clinical assessment panel] @id=assessment-panel
@@ -76,6 +85,37 @@ class ComplexConceptTextTest {
                 + " Surveillance imaging decision, given Intracranial aneurysm sealed by endovascular"
                 + " treatment present, Time since the seal 2 years, Symptoms attributable to the aneurysm absent.",
                 ComplexConceptText.describe(spec));
+    }
+
+    @Test
+    void aPrerequisiteNamesTheRelationTheFocusHasToIt() {
+        Parsed parsed = ComplexConceptText.parse(CAUSED, BlockIdentities.storeFree());
+        Spec spec = parsed.spec().orElseThrow();
+        Focused focused = (Focused) spec.shape().orElseThrow();
+        ComplexConceptText.Prerequisite cause = focused.prerequisites().getFirst();
+        assertEquals("Due to", cause.relation().orElseThrow().label());
+        assertEquals("due to", cause.association(), "as a card writes it");
+        assertEquals("present", ComplexConceptText.valueWords(cause));
+        assertEquals(List.of(), ComplexConceptText.completeness(spec));
+        assertEquals(1, parsed.findings().size(), "only the local-symbols finding: " + parsed.findings());
+        assertEquals(List.of("cc-clot-due-to-covid", "cc-thrombosis", "cc-covid-19", "cc-due-to", "cc-presence"), parsed.localSymbols());
+        assertEquals("Complex concept, a kind of Thrombosis; focused on Thrombosis, due to COVID-19 present.",
+                ComplexConceptText.describe(spec));
+        // the canonical text has the association line beneath the prerequisite, before its value
+        String written = ComplexConceptText.write(spec);
+        assertTrue(written.contains("    prerequisite: k:COVID19[COVID-19] @id=cc-covid-19\n"
+                + "      association = k:DueTo[Due to] @id=cc-due-to\n      value = [1,1] "), written);
+        assertEquals(CAUSED, written, "the block as written is the canonical text");
+        // a precondition says nothing, or says so on its own line; no other word names a relation
+        assertEquals("precondition", ((Focused) ComplexConceptText.parse(DECISION, BlockIdentities.storeFree()).spec().orElseThrow()
+                .shape().orElseThrow()).prerequisites().getFirst().association());
+        Parsed word = ComplexConceptText.parse(CAUSED.replace("@id=cc-covid-19", "@id=cc-covid-19 association=cause"),
+                BlockIdentities.storeFree());
+        assertTrue(word.findings().stream().anyMatch(finding -> finding.contains("association=cause names no concept")),
+                word.findings().toString());
+        Parsed twice = ComplexConceptText.parse(CAUSED.replace("      value = ",
+                "      association = k:After[After] @id=cc-after\n      value = "), BlockIdentities.storeFree());
+        assertTrue(twice.findings().stream().anyMatch(finding -> finding.contains("a second association")), twice.findings().toString());
     }
 
     @Test

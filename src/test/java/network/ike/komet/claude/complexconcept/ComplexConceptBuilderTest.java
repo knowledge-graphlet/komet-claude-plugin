@@ -227,17 +227,36 @@ class ComplexConceptBuilderTest {
     }
 
     @Test
-    void aPrerequisiteHoldsAWellFormedStatementAndAPreconditionAssociation() {
+    void aPrerequisiteIsAWellFormedStatementAndNamesHowItRelatesToTheFocus() {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         Expansion.Focused focused = builder.focusedExpansion(concept("A focus"));
         ComplexConceptRefusal notAStatement = assertThrows(ComplexConceptRefusal.class,
                 () -> builder.prerequisite(focused, definition("Not a statement"), IkeConcept.PRECONDITION_ASSOCIATION));
         assertTrue(notAStatement.getMessage().contains("well-formed ANF statement"), notAStatement.getMessage());
         ComplexConceptRefusal association = assertThrows(ComplexConceptRefusal.class,
-                () -> builder.prerequisite(focused, prerequisiteStatement("A condition", "1", "1", "Presence"),
-                        IkeConcept.STATEMENT_COMPOSES));
+                () -> builder.prerequisite(focused, prerequisiteStatement("A condition", "1", "1", "Presence"), null));
         assertTrue(association.getMessage().contains("precondition association"), association.getMessage());
         assertThrows(ComplexConceptRefusal.class, () -> builder.remove(builder.root()));
+    }
+
+    @Test
+    void aPrerequisiteMayBeRelatedToTheFocusByARelationOfTheKnowledgeBase() {
+        // a complication is due to a disease: the disease is no precondition of the question, it is part of what the
+        // concept asserts
+        ComplexConceptBuilder builder = new ComplexConceptBuilder();
+        builder.definition(definition("Thrombosis"));
+        Expansion.Focused focused = builder.focusedExpansion(concept("Thrombosis"));
+        ComplexConcept.Prerequisite cause = builder.prerequisite(focused, prerequisiteStatement("COVID-19", "1", "1", "Presence"),
+                concept("Due to"));
+        assertEquals(concept("Due to").nid(), cause.association().orElseThrow().nid());
+        assertEquals(List.of(), builder.completeness());
+        assertEquals(List.of(), ComplexConceptBuilder.wellFormedness(builder.asDiTree()));
+        // and it reads back from the tree as written
+        Expansion.Focused back = (Expansion.Focused) new ComplexConceptBuilder(builder.asDiTree()).root().expansion().orElseThrow();
+        assertEquals(concept("Due to").nid(), back.prerequisites().getFirst().association().orElseThrow().nid());
+        builder.updateAssociation(cause, IkeConcept.PRECONDITION_ASSOCIATION);
+        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(),
+                ((Expansion.Focused) builder.root().expansion().orElseThrow()).prerequisites().getFirst().association().orElseThrow().nid());
     }
 
     // ── Whole-tree rules ──────────────────────────────────────────────────────

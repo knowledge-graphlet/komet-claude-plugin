@@ -55,9 +55,14 @@ import java.util.Set;
  * about it states. The specification is the concept's own, so two forms that ask about one
  * Complex Concept state the same statements, and a form has no copy of it.
  *
- * <p>A statement an expansion states is named by the public id of the member or the
+ * <p>A statement an expansion states is named by the public id of the member, the focus or the
  * prerequisite it is about, and not by that concept's name, which differs from one view's
  * language to another's: the statement keeps its identity whoever reads the form.
+ *
+ * <p>A prerequisite that the specification relates to its focus by a relation of the knowledge
+ * base, as {@code Due to}, is read with that relation: the Complex Concept asserts it, so its
+ * statement is kept and its parts are stated only where an answer affirms it
+ * ({@link QuestionnaireText.Expansion#asserted()}).
  */
 public final class QuestionnaireExpansions {
 
@@ -153,9 +158,15 @@ public final class QuestionnaireExpansions {
     private static Expansion expansion(ComplexConceptText.Shape shape, String whole) {
         Set<String> names = new HashSet<>();
         return switch (shape) {
-            case ComplexConceptText.Focused focused -> new QuestionnaireText.Focused(token(focused.focus()),
-                    focused.prerequisites().stream()
-                            .map(each -> new Prerequisite(name(each.topic(), names), token(each.topic()), value(each))).toList());
+            case ComplexConceptText.Focused focused -> {
+                // the focus is named first: its statement stands before those of the prerequisites
+                String focus = name(focused.focus(), names);
+                yield new QuestionnaireText.Focused(token(focused.focus()),
+                        focused.prerequisites().stream()
+                                .map(each -> new Prerequisite(name(each.topic(), names), token(each.topic()), value(each),
+                                        each.relation().map(QuestionnaireExpansions::token))).toList(),
+                        focus, Optional.of(whole));
+            }
             case ComplexConceptText.Uniform uniform -> new QuestionnaireText.Uniform(
                     "or".equals(uniform.conjunction()) ? Conjunction.OR : Conjunction.AND,
                     uniform.members().stream().map(each -> new Member(name(each, names), token(each))).toList(),

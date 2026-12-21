@@ -1101,13 +1101,14 @@ final class QuestionnaireBlockRenderer implements network.ike.komet.document.Str
 
         /**
          * A statement's line with the word for how it stands among the statements of its answer
-         * before it, as focus, precondition or member; the line alone for a statement with no such word.
+         * before it, as focus, precondition or member, or the relation another statement has to it,
+         * as due to; the line alone for a statement with no such word.
          */
         private Node roled(Stated stated, Node line) {
-            if (stated.role().word().isEmpty()) {
+            if (stated.word().isEmpty()) {
                 return line;
             }
-            Label word = small(stated.role().word(), SLATE);
+            Label word = small(stated.word(), SLATE);
             word.getStyleClass().add("questionnaire-role");
             word.setMinWidth(Region.USE_PREF_SIZE);
             HBox row = new HBox(6, word, line);

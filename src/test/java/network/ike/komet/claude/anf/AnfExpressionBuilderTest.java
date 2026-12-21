@@ -349,6 +349,27 @@ class AnfExpressionBuilderTest {
     }
 
     @Test
+    void aStatementMayBeRelatedToAnotherByARelationOfTheKnowledgeBase() {
+        // the statement about a complication is due to the statement about its cause: the relation is a concept of
+        // the knowledge base, as the specification of a Complex Concept names it, and not one of the statement
+        // associations a person chooses among
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(wellFormedPerformance());
+        EntityProxy.Semantic cause = anotherStatement();
+        Attribute.AssociatedStatement related = builder.relatedStatement(cause, concept("Due to"));
+        assertEquals(cause.nid(), related.statement().orElseThrow().nid());
+        assertEquals(concept("Due to").nid(), related.associationType().orElseThrow().nid());
+        assertEquals(List.of(), AnfExpressionBuilder.wellFormedness(builder.asDiTree()), "a tree that names such a relation reads clean");
+        assertEquals(1, new AnfExpressionBuilder(builder.asDiTree()).build().root().associatedStatements().size());
+        // the direction of a statement association still applies, and a relation is named
+        AnfRefusal inverse = assertThrows(AnfRefusal.class,
+                () -> builder.relatedStatement(cause, IkeConcept.STATEMENT_PRECEDES_IN_TIME));
+        assertTrue(inverse.getMessage().contains("canonical direction"), inverse.getMessage());
+        assertThrows(AnfRefusal.class, () -> builder.relatedStatement(cause, null));
+        // and the gesture a person makes still offers only the statement associations
+        assertThrows(AnfRefusal.class, () -> builder.associatedStatement(cause, concept("Due to")));
+    }
+
+    @Test
     void anInverseAssociationIsRefusedNamingTheCanonicalType() {
         AnfExpressionBuilder builder = performance();
         EntityProxy.Semantic other = anotherStatement();

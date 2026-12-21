@@ -25,6 +25,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -126,6 +127,16 @@ import java.util.function.Function;
  *   <li>A focused expansion states the answer of the focus, in the entry's own statement, and
  *       each prerequisite beside it with its fixed value: a sitting systolic pressure of 120 is a
  *       systolic pressure of 120, and a sitting position that is present.</li>
+ *   <li>A Complex Concept that asserts a relation of its own, as a complication is
+ *       {@code Due to} a disease ({@link Expansion#asserted()}), is stated itself, whatever the
+ *       answer: the entry's own statement is about the Complex Concept. An answer that affirms it
+ *       also states what it entails: the focus with the answer's value, and the disease with its
+ *       fixed value, to which the statement about the focus has that relation
+ *       ({@link Stated#relation()}). An answer that does not affirm it states nothing more:
+ *       “no thrombosis due to COVID-19” does not say there was no thrombosis, nor no COVID-19.
+ *       Where every member of a concept joined by OR asserts the same, as every complication of
+ *       one disease does, the concept joined is stated in the same way: present with its cause
+ *       and each member not determined, or absent and nothing more.</li>
  * </ul>
  * An answer whose several statements have values of their own, as “Former smoker” is smoking
  * before now present and smoking now absent, fits neither expansion, and is written beneath its
@@ -320,14 +331,22 @@ public final class QuestionnaireText {
         /** A prerequisite of a focused expansion, stated with its fixed value: a precondition of the focus statement. */
         PREREQUISITE("precondition"),
         /**
+         * What a Complex Concept asserts beside its focus or its members, stated with its fixed
+         * value: a prerequisite the focus has a relation of the knowledge base to, as its cause.
+         * The statement names that relation ({@link Stated#relation()}), and the word a card
+         * writes before it is the relation's name ({@link Stated#word()}).
+         */
+        RELATED("related"),
+        /**
          * A member of a uniform expansion, stated with the value the answer gave, or as not
          * determined when the answer does not say which member it is true of.
          */
         MEMBER("member"),
         /**
-         * The entry's own statement when its topic is a Complex Concept with a uniform expansion
-         * whose answer does not say which member it is true of: it is about the Complex Concept
-         * itself, which is what the answer makes known.
+         * The entry's own statement when it is about the Complex Concept itself, which is what the
+         * answer makes known: a uniform expansion whose answer does not say which member it is
+         * true of, or a Complex Concept that asserts a relation of its own, as its cause, whose
+         * statement is kept whatever the answer.
          */
         WHOLE("whole");
 
@@ -351,30 +370,90 @@ public final class QuestionnaireText {
      * asks about the concept expands its answer the same way.
      */
     public sealed interface Expansion permits Focused, Uniform {
+
+        /**
+         * What a statement about the Complex Concept asserts beside its focus or its members: each
+         * prerequisite the specification relates otherwise than as a precondition, as a cause.
+         * A precondition is taken to be so when the question is asked. What is asserted is part of
+         * the answer: "X due to Y" says that X is so, that Y is so, and that the one is due to the
+         * other, so an answer that affirms it states all three, and an answer that does not affirm
+         * it says none of them of X or of Y alone.
+         *
+         * @return the prerequisites asserted, in the specification's order; empty when it asserts none
+         */
+        List<Prerequisite> asserted();
+
+        /** @return whether a statement about the Complex Concept asserts a relation of its own */
+        default boolean asserts() {
+            return !asserted().isEmpty();
+        }
     }
 
     /**
      * A focused expansion: the answer is the result of the focus, and each prerequisite is stated
      * beside it with its fixed value, as a precondition of the focus statement.
      *
+     * <p>Where a prerequisite is related to the focus otherwise than as a precondition, as its
+     * cause, the Complex Concept asserts it ({@link #asserted()}). The statement about the Complex
+     * Concept is then kept, and the focus and each prerequisite are stated beside it only where the
+     * answer affirms it.
+     *
      * @param focus         the focus, as a topic is written
      * @param prerequisites the prerequisites, in the specification's order
+     * @param name          the name the statement about the focus keeps its identity by, within its
+     *                      entry, where the statement about the Complex Concept is kept beside it
+     * @param whole         the Complex Concept itself, as a topic is written with the identifier the
+     *                      knowledge base has for it, which a kept statement is about; empty when
+     *                      that statement is about the topic as the form writes it
      */
-    public record Focused(String focus, List<Prerequisite> prerequisites) implements Expansion {
+    public record Focused(String focus, List<Prerequisite> prerequisites, String name, Optional<String> whole) implements Expansion {
         /** Copies the prerequisites. */
         public Focused {
             prerequisites = List.copyOf(prerequisites);
+        }
+
+        /**
+         * A focused expansion whose focus statement is named {@code focus}.
+         *
+         * @param focus         the focus, as a topic is written
+         * @param prerequisites the prerequisites, in the specification's order
+         */
+        public Focused(String focus, List<Prerequisite> prerequisites) {
+            this(focus, prerequisites, "focus", Optional.empty());
+        }
+
+        @Override
+        public List<Prerequisite> asserted() {
+            return prerequisites.stream().filter(each -> each.association().isPresent()).toList();
         }
     }
 
     /**
      * A prerequisite of a focused expansion.
      *
-     * @param name  its name within its entry, by which its statement keeps its identity
-     * @param topic what it is about, as a topic is written
-     * @param value its fixed value, as a result is written; empty when the specification gives none
+     * @param name        its name within its entry, by which its statement keeps its identity
+     * @param topic       what it is about, as a topic is written
+     * @param value       its fixed value, as a result is written; empty when the specification gives none
+     * @param association the relation of the knowledge base the focus has to it, as a concept is
+     *                    written, such as {@code Due to}; empty for a precondition of the focus
      */
-    public record Prerequisite(String name, String topic, Optional<String> value) {
+    public record Prerequisite(String name, String topic, Optional<String> value, Optional<String> association) {
+
+        /**
+         * A precondition of the focus.
+         *
+         * @param name  its name within its entry
+         * @param topic what it is about, as a topic is written
+         * @param value its fixed value, as a result is written
+         */
+        public Prerequisite(String name, String topic, Optional<String> value) {
+            this(name, topic, value, Optional.empty());
+        }
+
+        /** Whether another prerequisite asserts the same: the same topic, value and relation. */
+        boolean same(Prerequisite other) {
+            return topic.equals(other.topic) && value.equals(other.value) && association.equals(other.association);
+        }
     }
 
     /**
@@ -386,11 +465,29 @@ public final class QuestionnaireText {
      * @param whole       the Complex Concept itself, as a topic is written with the identifier the
      *                    knowledge base has for it, which a statement about the whole is about;
      *                    empty when that statement is about the topic as the form writes it
+     * @param asserted    what every member joined by OR asserts alike, which a statement about the
+     *                    whole therefore asserts too, as the cause every complication of one disease
+     *                    has; read from the members' specifications ({@link Form#expanded}), and
+     *                    empty when the members assert nothing alike
      */
-    public record Uniform(Conjunction conjunction, List<Member> members, Unsafe unsafe, Optional<String> whole) implements Expansion {
-        /** Copies the members. */
+    public record Uniform(Conjunction conjunction, List<Member> members, Unsafe unsafe, Optional<String> whole,
+                          List<Prerequisite> asserted) implements Expansion {
+        /** Copies the members and what they assert alike. */
         public Uniform {
             members = List.copyOf(members);
+            asserted = List.copyOf(asserted);
+        }
+
+        /**
+         * A uniform expansion whose members assert nothing alike.
+         *
+         * @param conjunction whether the members are joined by AND or by OR
+         * @param members     the members, in the specification's order
+         * @param unsafe      what is done with an answer an OR conjunction cannot distribute
+         * @param whole       the Complex Concept itself, as a topic is written with the identifier the knowledge base has for it
+         */
+        public Uniform(Conjunction conjunction, List<Member> members, Unsafe unsafe, Optional<String> whole) {
+            this(conjunction, members, unsafe, whole, List.of());
         }
 
         /**
@@ -758,6 +855,67 @@ public final class QuestionnaireText {
          * @return the form, its entries expanding where a specification says how
          */
         public Form expanded(Function<String, Optional<Expansion>> specified) {
+            // each specification is read once, and says what its members assert alike
+            Map<String, Optional<Expansion>> read = new HashMap<>();
+            Function<String, Optional<Expansion>> once = topic -> {
+                Optional<Expansion> known = read.get(topic);
+                if (known == null) {
+                    known = specified.apply(topic);
+                    read.put(topic, known);
+                }
+                return known;
+            };
+            return expandedBy(topic -> once.apply(topic).map(expansion -> asserting(topic, expansion, once)));
+        }
+
+        /** A specification with what its members assert alike, when they are joined by OR. */
+        private static Expansion asserting(String topic, Expansion expansion, Function<String, Optional<Expansion>> specified) {
+            if (!(expansion instanceof Uniform uniform)) {
+                return expansion;
+            }
+            Set<String> within = new HashSet<>();
+            within.add(topic);
+            return new Uniform(uniform.conjunction(), uniform.members(), uniform.unsafe(), uniform.whole(),
+                    asserted(uniform, specified, within));
+        }
+
+        /**
+         * What a statement about a Complex Concept asserts: a focused one, each prerequisite it
+         * relates otherwise than as a precondition; one whose members are joined by OR, what every
+         * member asserts alike, since whichever member is so, that is so. Members joined by AND
+         * each state their own.
+         *
+         * @param within the Complex Concepts being read, so that one that names itself asserts nothing
+         */
+        private static List<Prerequisite> asserted(Expansion expansion, Function<String, Optional<Expansion>> specified,
+                                                   Set<String> within) {
+            if (!(expansion instanceof Uniform uniform)) {
+                return expansion.asserted();
+            }
+            if (uniform.conjunction() != Conjunction.OR) {
+                return List.of();
+            }
+            List<Prerequisite> alike = null;
+            for (Member member : uniform.members()) {
+                List<Prerequisite> of = List.of();
+                if (within.add(member.topic())) {
+                    of = specified.apply(member.topic()).map(each -> asserted(each, specified, within)).orElse(List.of());
+                    within.remove(member.topic());
+                }
+                if (alike == null) {
+                    alike = new ArrayList<>(of);
+                } else {
+                    List<Prerequisite> others = of;
+                    alike.removeIf(each -> others.stream().noneMatch(each::same));
+                }
+                if (alike.isEmpty()) {
+                    return List.of();
+                }
+            }
+            return alike == null ? List.of() : List.copyOf(alike);
+        }
+
+        private Form expandedBy(Function<String, Optional<Expansion>> specified) {
             List<Item> expanding = new ArrayList<>();
             for (Item item : items) {
                 expanding.add(switch (item) {
@@ -795,8 +953,19 @@ public final class QuestionnaireText {
         /** The topics an expansion states a statement about, beside the Complex Concept itself. */
         private static List<String> topics(Expansion expansion) {
             return switch (expansion) {
-                case Focused focused -> focused.prerequisites().stream().map(Prerequisite::topic).toList();
-                case Uniform uniform -> uniform.members().stream().map(Member::topic).toList();
+                case Focused focused -> {
+                    // the focus as well: where the Complex Concept is kept, the statement about its focus is raised
+                    // beside it, and a focus that is a Complex Concept is explicated in its turn
+                    List<String> topics = new ArrayList<>();
+                    topics.add(focused.focus());
+                    focused.prerequisites().stream().map(Prerequisite::topic).forEach(topics::add);
+                    yield topics;
+                }
+                case Uniform uniform -> {
+                    List<String> topics = new ArrayList<>(uniform.members().stream().map(Member::topic).toList());
+                    uniform.asserted().stream().map(Prerequisite::topic).forEach(topics::add);
+                    yield topics;
+                }
             };
         }
 
@@ -809,18 +978,62 @@ public final class QuestionnaireText {
     }
 
     /**
+     * The relation one statement of an answer has to another, as the specification of a Complex
+     * Concept names it between its focus and a prerequisite: the statement about a complication
+     * is {@code Due to} the statement about its cause. It is kept with the statement it leads to,
+     * and written to the knowledge base as an associated statement of the one it leads from
+     * (ike-lab-documents topic {@code anf-structural-definition}).
+     *
+     * @param association the relation, as a concept is written, such as SNOMED CT's {@code Due to}
+     * @param from        the name, within its entry, of the statement that has the relation to
+     *                    this one; empty for the entry's own statement
+     */
+    public record Relation(String association, String from) {
+
+        /** @return the relation's name in lower case, as a card writes it; the relation as written when it has no name */
+        public String word() {
+            return Tokens.concept(association).map(Tokens.Concept::label).filter(label -> label != null && !label.isBlank())
+                    .orElse(association).toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /**
      * A statement an answered entry states.
      *
      * @param name   its name within its entry: empty for the entry's own statement, and for any other
      *               the name it keeps its identity by
      * @param type   the statement's type
-     * @param fields its fields, in the order the block wrote them
-     * @param role   how it stands among the statements of its answer
+     * @param fields   its fields, in the order the block wrote them
+     * @param role     how it stands among the statements of its answer
+     * @param relation the relation another statement of the answer has to this one, as the
+     *                 specification of a Complex Concept names it; empty for a statement no other
+     *                 one is related to in that way
      */
-    public record Stated(String name, StatementType type, List<Field> fields, Role role) {
+    public record Stated(String name, StatementType type, List<Field> fields, Role role, Optional<Relation> relation) {
         /** Copies the fields. */
         public Stated {
             fields = List.copyOf(fields);
+        }
+
+        /**
+         * A statement no other one is related to by a relation of the knowledge base.
+         *
+         * @param name   its name within its entry
+         * @param type   the statement's type
+         * @param fields its fields, in the order the block wrote them
+         * @param role   how it stands among the statements of its answer
+         */
+        public Stated(String name, StatementType type, List<Field> fields, Role role) {
+            this(name, type, fields, role, Optional.empty());
+        }
+
+        /**
+         * @return the word a card writes before the statement: the name of the relation another
+         *         statement has to it, in lower case, as {@code due to}; else the word of its role;
+         *         empty when it has none
+         */
+        public String word() {
+            return relation.map(Relation::word).filter(word -> !word.isBlank()).orElse(role.word());
         }
 
         /**
@@ -1312,10 +1525,81 @@ public final class QuestionnaireText {
      * @return the statement
      */
     static Stated ofPrerequisite(Stated whole, Prerequisite prerequisite, List<Field> shared) {
+        return ofPrerequisite(whole, prerequisite, shared, whole.name());
+    }
+
+    /**
+     * The statement raised about one prerequisite, beside a statement about its Complex Concept.
+     * A precondition is stated as {@link #ofPrerequisite(Stated, Prerequisite, List)} states it.
+     * A prerequisite the specification relates otherwise, as a cause, is stated with the relation
+     * and the statement that has it: the one about the focus, or the one about the Complex Concept
+     * itself where its members are joined and assert it alike.
+     *
+     * @param whole        a statement about the Complex Concept, as its answer gives it
+     * @param prerequisite one prerequisite of the concept's specification, or one its members assert alike
+     * @param shared       the fields every statement of the entry's form and group has
+     * @param from         the name of the statement that has the relation to this one
+     * @return the statement
+     */
+    static Stated ofPrerequisite(Stated whole, Prerequisite prerequisite, List<Field> shared, String from) {
         List<Field> fields = new ArrayList<>();
         fields.add(new Field("topic", prerequisite.topic()));
         prerequisite.value().ifPresent(value -> fields.add(new Field(resultWord(whole.type()), value)));
-        return new Stated(within(whole) + prerequisite.name(), whole.type(), over(shared, fields), Role.PREREQUISITE);
+        String name = within(whole) + prerequisite.name();
+        return prerequisite.association()
+                .map(association -> new Stated(name, whole.type(), over(shared, fields), Role.RELATED,
+                        Optional.of(new Relation(association, from))))
+                .orElseGet(() -> new Stated(name, whole.type(), over(shared, fields), Role.PREREQUISITE));
+    }
+
+    /**
+     * The name of the statement about the focus of a Complex Concept whose own statement is kept:
+     * within the statement it is raised for, as {@code whole/focus}.
+     *
+     * @param whole   a statement about the Complex Concept
+     * @param focused the concept's specification
+     * @return the name
+     */
+    static String focusName(Stated whole, Focused focused) {
+        return within(whole) + focused.name();
+    }
+
+    /**
+     * The statement raised about the focus of a Complex Concept whose own statement is kept
+     * beside it: with every field of that statement, about the focus.
+     *
+     * @param whole   a statement that affirms the Complex Concept
+     * @param focused the concept's specification
+     * @return the statement
+     */
+    static Stated ofFocus(Stated whole, Focused focused) {
+        return new Stated(focusName(whole, focused), whole.type(), about(whole.fields(), focused.focus()), Role.FOCUS);
+    }
+
+    /**
+     * Whether a statement's result is the absent one: {@code [0,0]}.
+     *
+     * @param statement a statement
+     * @return true for the absent result; false for any other, and for a statement with no result
+     */
+    static boolean absent(Stated statement) {
+        Optional<Tokens.Interval> interval = result(statement).flatMap(Tokens::intervalPrefix).map(Tokens.IntervalPrefix::interval);
+        return interval.isPresent() && interval.get().lower() != null && interval.get().upper() != null
+                && interval.get().lower() == 0 && interval.get().upper() == 0
+                && interval.get().includeLower() && interval.get().includeUpper();
+    }
+
+    /**
+     * Whether a statement affirms what it is about: it has a result, and the result is neither the
+     * absent one nor not determined. What a Complex Concept asserts follows from a statement that
+     * affirms it, and from no other: that "X due to Y" is absent does not say that X is absent,
+     * nor that Y is.
+     *
+     * @param statement a statement
+     * @return true when it affirms
+     */
+    static boolean affirmed(Stated statement) {
+        return result(statement).isPresent() && !absent(statement) && undetermined(statement).isEmpty();
     }
 
     /**
@@ -1405,7 +1689,8 @@ public final class QuestionnaireText {
         String word = resultWord(statement.type());
         Field known = new Field(word, "[" + bound + "," + bound + "] " + scale.get());
         return new Stated(statement.name(), statement.type(),
-                statement.fields().stream().map(field -> field.word().equals(word) ? known : field).toList(), statement.role());
+                statement.fields().stream().map(field -> field.word().equals(word) ? known : field).toList(), statement.role(),
+                statement.relation());
     }
 
     /**
@@ -1482,7 +1767,7 @@ public final class QuestionnaireText {
         Optional<Stated> whole = whole(form, entry);
         Optional<Expansion> expansion = whole.flatMap(asked -> expansion(entry, asked));
         if (expansion.isEmpty() || !(expansion.get() instanceof Uniform uniform) || !undistributed(uniform, whole.get())
-                || notDetermined(whole.get()).isPresent()) {
+                || notDetermined(whole.get()).isPresent() || uniform.asserts()) {
             return Optional.empty();
         }
         String says = "This answer says that at least one of " + listed(uniform, "or") + " has this value, and not which one. ";
@@ -1566,8 +1851,11 @@ public final class QuestionnaireText {
             return Optional.of(whole);
         }
         return switch (expansion.get()) {
+            // a Complex Concept that asserts a relation of its own is what the answer is about, whatever the answer
+            case Focused focused when focused.asserts() -> Optional.of(kept(whole, focused.whole()));
             case Focused focused -> Optional.of(new Stated(whole.name(), whole.type(), about(whole.fields(), focused.focus()),
-                    whole.own() ? Role.FOCUS : whole.role()));
+                    whole.own() ? Role.FOCUS : whole.role(), whole.relation()));
+            case Uniform uniform when uniform.asserts() -> Optional.of(kept(whole, uniform.whole()));
             case Uniform uniform -> {
                 // about the Complex Concept as the knowledge base identifies it: a form may write it by its name alone
                 List<Field> fields = uniform.whole().map(topic -> about(whole.fields(), topic)).orElse(whole.fields());
@@ -1578,6 +1866,15 @@ public final class QuestionnaireText {
                         : Optional.empty();
             }
         };
+    }
+
+    /**
+     * A statement kept about its Complex Concept, as the knowledge base identifies the concept: a
+     * form may write it by its name alone. An entry's own statement is then the whole.
+     */
+    private static Stated kept(Stated whole, Optional<String> concept) {
+        return new Stated(whole.name(), whole.type(), concept.map(topic -> about(whole.fields(), topic)).orElse(whole.fields()),
+                whole.own() ? Role.WHOLE : whole.role(), whole.relation());
     }
 
     private static Optional<Stated> expandedOwn(Entry entry, Stated whole) {
@@ -1831,7 +2128,7 @@ public final class QuestionnaireText {
         String asking = answered.answering() instanceof Choices ? ", answered " + answer : "";
         List<Stated> expanded = expanded(form, answered);
         for (Stated statement : expanded) {
-            String of = "the entry " + answered.id() + asking + ", " + statement.role().word() + " " + statement.name() + ": ";
+            String of = "the entry " + answered.id() + asking + ", " + statement.word() + " " + statement.name() + ": ";
             for (String problem : AnfFeedback.problems(new DecisionTreeFeedback.Block(statement.info(), statement.body()))) {
                 if (seen.add("expanded|" + answered.id() + "|" + statement.name() + "|" + problem)) {
                     problems.add(of + problem);

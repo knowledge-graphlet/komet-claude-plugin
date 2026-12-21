@@ -536,6 +536,63 @@ class QuestionnaireBlockRendererTest {
         assertEquals(List.of("kept false", "no true"), seen.get(5));
     }
 
+    @Test
+    void aQuestionAboutAnyComplicationOfOneCauseIsStatedAsItStandsAndAsksWhichComplication() throws Exception {
+        String form = """
+                form: "A complication of COVID-19"
+                  entry: "Did the patient develop a complication as a result of COVID-19?" id=complication
+                    topic = k:Complication[Complication of COVID-19] @id=complication
+                    choice: "Yes"
+                      result = [1,1] k:Presence[presence] @id=705057003
+                    choice: "No"
+                      result = [0,0] k:Presence[presence] @id=705057003
+                """;
+        // what a knowledge base would specify: either of two complications, each a finding due to the disease, and one
+        // of those findings is itself either of two
+        String clot = "k:Clot[Thrombosis due to COVID-19] @id=clot";
+        String brain = "k:Brain[Meningitis or encephalitis due to COVID-19] @id=brain";
+        String either = "k:Either[Meningitis or encephalitis] @id=either";
+        QuestionnaireText.Prerequisite cause = new QuestionnaireText.Prerequisite("covid", "k:Covid19[COVID-19] @id=840539006",
+                Optional.of("[1,1] k:Presence[presence] @id=705057003"), Optional.of("k:DueTo[Due to] @id=42752001"));
+        UnaryOperator<QuestionnaireText.Form> specified = read -> read.expanded(topic -> topic.contains("@id=complication")
+                ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("clot", clot), new QuestionnaireText.Member("brain", brain)),
+                        QuestionnaireText.Unsafe.RETAIN, Optional.empty()))
+                : topic.equals(clot) ? Optional.of(new QuestionnaireText.Focused("k:Thrombosis[Thrombosis] @id=118927008",
+                        List.of(cause), "thrombosis", Optional.empty()))
+                : topic.equals(brain) ? Optional.of(new QuestionnaireText.Focused(either, List.of(cause), "either", Optional.empty()))
+                : topic.equals(either) ? Optional.of(new QuestionnaireText.Uniform(QuestionnaireText.Conjunction.OR, List.of(
+                        new QuestionnaireText.Member("meningitis", "k:Meningitis[Meningitis] @id=7180009"),
+                        new QuestionnaireText.Member("encephalitis", "k:Encephalitis[Encephalitis] @id=45170000")),
+                        QuestionnaireText.Unsafe.REFUSE))
+                : Optional.empty());
+        List<String> rewrites = new ArrayList<>();
+        List<List<String>> seen = onFx(() -> {
+            Node card = drawn(form, rewrites, specified);
+            List<List<String>> found = new ArrayList<>();
+            ((ToggleButton) node(card, "questionnaire-complication-yes")).fire();
+            found.add(under(card, "complication"));
+            // Yes to the complication whose finding is itself either of two asks which, beneath it
+            ((ToggleButton) node(card, "questionnaire-complication-brain-yes")).fire();
+            found.add(questions(card, "complication"));
+            found.add(List.of("kept " + rewrites.getLast().contains("follow_up = brain Yes")));
+            ((ToggleButton) node(card, "questionnaire-complication-no")).fire();
+            found.add(under(card, "complication"));
+            return found;
+        });
+
+        // the answer is a statement of its own, about the complication: it is not marked, and each member is asked about
+        assertEquals(List.of("questionnaire-unsettled: This answer says that at least one of Thrombosis due to COVID-19 or"
+                + " Meningitis or encephalitis due to COVID-19 has this value, and not which one. Each is stated as not determined"
+                + " until its question here is answered.", "questionnaire-follow-up-question: Thrombosis due to COVID-19",
+                "questionnaire-follow-up-question: Meningitis or encephalitis due to COVID-19"), seen.get(0));
+        assertEquals(List.of("Thrombosis due to COVID-19", "Meningitis or encephalitis due to COVID-19", "Meningitis", "Encephalitis"),
+                seen.get(1));
+        assertEquals(List.of("kept true"), seen.get(2));
+        assertEquals(List.of(), seen.get(3), "No is one statement, that the complication is absent: nothing is asked, and nothing is"
+                + " said of a member");
+    }
+
     /** The words of the additional questions beneath an entry, in the order drawn. */
     private static List<String> questions(Node card, String entry) {
         String mark = "questionnaire-follow-up-question: ";

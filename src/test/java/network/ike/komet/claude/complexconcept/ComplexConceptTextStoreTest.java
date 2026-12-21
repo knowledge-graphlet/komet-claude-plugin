@@ -103,6 +103,25 @@ class ComplexConceptTextStoreTest {
     }
 
     @Test
+    void aRelationToTheFocusIsBuiltAndReadsBackFromTheTree() {
+        BlockIdentities ids = BlockIdentities.storeFree();
+        Spec spec = ComplexConceptText.parse(ComplexConceptTextTest.CAUSED, ids).spec().orElseThrow();
+        ComplexConceptText.Proxies proxies = new ComplexConceptText.Proxies();
+        ComplexConceptBuilder builder = ComplexConceptText.builder(spec, proxies);
+        assertEquals(List.of(), builder.completeness());
+        assertEquals(List.of(), ComplexConceptBuilder.wellFormedness(builder.asDiTree()));
+        ComplexConceptText.Focused written = (ComplexConceptText.Focused) spec.shape().orElseThrow();
+        ComplexConcept.Prerequisite cause = ((Expansion.Focused) builder.root().expansion().orElseThrow()).prerequisites().getFirst();
+        // the specification names the relation itself, where a precondition has the precondition association
+        assertEquals(proxies.apply(written.prerequisites().getFirst().relation().orElseThrow()).nid(),
+                cause.association().orElseThrow().nid());
+        assertTrue(cause.association().orElseThrow().nid() != IkeConcept.PRECONDITION_ASSOCIATION.nid());
+        Spec back = ComplexConceptText.spec(builder.asDiTree(), spec, ids, proxies);
+        assertEquals(ComplexConceptText.write(spec), ComplexConceptText.write(back), "the round trip keeps the relation");
+        assertEquals("due to", ((ComplexConceptText.Focused) back.shape().orElseThrow()).prerequisites().getFirst().association());
+    }
+
+    @Test
     void aLocalSymbolProposesUnderOneDerivedIdentityWhereverItIsWritten() {
         Spec spec = ComplexConceptText.parse(ComplexConceptTextTest.DECISION, BlockIdentities.storeFree()).spec().orElseThrow();
         ComplexConceptText.Focused focused = (ComplexConceptText.Focused) spec.shape().orElseThrow();

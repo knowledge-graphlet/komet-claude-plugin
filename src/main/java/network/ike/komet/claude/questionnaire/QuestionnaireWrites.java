@@ -74,7 +74,12 @@ import java.util.Set;
  * each member, with the answer's value. A focused expansion writes the entry's own statement
  * about the focus, and one statement for each prerequisite with its fixed value; a prerequisite's
  * statement has the focus statement as an associated statement, under the precondition
- * association its specification names.
+ * association its specification names. Where the specification relates a prerequisite to the focus
+ * by a relation of the knowledge base, as {@code Due to}, the Complex Concept asserts it: the
+ * statement about the Complex Concept is written whatever the answer, and an answer that affirms
+ * it also writes the statement about the focus and the statement about the prerequisite, the first
+ * with the second as an associated statement under that relation
+ * ({@link QuestionnaireText.Expansion#asserted()}).
  *
  * <p>After each save of the block's text the statements are made to agree with it:
  * <ul>
@@ -238,7 +243,20 @@ public final class QuestionnaireWrites {
             QuestionnaireExplication.Explicated explicated = QuestionnaireExplication.of(form, entry);
             Optional<Stated> own = explicated.own();
             List<Stated> further = explicated.beside();
+            // a statement another one has a relation to is settled first: that one names it, so it is in the knowledge
+            // base before that one is written
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < further.size(); i++) {
+                if (further.get(i).relation().isPresent()) {
+                    order.add(i);
+                }
+            }
             for (int i = -1; i < further.size(); i++) {
+                if (i < 0 || further.get(i).relation().isEmpty()) {
+                    order.add(i);
+                }
+            }
+            for (int i : order) {
                 Optional<Stated> stated = i < 0 ? own : Optional.of(further.get(i));
                 String named = i < 0 ? "" : further.get(i).name();
                 String of = named.isEmpty() ? entry.id() : entry.id() + " " + called(further.get(i));
@@ -249,9 +267,17 @@ public final class QuestionnaireWrites {
                         DiTreeEntity read = tree(stated.get(), view);
                         // a prerequisite is a precondition of the statement about its focus, settled before it: the
                         // entry's own statement, or for a Complex Concept another statement raised, that statement
-                        tree = Optional.of(stated.get().role() == QuestionnaireText.Role.PREREQUISITE
-                                ? precondition(read, statementOf(element.publicId(), entry.id(), QuestionnaireExplication.above(named)))
-                                : read);
+                        if (stated.get().role() == QuestionnaireText.Role.PREREQUISITE) {
+                            read = precondition(read, statementOf(element.publicId(), entry.id(), QuestionnaireExplication.above(named)));
+                        }
+                        // each statement of the answer this one has a relation to, as the cause of what it is about
+                        for (Stated other : further) {
+                            Optional<QuestionnaireText.Relation> relation = other.relation().filter(each -> each.from().equals(named));
+                            if (relation.isPresent()) {
+                                read = related(read, statementOf(element.publicId(), entry.id(), other.name()), relation.get(), view);
+                            }
+                        }
+                        tree = Optional.of(read);
                     } catch (RuntimeException unreadable) {
                         refused.add("the answer of " + entry.id() + " states no statement"
                                 + (named.isEmpty() ? "" : " " + called(further.get(i))) + ": " + unreadable.getMessage());
@@ -347,13 +373,13 @@ public final class QuestionnaireWrites {
      * is about.
      */
     private static String called(Stated stated) {
-        if (stated.role().word().isEmpty()) {
+        if (stated.word().isEmpty()) {
             return "named " + stated.name();
         }
         String about = stated.fields().stream().filter(field -> field.word().equals("topic")).findFirst()
                 .flatMap(field -> network.ike.komet.claude.block.Tokens.concept(field.value()))
                 .map(network.ike.komet.claude.block.Tokens.Concept::label).filter(label -> !label.isBlank()).orElse(stated.name());
-        return "for the " + stated.role().word() + " " + about;
+        return "for the " + stated.word() + " " + about;
     }
 
     /**
@@ -371,6 +397,37 @@ public final class QuestionnaireWrites {
         }
         AnfExpressionBuilder builder = new AnfExpressionBuilder(prerequisite);
         builder.associatedStatement(EntityProxy.Semantic.make(focus), IkeConcept.PRECONDITION_ASSOCIATION);
+        return builder.asDiTree();
+    }
+
+    /**
+     * A statement with the relation it has to another statement of its answer: that statement as
+     * an associated statement, under the relation the specification of a Complex Concept names,
+     * as the statement about a complication is {@code Due to} the statement about its cause.
+     *
+     * @param statement the statement that has the relation
+     * @param to        the identity of the statement it has the relation to
+     * @param relation  the relation, as the specification names it
+     * @param view      the view the relation's concept is read under
+     * @return the statement, naming the other one
+     * @throws IllegalArgumentException when the other statement is not in the knowledge base, or the
+     *                                  relation names no concept of it
+     */
+    static DiTreeEntity related(DiTreeEntity statement, PublicId to, QuestionnaireText.Relation relation, ViewCalculator view) {
+        if (!PrimitiveData.get().hasPublicId(to)) {
+            throw new IllegalArgumentException("the statement it is " + relation.word() + " is not written.");
+        }
+        String identifier = network.ike.komet.claude.block.Tokens.concept(relation.association())
+                .flatMap(network.ike.komet.claude.block.Tokens.Concept::identifier)
+                .orElseThrow(() -> new IllegalArgumentException("its relation, " + relation.association() + ", names no concept."));
+        if (!GraphTools.inStore(identifier)) {
+            throw new IllegalArgumentException("it names " + identifier + ", which is not in this knowledge base.");
+        }
+        long concept = GraphTools.resolveConcept(identifier, view)
+                .orElseThrow(() -> new IllegalArgumentException("its relation, " + relation.word() + ", is not active in this view."))
+                .nid();
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(statement);
+        builder.relatedStatement(EntityProxy.Semantic.make(to), dev.ikm.tinkar.terms.ConceptFacade.make(concept));
         return builder.asDiTree();
     }
 

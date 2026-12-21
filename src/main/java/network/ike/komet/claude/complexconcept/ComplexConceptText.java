@@ -59,6 +59,16 @@ import java.util.function.Function;
  *     prerequisite: k:TimeSinceSeal[Time since the seal] @id=…
  *       value = [2,2] k:Year[year] @id=…
  * </pre>
+ * A prerequisite is a precondition of the focus unless it names another association: a relation
+ * of the knowledge base the focus has to it, which is then part of what the Complex Concept
+ * asserts, as its cause is of a complication:
+ * <pre>
+ * concept: k:ThrombosisDueToCovid19[Deep venous thrombosis due to COVID-19] @id=thrombosis-due-to-covid-19
+ *   expansion: focused k:DeepVenousThrombosis[Deep venous thrombosis] @id=128053003
+ *     prerequisite: k:Covid19[COVID-19] @id=840539006
+ *       association = k:DueTo[Due to] @id=42752001
+ *       value = [1,1] k:Presence[presence] @id=…
+ * </pre>
  * or, for a uniform expansion,
  * <pre>
  * concept: k:Perrla[PERRLA panel] @id=…
@@ -114,8 +124,25 @@ public final class ComplexConceptText {
         }
     }
 
-    /** A prerequisite of a focused expansion: the condition, its fixed value and how it relates to the focus. */
-    public record Prerequisite(Ref topic, Optional<Tokens.Interval> value, Optional<Ref> unit, String association, int line) {
+    /**
+     * A prerequisite of a focused expansion: the condition, its fixed value and how it relates to the focus.
+     *
+     * @param topic    the condition
+     * @param value    its fixed value; empty when the block gives none
+     * @param unit     the unit of the value
+     * @param relation the relation of the knowledge base the focus has to it, as {@code Due to};
+     *                 empty for a precondition of the focus
+     * @param line     the number of its line in the block, from one; zero when it was read from a tree
+     */
+    public record Prerequisite(Ref topic, Optional<Tokens.Interval> value, Optional<Ref> unit, Optional<Ref> relation, int line) {
+
+        /** The word for a precondition of the focus. */
+        public static final String PRECONDITION = "precondition";
+
+        /** @return how it relates to the focus, in words: {@code precondition}, or the relation's name in lower case */
+        public String association() {
+            return relation.map(named -> named.label().toLowerCase(Locale.ROOT)).orElse(PRECONDITION);
+        }
     }
 
     /** The expansion, one of two shapes. */
@@ -152,6 +179,7 @@ public final class ComplexConceptText {
                         for (Prerequisite prerequisite : focused.prerequisites()) {
                             refs.add(prerequisite.topic());
                             prerequisite.unit().ifPresent(refs::add);
+                            prerequisite.relation().ifPresent(refs::add);
                         }
                     }
                     case Uniform uniform -> {
@@ -281,13 +309,21 @@ public final class ComplexConceptText {
         switch (spec.shape().get()) {
             case Focused focused -> {
                 sb.append("; focused on ").append(focused.focus().label());
-                if (!focused.prerequisites().isEmpty()) {
-                    sb.append(", given ");
-                    List<String> clauses = new ArrayList<>();
-                    for (Prerequisite prerequisite : focused.prerequisites()) {
-                        clauses.add(prerequisite.topic().label() + " " + valueWords(prerequisite));
+                List<String> given = new ArrayList<>();
+                List<String> related = new ArrayList<>();
+                for (Prerequisite prerequisite : focused.prerequisites()) {
+                    String clause = prerequisite.topic().label() + " " + valueWords(prerequisite);
+                    if (prerequisite.relation().isPresent()) {
+                        related.add(prerequisite.association() + " " + clause);
+                    } else {
+                        given.add(clause);
                     }
-                    sb.append(String.join(", ", clauses));
+                }
+                if (!given.isEmpty()) {
+                    sb.append(", given ").append(String.join(", ", given));
+                }
+                if (!related.isEmpty()) {
+                    sb.append(", ").append(String.join(", ", related));
                 }
             }
             case Uniform uniform -> {
@@ -394,7 +430,8 @@ public final class ComplexConceptText {
             case Focused focused -> {
                 Expansion.Focused expansion = builder.focusedExpansion(facade.apply(focused.focus()));
                 for (Prerequisite prerequisite : focused.prerequisites()) {
-                    builder.prerequisite(expansion, statement(prerequisite, facade), association(prerequisite.association()));
+                    builder.prerequisite(expansion, statement(prerequisite, facade),
+                            prerequisite.relation().map(facade).orElse(IkeConcept.PRECONDITION_ASSOCIATION));
                 }
             }
             case Uniform uniform -> {
@@ -425,10 +462,6 @@ public final class ComplexConceptText {
         return statement.asDiTree();
     }
 
-    static ConceptFacade association(String word) {
-        return IkeConcept.PRECONDITION_ASSOCIATION;
-    }
-
     static ConceptFacade policy(String word) {
         return switch (word) {
             case "flag" -> IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE;
@@ -450,6 +483,8 @@ public final class ComplexConceptText {
                     sb.append("  expansion: focused ").append(token(focused.focus())).append('\n');
                     for (Prerequisite prerequisite : focused.prerequisites()) {
                         sb.append("    prerequisite: ").append(token(prerequisite.topic())).append('\n');
+                        prerequisite.relation().ifPresent(relation ->
+                                sb.append("      association = ").append(token(relation)).append('\n'));
                         prerequisite.value().ifPresent(value -> {
                             sb.append("      value = ").append(Tokens.interval(value.lower(), value.upper(),
                                     value.includeLower(), value.includeUpper()));
@@ -541,7 +576,10 @@ public final class ComplexConceptText {
                                 measure.upperBound().map(BigDecimal::doubleValue).orElse(null),
                                 measure.includeLowerBound(), measure.includeUpperBound()));
                         Optional<Ref> unit = result.flatMap(network.ike.komet.claude.anf.model.AnfStatement.Attribute.Measure::unit).map(ref);
-                        prerequisites.add(new Prerequisite(topic.get(), value, unit, "precondition", 0));
+                        // the precondition association is the one a block leaves unsaid; any other is a relation it names
+                        Optional<Ref> relation = prerequisite.association()
+                                .filter(association -> association.nid() != IkeConcept.PRECONDITION_ASSOCIATION.nid()).map(ref);
+                        prerequisites.add(new Prerequisite(topic.get(), value, unit, relation, 0));
                     });
                 }
                 yield new Focused(focus, List.copyOf(prerequisites));
@@ -744,15 +782,24 @@ public final class ComplexConceptText {
             if (topic.isEmpty()) {
                 return Optional.empty();
             }
-            String association = line.attribute("association").map(s -> s.toLowerCase(Locale.ROOT)).orElse("precondition");
-            if (!"precondition".equals(association)) {
-                findings.add("line " + line.number() + ": the one association a prerequisite has is precondition, not " + association);
-                association = "precondition";
-            }
+            // on its own line a prerequisite may say that it is a precondition, which it is when it says nothing; any
+            // other association is a relation of the knowledge base, named by a line beneath it
+            line.attribute("association").map(s -> s.toLowerCase(Locale.ROOT))
+                    .filter(written -> !Prerequisite.PRECONDITION.equals(written))
+                    .ifPresent(written -> findings.add("line " + line.number() + ": association=" + written + " names no"
+                            + " concept; another association than precondition is a line beneath the prerequisite, as"
+                            + " association = k:DueTo[Due to] @id=42752001"));
             Optional<Tokens.Interval> value = Optional.empty();
             Optional<Ref> unit = Optional.empty();
+            Optional<Ref> relation = Optional.empty();
             for (Line child : line.children()) {
-                if (child.form() == Form.VALUE && "value".equals(child.word())) {
+                if (child.form() == Form.VALUE && "association".equals(child.word())) {
+                    if (relation.isPresent()) {
+                        findings.add("line " + child.number() + ": a second association; a prerequisite has one");
+                    } else {
+                        relation = concept(child, child.head(), "the association");
+                    }
+                } else if (child.form() == Form.VALUE && "value".equals(child.word())) {
                     Optional<Tokens.IntervalPrefix> prefix = Tokens.intervalPrefix(child.rest());
                     if (prefix.isEmpty()) {
                         findings.add("line " + child.number() + ": a value starts with an interval, [lo,hi]");
@@ -765,10 +812,11 @@ public final class ComplexConceptText {
                                 "the value's unit");
                     }
                 } else {
-                    findings.add("line " + child.number() + ": a prerequisite holds one value line, not " + child.word());
+                    findings.add("line " + child.number() + ": a prerequisite has a value line and an association line, not "
+                            + child.word());
                 }
             }
-            return Optional.of(new Prerequisite(topic.get(), value, unit, association, line.number()));
+            return Optional.of(new Prerequisite(topic.get(), value, unit, relation, line.number()));
         }
     }
 }
