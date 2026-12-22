@@ -314,7 +314,7 @@ final class StatementLines {
                 : !symbol.isEmpty() ? value -> (value < 0 ? "\u2212" : "") + symbol + DecisionFigureText.shown(Math.abs(value), false, true)
                 : value -> DecisionFigureText.shown(value, false, false);
         boolean bare = share || !symbol.isEmpty() || unit.isEmpty() || named.startsWith("count");
-        return ends(lower, upper, lowerOpen, upperOpen, one) + (bare ? "" : " " + unitWords(unit, lower, upper));
+        return ends(lower, upper, lowerOpen, upperOpen, one) + (bare ? "" : " " + unitWords(unit));
     }
 
     /**
@@ -333,7 +333,7 @@ final class StatementLines {
         Double lower = number(m.group(2));
         Double upper = number(m.group(3));
         String unit = unit(m.group(5));
-        String suffix = unit.isEmpty() || unit.equalsIgnoreCase("year") ? "" : " " + unitWords(unit, lower, upper);
+        String suffix = unit.isEmpty() || unit.equalsIgnoreCase("year") ? "" : " " + unitWords(unit);
         if (lower != null && lower.equals(upper)) {
             return whole(lower) + suffix;
         }
@@ -363,7 +363,7 @@ final class StatementLines {
         Double upper = number(m.group(3));
         String unit = unit(m.group(5));
         if (lower != null && upper != null && lower == 0 && upper > 0) {
-            return "within " + DecisionFigureText.shown(upper, false, false) + (unit.isEmpty() ? "" : " " + unitWords(unit, upper, upper));
+            return "within " + DecisionFigureText.shown(upper, false, false) + (unit.isEmpty() ? "" : " " + unitWords(unit));
         }
         if (lower != null && lower.equals(upper)) {
             return "at " + measure(text);
@@ -386,14 +386,14 @@ final class StatementLines {
 
     /**
      * A unit as it reads after a number: a name that begins with one capital begins in lower
-     * case, since it follows the number in a phrase, and a one-word unit in lower case is plural
-     * beside any number but one. A name that begins with an abbreviation is left as it is.
+     * case, since it follows the number in a phrase. A name that begins with an abbreviation is
+     * left as it is. The name is the unit's own whatever the number: no plural is made from it,
+     * since a rule that adds a letter is a guess the name's language does not keep to ("inchs",
+     * "foots"), and the unit of a statement is one concept beside any number.
      */
-    private static String unitWords(String unit, Double lower, Double upper) {
-        String words = unit.length() > 1 && Character.isUpperCase(unit.charAt(0)) && Character.isLowerCase(unit.charAt(1))
+    private static String unitWords(String unit) {
+        return unit.length() > 1 && Character.isUpperCase(unit.charAt(0)) && Character.isLowerCase(unit.charAt(1))
                 ? Character.toLowerCase(unit.charAt(0)) + unit.substring(1) : unit;
-        boolean one = lower != null && lower.equals(upper) && lower == 1;
-        return !one && words.matches("[a-z]+") && !words.endsWith("s") ? words + "s" : words;
     }
 
     /** Whether a bound is one a measure may have: a number, nothing, or infinity. */

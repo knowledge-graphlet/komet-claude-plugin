@@ -146,7 +146,10 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
     /**
      * Says the statement is another block's to state, as an answer of a questionnaire is: its
      * line unfolds to its tree, and the tree takes no edit, since an edit made there would be
-     * written nowhere.
+     * written nowhere. It is drawn read-only, with no field to type in and nothing that takes a
+     * drop. A concept in it can still be looked into: it can be dragged out of the statement as a
+     * copy, and a right-click on it opens the concept's own menu, which shows the concept in the
+     * journal's hierarchy or opens it in a window of the journal.
      *
      * @param shownOnly true to show the tree without editing it
      */
@@ -856,22 +859,28 @@ final class AnfBlockRenderer implements network.ike.komet.document.StructuredBlo
             }
         }
 
-        /** The editable ANF tree over this statement, writing each edit back to the block. */
+        /**
+         * The ANF tree over this statement: editable, writing each edit back to the block, or, for a
+         * statement another block states, drawn to be read.
+         */
         private AnfStatementControl tree() {
             AnfStatementControl tree = KLDiTreeControlFactory.configure(new AnfStatementControl(), viewCalc);
             tree.setCompactMode(true);
             tree.setShowsMissing(false);
-            if (viewProperties != null) {
+            if (shownOnly) {
+                // With no search slot the control draws the statement read-only: no field to type in, nothing
+                // that takes a drop or a place in the tab order. Its concepts stay within the mouse's reach,
+                // so each can be dragged out of the statement as a copy and has its own menu on a right-click,
+                // as in any other place a concept is shown.
+                tree.setComponentSlotFactory(null);
+                tree.setFocusTraversable(false);
+            } else if (viewProperties != null) {
                 // a value with words and no concept can be made a concept, or given to one as a name, under the journal's edit coordinate
                 tree.setConceptWriter(new network.ike.komet.claude.anf.AnfFormConcepts(viewCalc,
                         viewProperties.nodeView().editCoordinate().toEditCoordinateRecord()));
             }
             tree.setMaxWidth(Double.MAX_VALUE);
             tree.setPadding(new Insets(2, 0, 4, base * 1.5));
-            if (shownOnly) {
-                tree.setMouseTransparent(true);
-                tree.setFocusTraversable(false);
-            }
             DiTreeEntity start = AnfProjection.toTree(statement);
             tree.setValue(start);
             tree.valueProperty().subscribe((was, now) -> {

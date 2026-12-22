@@ -1167,14 +1167,13 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
      * Measures                                                                *
      *-------------------------------------------------------------------------*/
 
+    /**
+     * A measure's row: its interval and its unit. A measure on the Presence scale has no word
+     * such as "Present" beside them: the interval and the unit already say it, and so does the
+     * statement's line above its form.
+     */
     private Node measureRow(EntityVertex vertex, Attribute.Measure measure) {
         List<Node> value = new ArrayList<>();
-        presence(measure).ifPresent(word -> {
-            Label determination = new Label(word);
-            determination.getStyleClass().add("anf-presence");
-            determination.setStyle("-fx-font-weight: bold;");
-            value.add(determination);
-        });
         String open = measure.includeLowerBound() ? "[" : "(";
         String close = measure.includeUpperBound() ? "]" : ")";
         if (!isEditable()) {
@@ -1203,29 +1202,6 @@ public class AnfStatementControlSkin extends KLDiTreeControlSkin {
                 .orElseGet(() -> unsettledValue(vertex, ChipKind.INTERVAL_UNIT, measure.provisional(),
                         "Choose unit")));
         return attributeRow(vertex, measure.semantic(), value.toArray(Node[]::new));
-    }
-
-    /**
-     * "Present" or "Absent" when the measure is on the Presence scale: absence is {@code [0, 0]} and
-     * presence a lower bound of one or more. The scale is known by its name, since the
-     * starter set does not bind the Presence concept. The name is the control's own: a block's
-     * local concept has none in the store, only the one its control resolves.
-     */
-    private Optional<String> presence(Attribute.Measure measure) {
-        Optional<ConceptFacade> unit = measure.unit();
-        if (unit.isEmpty()
-                || !control().getDescriptionResolver().apply(unit.get().nid()).strip().toLowerCase(java.util.Locale.ROOT).startsWith("presence")) {
-            return Optional.empty();
-        }
-        Optional<BigDecimal> lower = measure.lowerBound();
-        Optional<BigDecimal> upper = measure.upperBound();
-        if (lower.isPresent() && lower.get().signum() == 0 && upper.isPresent() && upper.get().signum() == 0) {
-            return Optional.of("Absent");
-        }
-        if (lower.isPresent() && lower.get().compareTo(BigDecimal.ONE) >= 0) {
-            return Optional.of("Present");
-        }
-        return Optional.empty();
     }
 
     private static String bound(Optional<BigDecimal> bound) {

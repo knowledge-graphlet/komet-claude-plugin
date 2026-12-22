@@ -16,6 +16,7 @@
 package network.ike.komet.claude.anf.editor;
 
 import dev.ikm.tinkar.terms.ConceptFacade;
+import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLDiTreeControl;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -23,7 +24,10 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.event.EventTarget;
+import javafx.scene.Node;
 import javafx.scene.control.Skin;
+import javafx.scene.input.ContextMenuEvent;
 
 import java.util.List;
 
@@ -103,6 +107,24 @@ public class AnfStatementControl extends KLDiTreeControl {
     /** Creates an empty ANF statement control. */
     public AnfStatementControl() {
         getStyleClass().add("anf-statement-control");
+        // A concept of the statement has a menu of its own: show it in the hierarchy, open it in a window,
+        // copy it. A right-click on a concept is answered by that menu and goes no further, or what the
+        // statement stands in, a block of a document for one, would open its own menu over the concept's.
+        addEventHandler(ContextMenuEvent.CONTEXT_MENU_REQUESTED, request -> {
+            if (isOnConcept(request.getTarget())) {
+                request.consume();
+            }
+        });
+    }
+
+    /** Whether what was pointed at is one of the statement's concepts, or a part of one. */
+    private boolean isOnConcept(EventTarget target) {
+        for (Node node = target instanceof Node pointedAt ? pointedAt : null; node != null && node != this; node = node.getParent()) {
+            if (node instanceof ComponentItemNode) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

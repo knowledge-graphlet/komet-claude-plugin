@@ -599,14 +599,36 @@ class AnfStatementControlTest {
         assertEquals(concept("Dr. Osler").nid(), only(Attribute.Author.class).participant().orElseThrow().nid(), "the author is as it was");
     }
 
+    /** What the labels of the result's row say, in the order drawn: the attribute's name, the brackets, and the unit's name within its chip. */
+    private List<String> resultRowWords() throws Exception {
+        return onFx(() -> {
+            List<Node> all = new ArrayList<>();
+            collect(row(AnfSemantic.RESULT), all);
+            return all.stream().filter(Label.class::isInstance).map(node -> ((Label) node).getText()).toList();
+        });
+    }
+
     @Test
-    @DisplayName("A measure on the Presence scale reads Present by the control's name for it, not the store's")
-    void presenceIsKnownByTheNameTheControlResolves() throws Exception {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
-        builder.measure(builder.circumstance(), AnfSemantic.RESULT, BigDecimal.ONE, null,
-                true, false, null, concept("Presence"));
-        render(builder.asDiTree());
-        assertEquals("Present", onFx(() -> ((Label) control.lookup(".anf-presence")).getText()));
+    @DisplayName("A result on the Presence scale is its interval and its unit, with no word such as Present beside them")
+    void aResultOnThePresenceScaleHasNoWordBesideItsInterval() throws Exception {
+        AnfExpressionBuilder present = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        present.measure(present.circumstance(), AnfSemantic.RESULT, BigDecimal.ONE, BigDecimal.ONE,
+                true, true, null, concept("Presence"));
+        render(present.asDiTree());
+        List<String> words = resultRowWords();
+        // the interval, the unit beside it and the statement's line above the form each say it already
+        assertFalse(words.contains("Present"), words.toString());
+        assertEquals(List.of(AnfStatementControlSkin.name(AnfSemantic.RESULT), "[", ",", "]", "Presence"), words);
+        assertNull(onFx(() -> control.lookup(".anf-presence")));
+        assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.RESULT))), "the unit, drawn as its concept");
+
+        AnfExpressionBuilder absent = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        absent.measure(absent.circumstance(), AnfSemantic.RESULT, BigDecimal.ZERO, BigDecimal.ZERO,
+                true, true, null, concept("Presence"));
+        render(absent.asDiTree());
+        words = resultRowWords();
+        assertFalse(words.contains("Absent"), words.toString());
+        assertEquals(List.of(AnfStatementControlSkin.name(AnfSemantic.RESULT), "[", ",", "]", "Presence"), words);
     }
 
     @Test

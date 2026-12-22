@@ -80,9 +80,27 @@ class StatementLinesTest {
         assertEquals("55 joints", StatementLines.measure("[55,55] Joints"));
         assertEquals("1 month", StatementLines.measure("[1,1] month"));
         assertEquals("$100,000", StatementLines.measure("[100000,100000] US dollar"));
-        assertEquals("at least 2 years", StatementLines.measure("[2,INF) year"));
-        assertEquals("less than 5 months", StatementLines.measure("[,5) month"));
+        assertEquals("at least 2 year", StatementLines.measure("[2,INF) year"));
+        assertEquals("less than 5 month", StatementLines.measure("[,5) month"));
         assertEquals("1", StatementLines.measure("[1,1] Countable quantity"));
+    }
+
+    @Test
+    void aUnitIsItsOwnNameBesideAnyNumberWithNoPluralMadeFromIt() {
+        // the line once added an "s" beside any number but one: "3 to 5 numbers", and it would have written "2 inchs"
+        assertEquals("3 to 5 number", StatementLines.measure("[3,5] Number"));
+        assertEquals("0 to 21 year", StatementLines.measure("[0,21] Year"));
+        assertEquals("6 score", StatementLines.measure("[6,6] Score"));
+        assertEquals("2 inch", StatementLines.measure("[2,2] Inch"));
+        assertEquals("at least 2 foot", StatementLines.measure("[2,INF) foot"));
+        assertEquals("1 year", StatementLines.measure("[1,1] Year"), "one of a unit reads as any other number of it does");
+        assertEquals("within 5 day", StatementLines.timing("[0,5] day"));
+        assertEquals("2 to 4 week", StatementLines.time("[2,4] week"));
+        // a unit whose name is plural as written is not made singular either
+        assertEquals("55 joints", StatementLines.measure("[55,55] Joints"));
+        // and a count is still its number alone
+        assertEquals("3 to 5", StatementLines.measure("[3,5] Count"));
+        assertEquals("3 to 5", StatementLines.measure("[3,5] Countable quantity"));
     }
 
     @Test
@@ -95,10 +113,10 @@ class StatementLinesTest {
     void aYearHasNoSeparatorAndATimingFromNothingIsWithin() {
         assertEquals("1982", StatementLines.time("[1982,1982] year"));
         assertEquals("1982 to 1984", StatementLines.time("[1982,1984] year"));
-        assertEquals("within 30 months", StatementLines.timing("[0,30] month"));
+        assertEquals("within 30 month", StatementLines.timing("[0,30] month"));
         assertEquals("within 1 month", StatementLines.timing("[0,1] month"));
-        assertEquals("at 24 months", StatementLines.timing("[24,24] month"));
-        assertEquals("6 to 12 months", StatementLines.timing("[6,12] month"));
+        assertEquals("at 24 month", StatementLines.timing("[24,24] month"));
+        assertEquals("6 to 12 month", StatementLines.timing("[6,12] month"));
     }
 
     @Test
@@ -108,7 +126,7 @@ class StatementLinesTest {
         assertEquals("Removal of the implant", statement.topic());
         assertEquals("The implant in the jaw joint, in patients", statement.group());
         assertEquals("80%", statement.result());
-        assertEquals("within 30 months", statement.within());
+        assertEquals("within 30 month", statement.within());
         assertEquals("Clinical report", statement.how());
         assertEquals("1989", statement.when());
         assertTrue(statement.rest().isEmpty(), statement.rest().toString());
@@ -121,7 +139,7 @@ class StatementLinesTest {
         assertEquals(List.of("The implant in the jaw joint, in patients"), words(figure, "statement-group"));
         assertEquals(List.of("Removal of the implant"), words(figure, "statement-topic"));
         assertEquals(List.of("80%"), words(figure, "statement-result"));
-        assertEquals(List.of("within 30 months"), words(figure, "statement-timing"));
+        assertEquals(List.of("within 30 month"), words(figure, "statement-timing"));
         assertEquals(List.of("Clinical report · 1989"), words(figure, "statement-detail"));
         String all = String.join(" ", words(figure));
         assertFalse(all.contains("subject_of_information") || all.contains("statement_time") || all.contains("topic")
@@ -272,8 +290,8 @@ class StatementLinesTest {
     void aUnitReadsWithoutTheTagItsTerminologyGivesIt() {
         // a statement written back from its form names a unit as the knowledge base does, tag and all
         assertEquals("1989", StatementLines.time("[1989,1989] year (qualifier value)"));
-        assertEquals("within 30 months", StatementLines.timing("[0,30] month (qualifier value)"));
-        assertEquals("at 7 years", StatementLines.timing("[7,7] year (qualifier value)"));
+        assertEquals("within 30 month", StatementLines.timing("[0,30] month (qualifier value)"));
+        assertEquals("at 7 year", StatementLines.timing("[7,7] year (qualifier value)"));
         assertEquals("55 joints", StatementLines.measure("[55,55] Joints (qualifier value)"));
         assertEquals("80%", StatementLines.measure("[0.8,0.8] Population share (property)"));
     }
