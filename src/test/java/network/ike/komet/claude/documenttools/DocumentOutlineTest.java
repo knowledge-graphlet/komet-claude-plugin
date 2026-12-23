@@ -146,11 +146,21 @@ class DocumentOutlineTest {
     void theToolsDeclareTheirInputs() {
         List<AnthropicTool> tools = DocumentGraphTools.tools(() -> null, () -> null);
 
-        assertEquals(List.of("read_document", "read_block", "find_in_document", "propose_block_edit", "propose_sentence_edit",
-                "propose_block_insert", "propose_block_delete", "create_document"), tools.stream().map(AnthropicTool::name).toList());
-        assertEquals(List.of("after", "kind", "text"), tools.get(5).inputSchema().get("required"));
-        assertEquals(List.of("block"), tools.get(6).inputSchema().get("required"));
-        assertEquals(List.of("path", "title", "summary"), tools.get(7).inputSchema().get("required"));
+        assertEquals(List.of("read_document", "read_block", "find_in_document", "propose_block_edit", "propose_block_edits",
+                "propose_sentence_edit", "propose_block_insert", "propose_block_delete", "create_document", "open_document"),
+                tools.stream().map(AnthropicTool::name).toList());
+        assertEquals(List.of("edits"), tools.get(4).inputSchema().get("required"), "several blocks of one document in one call");
+        assertEquals(List.of("after", "kind", "text"), tools.get(6).inputSchema().get("required"));
+        assertEquals(List.of("block"), tools.get(7).inputSchema().get("required"));
+        assertEquals(List.of("path", "title", "summary"), tools.get(8).inputSchema().get("required"));
+        assertEquals(List.of("document"), tools.get(9).inputSchema().get("required"), "a document is opened on a card by name");
+        for (int proposing : List.of(3, 4, 5, 6, 7)) {
+            assertTrue(tools.get(proposing).description().contains("only for a document open on a card in the journal you are in")
+                    && tools.get(proposing).description().contains("Never say commit of a document whose card has no Commit"),
+                    tools.get(proposing).name() + " says where an edit goes and what keeping it is called");
+        }
+        assertTrue(tools.get(9).execute(Map.of("document", "any")).startsWith("Error: the assistant is not in a journal"),
+                "with no journal there is no place to open a card");
         assertEquals(List.of(), tools.get(0).inputSchema().get("required"));
         assertEquals(List.of("block"), tools.get(1).inputSchema().get("required"));
         assertEquals(List.of("query"), tools.get(2).inputSchema().get("required"));

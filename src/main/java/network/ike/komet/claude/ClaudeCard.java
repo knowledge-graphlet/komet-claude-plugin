@@ -277,6 +277,11 @@ public final class ClaudeCard extends AbstractHostCard {
     /** The assistant's offers in the active conversation. */
     private javafx.scene.layout.FlowPane offersBar;
     private Button retryButton;
+    /** Sends the request on after it paused at the round limit; shown only then. */
+    private Button continueButton;
+
+    /** What Continue sends: the person's go-ahead after a report at the round limit, shown as their turn. */
+    static final String CONTINUE_MESSAGE = "Continue with what is left.";
     /** Stops the active conversation's in-flight generation (ike-issues#1028). */
     private Button stopButton;
     /** Journal tile selector above the conversation rail (ike-issues#1032). */
@@ -367,6 +372,11 @@ public final class ClaudeCard extends AbstractHostCard {
         boolean outcomeFailed;
         /** The held user text of a failed send, re-dispatched by Retry; null when nothing is pending. */
         String pendingRetryText;
+        /**
+         * Whether the last request ended at the round limit with a report in place of an answer
+         * (drives the Continue button). Not saved: a conversation opened again is continued by asking.
+         */
+        boolean pausedAtLimit;
         /** The in-flight worker task, so deleting a busy conversation can cancel it. */
         volatile java.util.concurrent.Future<?> task;
         /** Set by the Stop button before cancelling, so the interrupt reads as
@@ -747,7 +757,8 @@ public final class ClaudeCard extends AbstractHostCard {
         refreshSystemPrompt();
         // Tools read the live card view each call via the method reference, so they always reflect the
         // journal's current coordinate (after bind).
-        this.tools = assistantTools(this.documentPairing, this.offerHost, this::viewCalculator, this::safeViewCalculator, this::safeViewProperties,
+        this.tools = assistantTools(this.documentPairing, this.documentJournal, this::documentCard, this.offerHost,
+                this::viewCalculator, this::safeViewCalculator, this::safeViewProperties,
                 this::getJournalTopic, this::skills, this::currentModel);
         this.journalStore = new JournalStore(this::safeViewCalculator);
         fxObject().getStyleClass().add("claude-card");
@@ -773,12 +784,19 @@ public final class ClaudeCard extends AbstractHostCard {
             java.util.function.Supplier<java.util.UUID> journalTopic,
             java.util.function.Supplier<java.util.List<network.ike.komet.claude.instructions.AssistantSkills.Skill>> skills) {
         return assistantTools(network.ike.komet.claude.documenttools.DocumentGraphTools.Pairing.NONE,
+                network.ike.komet.claude.documenttools.DocumentGraphTools.Journal.NONE,
+                network.ike.komet.document.StampedDocumentCard::mostRecent,
                 network.ike.komet.claude.storage.StorageOfferTools.Host.NONE, view, safeView, viewProperties, journalTopic, skills,
                 () -> "");
     }
 
-    /** The tools, with the document tools acting on the document a conversation is paired with. */
+    /**
+     * The tools, with the document tools acting on the document a conversation is paired with, and proposing
+     * edits only to the documents open in the journal.
+     */
     private static java.util.List<AnthropicTool> assistantTools(network.ike.komet.claude.documenttools.DocumentGraphTools.Pairing pairing,
+            network.ike.komet.claude.documenttools.DocumentGraphTools.Journal journal,
+            network.ike.komet.claude.documenttools.StampTools.CardLocator documentCard,
             network.ike.komet.claude.storage.StorageOfferTools.Host offers,
             java.util.function.Supplier<ViewCalculator> view,
             java.util.function.Supplier<ViewCalculator> safeView, java.util.function.Supplier<ViewProperties> viewProperties,
@@ -790,16 +808,14 @@ public final class ClaudeCard extends AbstractHostCard {
         all.addAll(new network.ike.komet.claude.tools.ComponentWindowTools(viewProperties, journalTopic).tools());
         // Provenance tools (ike-issues#468): who introduced or affirmed a committed file's lines, and a
         // concurrence prepared for the person to sign in the Stamped Document card — never signed here.
-        all.addAll(network.ike.komet.claude.documenttools.StampTools.tools(
-                network.ike.komet.document.StampedDocumentCard::mostRecent));
+        all.addAll(network.ike.komet.claude.documenttools.StampTools.tools(documentCard));
         // The document graph (KEC 2026-10-20): read a STAMPed document's blocks, lines and provenance from the store,
-        // with no working tree, and propose a block's new text as the assistant's own uncommitted edit.
-        all.addAll(network.ike.komet.claude.documenttools.DocumentGraphTools.tools(
-                network.ike.komet.document.StampedDocumentCard::mostRecent, safeView, pairing));
+        // with no working tree, and propose a block's new text as the assistant's own uncommitted edit, to a document
+        // open in the journal (KEC 2026-12-22), where the person sees the edit and saves or discards it.
+        all.addAll(network.ike.komet.claude.documenttools.DocumentGraphTools.tools(documentCard, safeView, pairing, journal));
         // A document in a journal of its own (ike-issues#1351): a separate window the document fills, with
         // this journal as its partner. Only asked for here, and only when the person asks.
-        all.addAll(new network.ike.komet.claude.documenttools.DocumentJournalTools(
-                network.ike.komet.document.StampedDocumentCard::mostRecent, pairing, journalTopic).tools());
+        all.addAll(new network.ike.komet.claude.documenttools.DocumentJournalTools(documentCard, pairing, journalTopic, journal).tools());
         // Authoring hand-off (ike-issues#1292): a proposed concept written uncommitted and opened in a KL
         // window of this journal for the person to publish — never committed here.
         all.addAll(new network.ike.komet.claude.authoring.ConceptProposalTools(
@@ -927,6 +943,34 @@ public final class ClaudeCard extends AbstractHostCard {
                 }
             };
 
+    /**
+     * The documents open in this card's journal, the only ones the assistant proposes edits to (KEC 2026-12-22):
+     * the cards on screen with this card's journal topic, and the documents in journals of their own.
+     */
+    private final network.ike.komet.claude.documenttools.DocumentGraphTools.Journal documentJournal =
+            network.ike.komet.claude.documenttools.DocumentGraphTools.Journal.of(this::getJournalTopic,
+                    anchor -> Platform.runLater(() -> openInJournal(anchor)));
+
+    /**
+     * The document card the tools default to: the most recently opened one on screen in this journal, never a
+     * card of another journal, which "the most recent card alive" could be.
+     */
+    private network.ike.komet.document.StampedDocumentCard documentCard() {
+        var cards = documentJournal.cards();
+        return cards.isEmpty() ? null : cards.getLast();
+    }
+
+    /** Brings the card of this journal that shows a document to the front, or opens the document on a new card here. */
+    private void openInJournal(PublicId anchor) {
+        for (var card : documentJournal.cards().reversed()) {
+            if (card.shown().map(shown -> PublicId.equals(shown.anchor(), anchor)).orElse(false)) {
+                dev.ikm.komet.layout_engine.window.RevealWindowEvent.reveal(card.fxObject());
+                return;
+            }
+        }
+        openOnNewCard(anchor);
+    }
+
     /** Pairs a conversation with a document, by its anchor, and notes what the document says now. */
     private void pairDocument(Conversation conv, PublicId anchor) {
         conv.pairedDocument = anchor;
@@ -936,19 +980,27 @@ public final class ClaudeCard extends AbstractHostCard {
         saveConversation(conv);
     }
 
-    /** Shows a document on the live card that holds it, or on a new card beside this one. */
+    /** Shows a document on the card of this journal that shows it, or on a new card beside this one. */
     private void openBeside(PublicId anchor) {
-        var showing = network.ike.komet.document.StampedDocumentCard.showing(anchor);
-        if (showing != null) {
-            dev.ikm.komet.layout_engine.window.RevealWindowEvent.reveal(showing.fxObject());
-            return;
+        // In this journal: a card of another journal that shows the document is not beside the assistant,
+        // and the assistant proposes edits only to what is open here.
+        for (var card : documentJournal.cards().reversed()) {
+            if (card.shown().map(shown -> PublicId.equals(shown.anchor(), anchor)).orElse(false)) {
+                dev.ikm.komet.layout_engine.window.RevealWindowEvent.reveal(card.fxObject());
+                return;
+            }
         }
+        narrowForPair();
+        openOnNewCard(anchor);
+    }
+
+    /** Opens a document on a new IKE Document card of this journal, beside this card. */
+    private void openOnNewCard(PublicId anchor) {
         UUID journalTopic = getJournalTopic();
         if (journalTopic == null) {
             LOG.warn("No journal topic; cannot open the document beside the assistant");
             return;
         }
-        narrowForPair();
         EvtBusFactory.getDefaultEvtBus().publish(journalTopic, new MakeCardWindowEvent(this, MakeCardWindowEvent.CREATE_NEW,
                 network.ike.komet.document.StampedDocumentCard.Factory.class.getName(), fxObject(),
                 network.ike.komet.document.surface.ReadingMeasure.documentWindow(MarkdownRichText.DEFAULT_BASE), fxObject().getHeight(),
@@ -1042,6 +1094,42 @@ public final class ClaudeCard extends AbstractHostCard {
      * Worker thread; a document no longer in the store leaves the conversation's prompt as it is.
      */
     private String requestSystem(Conversation conv) {
+        return withOpenDocuments(pairedSystem(conv), openDocuments());
+    }
+
+    /** The documents open in this journal as a request names them, or nothing when they cannot be read. */
+    private String openDocuments() {
+        try {
+            return network.ike.komet.claude.documenttools.DocumentGraphTools.openHere(documentJournal);
+        } catch (RuntimeException e) {
+            LOG.warn("Could not list the documents open in the journal", e);
+            return "";
+        }
+    }
+
+    /**
+     * The system prompt with the section that says which documents are open in the assistant's journal: the ones
+     * it proposes edits to, each with the buttons its card has, so it names the right document and says Save
+     * where the card says Save.
+     *
+     * @param system the system prompt
+     * @param open   the open documents, as {@code DocumentGraphTools.openHere} lists them; blank adds nothing
+     * @return the prompt with the section
+     */
+    static String withOpenDocuments(String system, String open) {
+        if (open == null || open.isBlank()) {
+            return system;
+        }
+        return system + "\n\n## Documents open in this journal\n\n" + open.strip() + "\n\nYou propose edits only to these, "
+                + "the documents the person has open here, and you name the document in every document tool call when more than "
+                + "one is open. You may read any other document the knowledge base contains. Asked to change a document that is "
+                + "not in this list, change nothing: say which documents are open here, and ask whether to open the one named "
+                + "(`open_document` opens it once they say yes). Use each card's own words for keeping an edit: Save where the "
+                + "card has no Commit.";
+    }
+
+    /** The system prompt, with the paired document's section when the conversation is paired. */
+    private String pairedSystem(Conversation conv) {
         PublicId anchor = conv.pairedDocument;
         if (anchor == null || !dev.ikm.tinkar.common.service.PrimitiveData.get().hasPublicId(anchor)) {
             return systemPrompt;
@@ -1066,7 +1154,8 @@ public final class ClaudeCard extends AbstractHostCard {
                         + "asks for into it: blocks go in with `propose_block_insert` and `propose_block_edit`, never in your reply, and "
                         + "your reply says in sentences what you added or changed, and why. A tool's result ends with what Komet found in "
                         + "the document's structured blocks; correct those within this turn. Komet draws a block as soon as it lands, "
-                        + "committed or not. The person's uncommitted edits and yours are one pending edit, which they commit or discard. "
+                        + "committed or not. The person's uncommitted edits and yours are one pending edit, which they keep or discard in the "
+                        + "bar at the bottom of the document's card: with Save, or with Commit when the document is in git. "
                         + "An insertion moves the paths of the blocks after it, so read a path again before you edit by it. A label is its "
                         + "concept's fully qualified name: write it to stand alone, and if a tool says a name already has different content, "
                         + "ask the person whether they are the same.");
@@ -2065,14 +2154,18 @@ public final class ClaudeCard extends AbstractHostCard {
         retryButton = new Button("Retry");
         retryButton.setOnAction(e -> retryActive());
         setRetryVisible(false);
+        continueButton = new Button("Continue");
+        continueButton.setId("assistantContinue");
+        continueButton.setTooltip(new Tooltip("The assistant stopped at its limit of rounds for one request and reported"
+                + " where the work stands. Continue has it go on with what is left."));
+        continueButton.setOnAction(e -> continueActive());
+        setContinueVisible(false);
         stopButton = new Button("Stop");
         stopButton.setTooltip(new Tooltip("Stop generating"));
         stopButton.setOnAction(e -> stopActive());
         stopButton.setVisible(false);
         stopButton.setManaged(false);
-        HBox statusBar = new HBox(8, statusLabel, statusSpacer, stopButton, retryButton);
-        statusBar.setAlignment(Pos.CENTER_LEFT);
-        statusBar.setPadding(new Insets(2, 8, 0, 8));
+        HBox statusBar = statusRow(statusLabel, statusSpacer, stopButton, retryButton, continueButton);
         offersBar = new javafx.scene.layout.FlowPane(8, 4);
         offersBar.setId("assistantOffers");
         offersBar.setPadding(new Insets(4, 8, 0, 8));
@@ -2276,6 +2369,7 @@ public final class ClaudeCard extends AbstractHostCard {
             split.setMinHeight(0);
             content.getStyleClass().add("assistant-pane-body");
             retryButton.getStyleClass().add("assistant-pane-flat");
+            continueButton.getStyleClass().add("assistant-pane-flat");
             stopButton.getStyleClass().add("assistant-pane-flat");
         } else {
             content.setPrefSize(900, 680);
@@ -2875,6 +2969,18 @@ public final class ClaudeCard extends AbstractHostCard {
         dispatch(conv, conv.pendingRetryText, key, currentModel());
     }
 
+    /**
+     * Has the assistant go on after a request that paused at the round limit (the Continue button):
+     * the go-ahead is sent as the person's next message, which the report it follows gives its meaning.
+     */
+    private void continueActive() {
+        Conversation conv = active;
+        if (conv == null || conv.busy || !conv.pausedAtLimit) {
+            return;
+        }
+        send(conv, CONTINUE_MESSAGE);
+    }
+
     /** The configured model id for a new request. */
     private String currentModel() {
         return userPreferences().get(PREF_MODEL, AnthropicClient.DEFAULT_MODEL);
@@ -2905,6 +3011,7 @@ public final class ClaudeCard extends AbstractHostCard {
         conv.outcomeStopped = false;
         conv.stopRequested = false;
         conv.pendingRetryText = null;
+        conv.pausedAtLimit = false;
         conversationList.refresh();
         paneChanged.run();
         if (conv == active) {
@@ -2913,7 +3020,9 @@ public final class ClaudeCard extends AbstractHostCard {
         }
         startStatusTimer();
 
-        AnthropicClient client = new AnthropicClient(key, model, MAX_TOKENS).effort(configuredEffort());
+        // A request that reaches the round limit ends with the assistant's report, and Continue sends it on.
+        int roundLimit = roundLimit();
+        AnthropicClient client = new AnthropicClient(key, model, MAX_TOKENS, roundLimit).effort(configuredEffort()).reportAtLimit();
         List<Map<String, Object>> history = List.copyOf(conv.apiMessages);
         // What this request is made with, and what that changes for the conversation: a Komet installed since
         // its last reply, or other tools. The assistant is told with every request from here on, since its
@@ -2967,6 +3076,7 @@ public final class ClaudeCard extends AbstractHostCard {
             int rounds = 0;
             boolean askedAgain = false;
             boolean askedShorter = false;
+            boolean reachedLimit = false;
             // What the person sends from a sidebar while the first reply is on its way reaches the
             // assistant with its next tool results, and joins the message the reply answers.
             List<String> saidMeanwhile = new ArrayList<>();
@@ -3020,6 +3130,8 @@ public final class ClaudeCard extends AbstractHostCard {
                     break;
                 }
                 boolean cut = stopped.get().startsWith("max_tokens");
+                // read here: rewriting a reply's terms is a request of its own, and overwrites why this one stopped
+                reachedLimit = stopped.get().startsWith("max_turns");
                 if (cut && !askedShorter) {
                     // a reply cut at the output cap ends mid-block: it is not shown, nor read for findings, and the
                     // assistant is asked once for the whole answer more briefly
@@ -3064,7 +3176,7 @@ public final class ClaudeCard extends AbstractHostCard {
                     saveConversation(conv);
                 });
                 // findings on a block cut off mid-way would ask for the wrong correction: a cut reply stands as it is
-                Optional<String> feedback = rounds < DecisionTreeFeedback.MAX_ROUNDS && !cut
+                Optional<String> feedback = rounds < DecisionTreeFeedback.MAX_ROUNDS && !cut && !reachedLimit
                         ? decisionTreeFeedback(answer) : Optional.empty();
                 if (cut) {
                     errorMessage = "the reply was cut off at the output limit";
@@ -3084,6 +3196,7 @@ public final class ClaudeCard extends AbstractHostCard {
             answering.remove();
             rememberDocument(conv);
             int corrections = rounds;
+            boolean paused = reachedLimit && finalError == null && finalReply != null;
             long elapsedMillis = (System.nanoTime() - conv.startNanos) / 1_000_000L;
             Platform.runLater(() -> {
                 conv.busy = false;
@@ -3113,11 +3226,15 @@ public final class ClaudeCard extends AbstractHostCard {
                                 : finalError.startsWith("the reply was cut")
                                 ? "✓ Replied in " + formatElapsed(elapsedMillis) + "; " + finalError
                                 : "✓ Replied in " + formatElapsed(elapsedMillis) + "; the correction failed: " + finalError;
+                    } else if (paused) {
+                        conv.outcomeStopped = false;
+                        conv.outcome = pausedOutcome(roundLimit, formatElapsed(elapsedMillis));
                     } else {
                         conv.outcomeStopped = false;
                         conv.outcome = "✓ Replied in " + formatElapsed(elapsedMillis)
                                 + (corrections == 0 ? "" : corrections == 1 ? ", corrected once" : ", corrected twice");
                     }
+                    conv.pausedAtLimit = paused;
                     conv.stopRequested = false;
                     conv.outcomeFailed = false;
                     conv.pendingRetryText = null;
@@ -3343,11 +3460,12 @@ public final class ClaudeCard extends AbstractHostCard {
             statusLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: -fx-text-base-color;");
             statusLabel.setTooltip(new Tooltip(statusLabel.getText()));
             setRetryVisible(false);
+            setContinueVisible(false);
             setStopVisible(true);
         } else if (active != null && active.outcome != null) {
             statusLabel.setText(active.outcome);
             statusLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: "
-                    + (active.outcomeStopped ? "-fx-text-base-color"
+                    + (active.outcomeStopped || active.pausedAtLimit ? "-fx-text-base-color"
                             : active.outcomeFailed ? "#c62828" : "#2e7d32")
                     + ";");
             // The failure message (cause + status-page URL) can outrun the strip width; the tooltip keeps
@@ -3356,6 +3474,7 @@ public final class ClaudeCard extends AbstractHostCard {
             setStopVisible(false);
             boolean canRetry = active.outcomeFailed && active.pendingRetryText != null;
             setRetryVisible(canRetry);
+            setContinueVisible(active.pausedAtLimit && !canRetry);
             if (canRetry) {
                 String preview = active.pendingRetryText.length() > 60
                         ? active.pendingRetryText.substring(0, 60).trim() + "…" : active.pendingRetryText;
@@ -3366,8 +3485,58 @@ public final class ClaudeCard extends AbstractHostCard {
             statusLabel.setStyle("-fx-font-size: 11px;");
             statusLabel.setTooltip(null);
             setRetryVisible(false);
+            setContinueVisible(false);
             setStopVisible(false);
         }
+    }
+
+    /**
+     * The status strip's row: the line that says where a request stands, then the buttons that act on it.
+     * A button keeps its whole width and the line gives way with an ellipsis, since the line can be long
+     * and the row narrow: in the sidebar, Continue beside a long line was drawn as "…" (2026-12-22).
+     *
+     * @param status  the line
+     * @param spacer  what keeps the buttons at the right
+     * @param buttons the buttons, in order
+     * @return the row
+     */
+    static HBox statusRow(Label status, Region spacer, Button... buttons) {
+        HBox row = new HBox(8, status, spacer);
+        for (Button button : buttons) {
+            button.setMinWidth(Region.USE_PREF_SIZE);
+            row.getChildren().add(button);
+        }
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(2, 8, 0, 8));
+        return row;
+    }
+
+    private void setContinueVisible(boolean visible) {
+        continueButton.setVisible(visible);
+        continueButton.setManaged(visible);
+    }
+
+    /** The system property that sets how many rounds one request may take, for a rehearsal or a check of the limit. */
+    static final String ROUND_LIMIT_PROPERTY = "komet.assistant.rounds";
+
+    /**
+     * How many rounds of tool calls one request may take before it ends with a report: the client's
+     * default, or what {@value #ROUND_LIMIT_PROPERTY} says, at least 2.
+     */
+    static int roundLimit() {
+        return Math.max(2, Integer.getInteger(ROUND_LIMIT_PROPERTY, AnthropicClient.DEFAULT_MAX_TURNS));
+    }
+
+    /**
+     * What the status strip says when a request ended at the round limit with the assistant's report:
+     * short, since Continue stands beside it and the reply itself says where the work stands.
+     *
+     * @param rounds  the limit
+     * @param elapsed how long the request ran, as the strip writes a duration
+     * @return the line
+     */
+    static String pausedOutcome(int rounds, String elapsed) {
+        return "Paused after " + rounds + " rounds, " + elapsed;
     }
 
     private void setRetryVisible(boolean visible) {

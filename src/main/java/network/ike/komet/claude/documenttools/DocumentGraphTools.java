@@ -46,6 +46,9 @@ import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.StampEntity;
 import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
+import network.ike.komet.claude.anf.AnfValue;
+import network.ike.komet.claude.tools.GraphTools;
+import network.ike.komet.document.ComponentText;
 import network.ike.komet.document.GitDocumentMaterializer.StoredDocument;
 import network.ike.komet.claude.documenttools.DocumentFindings;
 
@@ -63,6 +66,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -77,8 +82,13 @@ import java.util.function.Supplier;
  * Komet assistant's author, so the card shows it pending and the person commits or discards it.
  *
  * <p>Blocks are named by path ({@code §3.2}) or by a line they hold ({@code L45}); a document by
- * the name the card's chooser shows, or by its recorded path. Without a name the tools read the
- * document the most recent Stamped Document card shows.
+ * the name the card's chooser shows, by its title, or by its recorded path. Without a name the
+ * tools read the conversation's paired document, else the one document open in the journal.
+ *
+ * <p>The assistant reads any stored document, and proposes an edit only to one open on a card in
+ * its {@link Journal} (KEC 2026-12-22): a name is looked for among the open documents before the
+ * stored ones, so of two documents with one name the open one is meant, and an edit of a document
+ * that is not open is refused with the list of those that are.
  */
 public final class DocumentGraphTools {
 
@@ -105,9 +115,22 @@ public final class DocumentGraphTools {
      * @return the tools
      */
     public static List<AnthropicTool> tools(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
-        return List.of(readDocument(card, view, pairing), readBlock(card, view, pairing), findInDocument(card, view, pairing),
-                proposeBlockEdit(card, view, pairing), proposeSentenceEdit(card, view, pairing), proposeBlockInsert(card, view, pairing),
-                proposeBlockDelete(card, view, pairing), createDocument(card, pairing));
+        return tools(card, view, pairing, Journal.NONE);
+    }
+
+    /**
+     * @param card    locates the Stamped Document card the tools default to
+     * @param view    the view names are read in; may answer {@code null} (the default view is used)
+     * @param pairing the conversation's document, which the tools default to before the card's
+     * @param journal the documents open where the assistant works, the only ones it proposes edits to
+     * @return the tools
+     */
+    public static List<AnthropicTool> tools(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
+        return List.of(readDocument(card, view, pairing, journal), readBlock(card, view, pairing, journal),
+                findInDocument(card, view, pairing, journal), proposeBlockEdit(card, view, pairing, journal),
+                proposeBlockEdits(card, view, pairing, journal), proposeSentenceEdit(card, view, pairing, journal),
+                proposeBlockInsert(card, view, pairing, journal), proposeBlockDelete(card, view, pairing, journal),
+                createDocument(card, pairing), openDocument(card, pairing, journal));
     }
 
     /** The document a conversation is paired with, which it holds by its anchor's public id, never by a nid. */
@@ -137,13 +160,330 @@ public final class DocumentGraphTools {
         void pair(PublicId anchor);
     }
 
+    /**
+     * The documents open where the assistant works: each on a card a person can see in the
+     * assistant's journal, or filling a journal of its own. The assistant proposes an edit only to
+     * one of them (KEC 2026-12-22: "The ike editor should default to only editing documents that are
+     * open in the journal, and the changes should be commit/cancel capable"): the card is where the
+     * person sees the edit, and where its Save and Discard… are. Reading is not limited.
+     */
+    public interface Journal {
+
+        /** No journal: nothing is on screen to limit the tools to, as when the tools are tested alone. */
+        Journal NONE = new Journal() {
+            @Override
+            public boolean limits() {
+                return false;
+            }
+
+            @Override
+            public List<StampedDocumentCard> cards() {
+                return List.of();
+            }
+
+            @Override
+            public void show(PublicId anchor) {
+                throw new IllegalStateException("the assistant is not in a journal, so there is no place to open a card");
+            }
+        };
+
+        /** @return whether an edit is proposed only to a document open here */
+        boolean limits();
+
+        /** @return the cards on screen here that show a document, the most recently opened last */
+        List<StampedDocumentCard> cards();
+
+        /**
+         * Opens a stored document on a card here, or brings the card that shows it to the front.
+         * It may return before the card shows the document.
+         *
+         * @param anchor the document's anchor
+         */
+        void show(PublicId anchor);
+
+        /**
+         * The journal of a topic: the cards on screen whose journal has that topic, and those that
+         * fill a journal of their own, which a person sees as well as any card.
+         *
+         * @param topic the assistant's journal topic; may answer {@code null} before it is in a journal
+         * @param show  opens a document on a card of that journal
+         * @return the journal
+         */
+        static Journal of(Supplier<UUID> topic, Consumer<PublicId> show) {
+            return new Journal() {
+                @Override
+                public boolean limits() {
+                    return true;
+                }
+
+                @Override
+                public List<StampedDocumentCard> cards() {
+                    UUID here = topic.get();
+                    List<StampedDocumentCard> found = new ArrayList<>();
+                    for (StampedDocumentCard card : StampedDocumentCard.onScreenCards()) {
+                        if (card.fillsJournal() || (here != null && here.equals(card.getJournalTopic()))) {
+                            found.add(card);
+                        }
+                    }
+                    return found;
+                }
+
+                @Override
+                public void show(PublicId anchor) {
+                    show.accept(anchor);
+                }
+            };
+        }
+    }
+
     // ── the document addressed ────────────────────────────────────────────────
 
     /**
      * A document the tools read: its anchor, the name it goes by, the stored document with its
-     * pending edit, and the card when the card shows it.
+     * pending edit, the card when a card shows it (in a journal that limits edits, a card of that
+     * journal), and a note for whoever reads it, empty as a rule.
      */
-    record Opened(PublicId anchor, String name, StoredDocument document, StampedDocumentCard card) { }
+    record Opened(PublicId anchor, String name, StoredDocument document, StampedDocumentCard card, String note) {
+
+        Opened(PublicId anchor, String name, StoredDocument document, StampedDocumentCard card) {
+            this(anchor, name, document, card, "");
+        }
+    }
+
+    /**
+     * The document a call names, where a journal limits edits: a name is looked for among the
+     * documents open in the journal before the stored ones; with no name it is the conversation's
+     * paired document, else the one document open in the journal.
+     */
+    static Opened open(StampedDocumentCard card, Map<String, Object> input, Pairing pairing, Journal journal) {
+        if (!journal.limits()) {
+            return open(card, input, pairing);
+        }
+        String name = str(input, "document");
+        if (name != null && !name.isBlank()) {
+            Optional<StampedDocumentCard> shows = openNamed(name.strip(), journal);
+            if (shows.isPresent()) {
+                return shownOn(shows.get());
+            }
+            Opened stored;
+            try {
+                stored = open(null, name);
+            } catch (IllegalArgumentException noSuchName) {
+                // the documents a person most likely means are the ones in front of them: name those as well
+                String open = openHere(journal);
+                throw new IllegalArgumentException(noSuchName.getMessage() + ". "
+                        + (open.startsWith("No ") ? open : "Open in this journal:\n" + open.stripTrailing()), noSuchName);
+            }
+            StampedDocumentCard here = cardShowing(stored.anchor(), journal);
+            List<PublicId> sameName = GitDocumentMaterializer.storedDocumentsByName().getOrDefault(stored.name(), List.of());
+            String note = here == null && sameName.size() > 1
+                    ? "Note: this knowledge base contains " + sameName.size() + " documents named " + stored.name()
+                            + ", none of them open in this journal; this is one of them.\n" : "";
+            return new Opened(stored.anchor(), stored.name(), stored.document(), here, note);
+        }
+        Optional<PublicId> held = pairing.document();
+        if (held.isPresent()) {
+            PublicId anchor = held.get();
+            return new Opened(anchor, GitDocumentMaterializer.recordedPath(anchor).orElse(""), load(anchor), cardShowing(anchor, journal));
+        }
+        List<StampedDocumentCard> open = documents(journal);
+        if (open.isEmpty()) {
+            throw new IllegalArgumentException("no IKE Document card in this journal shows a document; pass document to read one "
+                    + "by name: the knowledge base contains " + examples());
+        }
+        if (open.size() > 1) {
+            throw new IllegalArgumentException(open.size() + " documents are open in this journal; pass document, one of: " + names(open));
+        }
+        return shownOn(open.getFirst());
+    }
+
+    /** The journal's open documents, one card each: of two cards on one document, the later. */
+    private static List<StampedDocumentCard> documents(Journal journal) {
+        List<StampedDocumentCard> one = new ArrayList<>();
+        for (StampedDocumentCard card : journal.cards()) {
+            Optional<StoredDocument> shown = card.shown();
+            if (shown.isEmpty()) {
+                continue;
+            }
+            one.removeIf(earlier -> earlier.shown().map(d -> PublicId.equals(d.anchor(), shown.get().anchor())).orElse(true));
+            one.add(card);
+        }
+        return one;
+    }
+
+    /** The journal's card that shows a document, the latest of several, or {@code null}. */
+    private static StampedDocumentCard cardShowing(PublicId anchor, Journal journal) {
+        StampedDocumentCard found = null;
+        for (StampedDocumentCard card : journal.cards()) {
+            if (card.shown().map(d -> PublicId.equals(d.anchor(), anchor)).orElse(false)) {
+                found = card;
+            }
+        }
+        return found;
+    }
+
+    private static Opened shownOn(StampedDocumentCard card) {
+        PublicId anchor = card.shown().orElseThrow().anchor();
+        return new Opened(anchor, nameOn(card), load(anchor), card);
+    }
+
+    /** The name a card's document goes by: the chooser's, else its recorded path. */
+    private static String nameOn(StampedDocumentCard card) {
+        String chooser = card.currentDocument().orElse("");
+        return !chooser.isBlank() ? chooser
+                : card.shown().flatMap(d -> GitDocumentMaterializer.recordedPath(d.anchor())).orElse("");
+    }
+
+    private static String titleOn(StampedDocumentCard card) {
+        return card.shown().map(d -> d.root() == null || d.root().title() == null ? "" : d.root().title().strip()).orElse("");
+    }
+
+    /** What a card's document answers to: the chooser's name, its title, its recorded path and its file's name. */
+    private static List<String> labels(StampedDocumentCard card) {
+        List<String> labels = new ArrayList<>();
+        labels.add(card.currentDocument().orElse(""));
+        labels.add(titleOn(card));
+        card.shown().flatMap(d -> GitDocumentMaterializer.recordedPath(d.anchor())).ifPresent(path -> {
+            labels.add(path);
+            String file = path.substring(path.lastIndexOf('/') + 1);
+            labels.add(file);
+            labels.add(file.replaceFirst("\\.adoc$", ""));
+        });
+        labels.removeIf(String::isBlank);
+        return labels;
+    }
+
+    /**
+     * The open document a name means: one whose chooser name, title, recorded path or file name is
+     * the name exactly, else ignoring case, else contains it. Empty when no open document answers
+     * to it; refused when several do.
+     */
+    private static Optional<StampedDocumentCard> openNamed(String wanted, Journal journal) {
+        List<StampedDocumentCard> open = documents(journal);
+        String lower = wanted.toLowerCase(Locale.ROOT);
+        for (int pass = 0; pass < 3; pass++) {
+            int how = pass;
+            List<StampedDocumentCard> hits = open.stream().filter(card -> labels(card).stream().anyMatch(label -> switch (how) {
+                case 0 -> label.equals(wanted);
+                case 1 -> label.equalsIgnoreCase(wanted);
+                default -> label.toLowerCase(Locale.ROOT).contains(lower);
+            })).toList();
+            if (hits.size() == 1) {
+                return Optional.of(hits.getFirst());
+            }
+            if (hits.size() > 1) {
+                throw new IllegalArgumentException("'" + wanted + "' names " + hits.size() + " documents open in this journal: "
+                        + names(hits) + "; pass the whole name of one");
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Open documents as a list a person and the assistant can both read: each by its name, with its title when that differs. */
+    private static String names(List<StampedDocumentCard> cards) {
+        List<String> each = new ArrayList<>();
+        for (StampedDocumentCard card : cards) {
+            String name = nameOn(card);
+            String title = titleOn(card);
+            each.add(title.isBlank() || title.equals(name) ? name : name + " (\"" + title + "\")");
+        }
+        return String.join(", ", each);
+    }
+
+    /**
+     * The documents open in a journal, as the assistant is told them with each request and with each
+     * refusal: each by name and title, with the buttons its card's bar has for a pending edit.
+     *
+     * @param journal the journal
+     * @return one line a document, or a sentence saying that none is open
+     */
+    public static String openHere(Journal journal) {
+        List<StampedDocumentCard> open = documents(journal);
+        if (open.isEmpty()) {
+            return "No document is open on a card in this journal.";
+        }
+        StringBuilder out = new StringBuilder();
+        for (StampedDocumentCard card : open) {
+            String name = nameOn(card);
+            String title = titleOn(card);
+            boolean commits = card.shown().map(DocumentEditor::committable).orElse(false);
+            out.append("- `").append(name).append('`');
+            if (!title.isBlank() && !title.equals(name)) {
+                out.append(": \"").append(title).append('"');
+            }
+            out.append(card.fillsJournal() ? ", in a journal of its own" : "")
+                    .append(commits ? "; in git, so its card has Save, Commit and Discard…" : "; not in git, so its card has Save and Discard…, and no Commit")
+                    .append('\n');
+        }
+        return out.toString();
+    }
+
+    /**
+     * Why an edit is not proposed for a document that is not open in the journal, with what the
+     * assistant does instead; empty when the edit may go ahead.
+     */
+    static Optional<String> notOpenHere(Opened opened, Journal journal) {
+        if (!journal.limits() || opened.card() != null) {
+            return Optional.empty();
+        }
+        String open = openHere(journal);
+        return Optional.of("Not proposed: " + opened.name() + " is not open on a card in this journal. An edit is proposed only for a "
+                + "document the person has open here, where they see it and keep or discard it. "
+                + (open.startsWith("No ") ? open : "Open in this journal:\n" + open)
+                + "\nChange nothing. Tell the person which documents are open here, and ask whether to open " + opened.name()
+                + " on a card in this journal; once they say yes, open_document opens it, and the edit can then be proposed. "
+                + "If they meant one of the open documents, propose the edit again with that document's name.");
+    }
+
+    /** Whether the document's card has Commit beside Save; a document with no git history has Save alone. */
+    private static boolean commits(Opened opened) {
+        return DocumentEditor.committable(opened.document());
+    }
+
+    /**
+     * How the person keeps or withdraws a pending edit, in the words of the bar on the document's
+     * card, so the assistant says Save where the card says Save.
+     *
+     * @param opened      the document
+     * @param discardDoes what Discard… does to this edit, as a verb phrase
+     */
+    static String keeping(Opened opened, String discardDoes) {
+        return commits(opened)
+                ? "Nothing is in git until the person commits it (Commit); Save writes it to the document's file without a commit; "
+                        + "Discard… " + discardDoes + "."
+                : "This document has no git history here, so its card has Save and no Commit: the person keeps the edit with Save, "
+                        + "in the bar at the bottom of the card, and Discard… " + discardDoes + ". Say Save to them, never commit.";
+    }
+
+    /**
+     * What an edit action did, without its clause on how the edit is kept: the action says that clause to the
+     * person who ran it ("until you commit…"), and the assistant keeps nothing, so the tool says it once, after
+     * this, as what the person does on the card.
+     */
+    private static String did(KometActionResult result, PublicId anchor) {
+        String message = result.message() == null ? "" : result.message().strip();
+        String until = "; " + DocumentEditor.untilKept(anchor);
+        if (message.endsWith(until)) {
+            return message.substring(0, message.length() - until.length());
+        }
+        return message.endsWith(".") ? message.substring(0, message.length() - 1) : message;
+    }
+
+    /** The refusal when another author's edit of the document is pending, with what settles it on this document's card. */
+    private static String pendingRefusal(Opened opened, ViewCalculator view, long author) {
+        return "Not proposed: an edit of " + opened.name() + " by " + StampNames.name(view, author)
+                + " is pending in the card. A change is never made on top of a change nobody has settled: ask them to "
+                + (commits(opened) ? "commit it in git (Commit) or discard it (Discard…)" : "save it (Save) or discard it (Discard…)")
+                + ", then propose again.";
+    }
+
+    /** What every proposing tool's description says of where an edit goes and how the person keeps it. */
+    private static final String WHERE_AND_HOW = " It is proposed only for a document open on a card in the journal you are in, "
+            + "where the person sees it: for any other document the result names the documents that are open, and you change "
+            + "nothing, tell the person, and ask whether to open it. The person keeps a pending edit or discards it (Discard…) in "
+            + "the bar at the bottom of the card. The bar has Save, and Commit as well when the document is in git: the result "
+            + "names the buttons this document's card has, and you use those words with the person. Never say commit of a "
+            + "document whose card has no Commit.";
 
     /** The document a call names: its own, else the conversation's paired document, else the card's. */
     static Opened open(StampedDocumentCard card, Map<String, Object> input, Pairing pairing) {
@@ -255,7 +595,7 @@ public final class DocumentGraphTools {
     /** The document's header: name, title, commit, size, pending edit, and the documents it includes. */
     static String header(Opened opened, DocumentOutline graph, ViewCalculator view) {
         StoredDocument d = opened.document();
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(opened.note());
         out.append("Document ").append(opened.name().isBlank() ? graph.title() : opened.name());
         if (!graph.title().isBlank() && !graph.title().equals(opened.name())) {
             out.append(" — \"").append(graph.title()).append('"');
@@ -293,26 +633,33 @@ public final class DocumentGraphTools {
 
     // ── read_document ─────────────────────────────────────────────────────────
 
-    static AnthropicTool readDocument(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool readDocument(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("read_document",
                 "Read an IKE document from the knowledge base's document graph — no git, no working tree needed: its "
                         + "title and commit, then its block tree in document order, each block named by its path (§3.2) with its "
                         + "kind, level, title and parameters and the line range it holds (L45-L52), and, unless outline_only, every "
                         + "line: its ordinal, the STAMP that introduced it (short commit, date, author; 'uncommitted, <author>' for a "
                         + "pending edit), review marks (✓ affirmed, ✗ refuted, … commented, ✎ uncommitted) and its AsciiDoc text. "
-                        + "Defaults to the document shown in the IKE Document card; pass document to read another by the name the "
-                        + "card's chooser shows or its recorded path. Long documents come a page at a time: pass offset (the next "
-                        + "block index the result names) to continue. Call this before saying what a document says, who wrote a part "
-                        + "of it, or proposing an edit.",
+                        + "Defaults to the paired document, else the one document open in the journal you are in; pass document to "
+                        + "read another by the name the card's chooser shows, its title or its recorded path. A name means the "
+                        + "document open in this journal before any other of that name. Reading needs no card: any document the "
+                        + "knowledge base contains can be read. Long documents come a page at a time: pass offset (the next block "
+                        + "index the result names) to continue. Call this before saying what a document says, who wrote a part of "
+                        + "it, or proposing an edit; its lines are all an edit needs, so do not read each block again with read_block "
+                        + "unless you need its provenance.",
                 obj("type", "object", "properties", obj(
-                        "document", strProp("The document's name as the card's chooser shows it, or its recorded path. Omit for the paired document, or the card's."),
+                        "document", strProp("The document's name as the card's chooser shows it, its title, or its recorded path. Omit for the paired document, or the one document open in this journal."),
                         "offset", intProp("First block to show, 0-based, as a previous page named it. Default 0."),
                         "max_blocks", intProp("At most this many blocks on the page. Default " + PAGE_BLOCKS + "."),
-                        "outline_only", boolProp("List the blocks without their lines, for a quick map of a long document.")),
+                        "outline_only", boolProp("List the blocks without their lines, for a quick map of a long document."),
+                        "resolve_identifiers", boolProp("Also list every SCTID or UUID the document writes as plain text, with the "
+                                + "lines it is on and the concept it names in this knowledge base as a Koncept Badge token, ready "
+                                + "to write in its place. Pass true when the request is to replace identifiers or names written "
+                                + "as text with their concepts: it saves looking each one up.")),
                         "required", List.of()),
                 input -> {
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
+                    Opened opened = open(c, input, pairing, journal);
                     ViewCalculator v = viewOf(view, c);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     int offset = Math.max(0, integer(input, "offset", 0));
@@ -326,13 +673,77 @@ public final class DocumentGraphTools {
                         out.append("… ").append(page.total() - page.next()).append(" more block(s): call read_document with offset=")
                                 .append(page.next()).append(" to continue.\n");
                     }
+                    if (Boolean.TRUE.equals(input.get("resolve_identifiers"))) {
+                        out.append('\n').append(identifiers(opened.document(), v));
+                    }
                     return out.toString();
                 });
     }
 
+    /** An SCTID or a UUID written as plain text: not part of a word, a path or a token that already names a concept. */
+    private static final java.util.regex.Pattern IDENTIFIER = java.util.regex.Pattern.compile(
+            "(?<![\\w=:/.-])(\\d{6,18}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![\\w-])");
+
+    /** At most this many identifiers are resolved for one reading of a document. */
+    static final int IDENTIFIERS = 150;
+
+    /**
+     * The identifiers a document writes as plain text, each with the lines it is on and the concept
+     * it names in the open knowledge base as a badge token, so that replacing text with concepts
+     * takes one reading and no round of lookups. An identifier inside a token that already names a
+     * concept ({@code k:sctid=…}, {@code @id=…}) is not text and is left out.
+     *
+     * @param document the document
+     * @param view     the view the concepts are named in
+     * @return the list, or a sentence saying the document writes none
+     */
+    static String identifiers(StoredDocument document, ViewCalculator view) {
+        Map<String, List<Integer>> where = new LinkedHashMap<>();
+        for (int i = 0; i < document.lines().size(); i++) {
+            java.util.regex.Matcher found = IDENTIFIER.matcher(document.lines().get(i).text());
+            while (found.find()) {
+                List<Integer> lines = where.computeIfAbsent(found.group(1), k -> new ArrayList<>());
+                if (lines.isEmpty() || lines.getLast() != i + 1) {
+                    lines.add(i + 1);
+                }
+            }
+        }
+        if (where.isEmpty()) {
+            return "Identifiers written as text: none (no SCTID or UUID stands in the document's lines as plain text).\n";
+        }
+        StringBuilder named = new StringBuilder();
+        List<String> unknown = new ArrayList<>();
+        int resolved = 0;
+        for (Map.Entry<String, List<Integer>> one : where.entrySet()) {
+            if (resolved + unknown.size() >= IDENTIFIERS) {
+                break;
+            }
+            String lines = one.getValue().stream().limit(6).map(n -> "L" + n).collect(java.util.stream.Collectors.joining(", "))
+                    + (one.getValue().size() > 6 ? ", …" : "");
+            Optional<AnfValue.Grounded> concept = GraphTools.resolveConcept(one.getKey(), view);
+            if (concept.isEmpty()) {
+                unknown.add(one.getKey() + " (" + lines + ")");
+                continue;
+            }
+            resolved++;
+            named.append("- ").append(one.getKey()).append(" (").append(lines).append("): ")
+                    .append(ComponentText.badge(view, concept.get().nid()).orElse(concept.get().label()))
+                    .append(" — ").append(concept.get().label()).append('\n');
+        }
+        StringBuilder out = new StringBuilder("Identifiers written as text, resolved in this knowledge base (write the token after the colon "
+                + "in place of the text, bare, as it stands here):\n").append(resolved == 0 ? "- none names an active concept\n" : named);
+        if (!unknown.isEmpty()) {
+            out.append("Not an active concept of this knowledge base, so left as text: ").append(String.join(", ", unknown)).append('\n');
+        }
+        if (where.size() > IDENTIFIERS) {
+            out.append("… ").append(where.size() - IDENTIFIERS).append(" more identifiers were not looked up.\n");
+        }
+        return out.toString();
+    }
+
     // ── read_block ────────────────────────────────────────────────────────────
 
-    static AnthropicTool readBlock(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool readBlock(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("read_block",
                 "Read one block of an IKE document from the document graph, with every line's full provenance: the STAMP "
                         + "that introduced it and its commit summary, the latest version when it differs (an uncommitted edit), each "
@@ -341,11 +752,11 @@ public final class DocumentGraphTools {
                         + "propose_block_edit replaces it.",
                 obj("type", "object", "properties", obj(
                         "block", strProp("The block's path (§3.2 or 3.2) or a line it holds (L45)."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of("block")),
                 input -> {
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
+                    Opened opened = open(c, input, pairing, journal);
                     ViewCalculator v = viewOf(view, c);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     DocumentOutline.Node node = graph.find(str(input, "block"))
@@ -365,14 +776,14 @@ public final class DocumentGraphTools {
 
     // ── find_in_document ──────────────────────────────────────────────────────
 
-    static AnthropicTool findInDocument(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool findInDocument(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("find_in_document",
                 "Search the lines and block titles of an IKE document in the document graph for a text, case-insensitively; "
                         + "each match names the block (§3.2), its kind and the line (L45) with its introducing STAMP and text. Use it "
                         + "to find where a document says something before reading the block around it.",
                 obj("type", "object", "properties", obj(
                         "query", strProp("The text sought."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's."),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal."),
                         "max_results", intProp("At most this many matches. Default 40.")),
                         "required", List.of("query")),
                 input -> {
@@ -381,7 +792,7 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("query is empty");
                     }
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
+                    Opened opened = open(c, input, pairing, journal);
                     ViewCalculator v = viewOf(view, c);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     int max = Math.clamp(integer(input, "max_results", 40), 1, 400);
@@ -396,20 +807,21 @@ public final class DocumentGraphTools {
 
     // ── propose_block_edit ────────────────────────────────────────────────────
 
-    static AnthropicTool proposeBlockEdit(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool proposeBlockEdit(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("propose_block_edit",
                 "Propose new text for one block of an IKE document: the block's lines are replaced with the text, written "
                         + "as an uncommitted edit under the Komet assistant's name — the same edit the card's Edit block makes for a "
-                        + "person — so the card shows it pending in the bar at the bottom of the card and the person commits it in git (Commit) or "
-                        + "discards it (Discard…). Nothing reaches git until they commit; say so. Read the block first with "
-                        + "read_block: the text replaces its AsciiDoc source lines exactly, one line per line (a listing keeps its "
-                        + "---- delimiters). Only blocks that hold lines and no blocks can be edited (paragraphs, list items, listings, "
-                        + "table rows). Refused when another author's edit of the document is pending: theirs is settled first. "
-                        + "To add a whole paragraph or listing use propose_block_insert; to remove one, propose_block_delete.",
+                        + "person — so the card shows it pending with the edited badge." + WHERE_AND_HOW + " Read the block first: "
+                        + "read_document gives every line's text, which is all an edit needs, and read_block adds provenance. The text "
+                        + "replaces the block's AsciiDoc source lines exactly, one line per line (a listing keeps its ---- delimiters). "
+                        + "Only blocks that hold lines and no blocks can be edited (paragraphs, list items, listings, table rows). "
+                        + "Refused when another author's edit of the document is pending: theirs is settled first. To change several "
+                        + "blocks of one document use propose_block_edits, one call for all of them; to add a whole paragraph or "
+                        + "listing use propose_block_insert; to remove one, propose_block_delete.",
                 obj("type", "object", "properties", obj(
                         "block", strProp("The block's path (§3.2) or a line it holds (L45), as read_document or read_block shows it."),
                         "text", strProp("The block's new AsciiDoc source, one line per line."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of("block", "text")),
                 input -> {
                     String text = str(input, "text");
@@ -417,8 +829,13 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("text is empty; a block keeps at least one line");
                     }
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
-                    ViewCalculator v = viewOf(view, c);
+                    Opened opened = open(c, input, pairing, journal);
+                    Optional<String> elsewhere = notOpenHere(opened, journal);
+                    if (elsewhere.isPresent()) {
+                        return elsewhere.get();
+                    }
+                    StampedDocumentCard at = opened.card() != null ? opened.card() : c;
+                    ViewCalculator v = viewOf(view, at);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     DocumentOutline.Node node = graph.find(str(input, "block"))
                             .orElseThrow(() -> new IllegalArgumentException("no block " + str(input, "block") + " in " + opened.name()));
@@ -432,12 +849,10 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("§" + node.path() + " is a " + style.get() + " block and the text is not; "
                                 + "paths move when a block is inserted, so read the document again and name the block you mean");
                     }
-                    EditCoordinateRecord edit = assistantCoordinate(c);
+                    EditCoordinateRecord edit = assistantCoordinate(at);
                     OptionalLong pending = DocumentEditor.blockingAuthor(opened.anchor(), edit);
                     if (pending.isPresent()) {
-                        return "Not proposed: an edit of " + opened.name() + " by " + StampNames.name(v, pending.getAsLong())
-                                + " is pending in the card. A change is never made on top of a change nobody has settled: ask them to "
-                                + "commit it in git (Commit) or discard it (Discard…), then propose again.";
+                        return pendingRefusal(opened, v, pending.getAsLong());
                     }
                     Optional<String> previous = Optional.of(node.lines().stream().map(GitDocumentMaterializer.StoredLine::text)
                             .collect(java.util.stream.Collectors.joining("\n")));
@@ -449,23 +864,178 @@ public final class DocumentGraphTools {
                     if (opened.card() != null) {
                         reopen(opened.card(), opened.anchor());
                     }
-                    return "Proposed for §" + node.path() + " of " + opened.name() + ": " + result.message()
+                    return "Proposed for §" + node.path() + " of " + opened.name() + ": " + did(result, opened.anchor())
                             + ". It is pending under " + StampNames.name(v, edit.getAuthorNidForChanges())
                             + (opened.card() != null ? "; the card shows it with the edited badge" : "; open the document in an IKE Document card to see it")
-                            + ". Nothing is in git until the person commits it (Commit); Discard… withdraws it."
+                            + ". " + keeping(opened, "withdraws it")
                             + stated(opened.anchor(), node.block().nid(), previous, text, v, edit);
+                });
+    }
+
+    // ── propose_block_edits ───────────────────────────────────────────────────
+
+    /** One edit of a call that makes several: the block as read before any of them, and its new text. */
+    private record Planned(DocumentOutline.Node node, String text) { }
+
+    static AnthropicTool proposeBlockEdits(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
+        return new Tool("propose_block_edits",
+                "Propose new text for several blocks of one IKE document in one call: what propose_block_edit does, for each "
+                        + "block named, as one pending edit. Use it whenever a request changes more than one block of a document: "
+                        + "several rows of a table, several paragraphs, a table and the sentence above it. Every block is found "
+                        + "from one reading of the document before any is written, so each path means what read_document showed, "
+                        + "and nothing is written unless every block named can take its text." + WHERE_AND_HOW + " Each text "
+                        + "replaces its block's AsciiDoc source lines exactly, one line per line. Only blocks that hold lines and "
+                        + "no blocks can be edited (paragraphs, list items, listings, table rows). To add a block use "
+                        + "propose_block_insert; to remove one, propose_block_delete.",
+                obj("type", "object", "properties", obj(
+                        "edits", obj("type", "array", "minItems", 1, "description", "The blocks to change, each with its new text.",
+                                "items", obj("type", "object", "properties", obj(
+                                        "block", strProp("The block's path (§3.2) or a line it holds (L45), as read_document shows it."),
+                                        "text", strProp("The block's new AsciiDoc source, one line per line.")),
+                                        "required", List.of("block", "text"))),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
+                        "required", List.of("edits")),
+                input -> {
+                    if (!(input.get("edits") instanceof List<?> asked) || asked.isEmpty()) {
+                        throw new IllegalArgumentException("edits is empty; pass a list, each entry a block and its new text");
+                    }
+                    StampedDocumentCard c = card.get();
+                    Opened opened = open(c, input, pairing, journal);
+                    Optional<String> elsewhere = notOpenHere(opened, journal);
+                    if (elsewhere.isPresent()) {
+                        return elsewhere.get();
+                    }
+                    StampedDocumentCard at = opened.card() != null ? opened.card() : c;
+                    ViewCalculator v = viewOf(view, at);
+                    DocumentOutline graph = new DocumentOutline(opened.document());
+                    List<Planned> planned = new ArrayList<>();
+                    for (Object one : asked) {
+                        if (!(one instanceof Map<?, ?> entry)) {
+                            throw new IllegalArgumentException("each entry of edits is an object with block and text");
+                        }
+                        String block = entry.get("block") == null ? "" : String.valueOf(entry.get("block"));
+                        String text = entry.get("text") == null ? "" : String.valueOf(entry.get("text"));
+                        if (text.isBlank()) {
+                            throw new IllegalArgumentException("the text for " + block + " is empty; a block keeps at least one line");
+                        }
+                        DocumentOutline.Node node = graph.find(block)
+                                .orElseThrow(() -> new IllegalArgumentException("no block " + block + " in " + opened.name()));
+                        if (!node.editable()) {
+                            throw new IllegalArgumentException("§" + node.path() + " is a " + node.block().kind()
+                                    + (node.blocks() > 0 ? " holding " + node.blocks() + " block(s); propose an edit to one of them" : " with no lines of its own"));
+                        }
+                        if (planned.stream().anyMatch(earlier -> earlier.node().block().nid() == node.block().nid())) {
+                            throw new IllegalArgumentException("§" + node.path() + " is named twice; give each block one text");
+                        }
+                        Optional<String> style = StructuredBlocks.kindOf(node.block()).map(StructuredBlockKind::style);
+                        if (style.isPresent() && !style.equals(StructuredBlocks.style(StructuredBlockKind.Source.of(text.strip()).parameters()))) {
+                            throw new IllegalArgumentException("§" + node.path() + " is a " + style.get() + " block and its text is not; "
+                                    + "read the document again and name the block you mean");
+                        }
+                        planned.add(new Planned(node, text));
+                    }
+                    EditCoordinateRecord edit = assistantCoordinate(at);
+                    OptionalLong pending = DocumentEditor.blockingAuthor(opened.anchor(), edit);
+                    if (pending.isPresent()) {
+                        return pendingRefusal(opened, v, pending.getAsLong());
+                    }
+                    List<String> done = new ArrayList<>();
+                    StringBuilder wrote = new StringBuilder();
+                    boolean structured = false;
+                    String stopped = null;
+                    for (Planned one : planned) {
+                        String text = one.text();
+                        KometActionResult result = KometActions.expect(KometConcept.EDIT_DOCUMENT_BLOCK)
+                                .perform(EditDocumentBlock.input(one.node().block().nid(), text.endsWith("\n") ? text : text + "\n"), v, edit);
+                        if (!result.completed()) {
+                            stopped = "§" + one.node().path() + " was not proposed: " + result.message();
+                            break;
+                        }
+                        done.add("§" + one.node().path());
+                        StructuredBlockKind.Source source = StructuredBlockKind.Source.of(text.strip());
+                        Optional<StructuredBlockKind> kind = StructuredBlocks.style(source.parameters()).flatMap(StructuredBlocks::kindFor);
+                        if (kind.isPresent()) {
+                            structured = true;
+                            Optional<String> previous = Optional.of(one.node().lines().stream().map(GitDocumentMaterializer.StoredLine::text)
+                                    .collect(java.util.stream.Collectors.joining("\n")));
+                            kind.get().write(source, one.node().block().nid(), previous, v, edit).ifPresent(w -> wrote.append(' ').append(w));
+                        }
+                    }
+                    if (done.isEmpty()) {
+                        return "Not proposed: " + stopped;
+                    }
+                    if (opened.card() != null) {
+                        reopen(opened.card(), opened.anchor());
+                    }
+                    return "Proposed for " + done.size() + " of " + planned.size() + " block(s) of " + opened.name() + ": " + String.join(", ", done)
+                            + (stopped == null ? "" : ". " + stopped + "; the blocks after it were not tried")
+                            + ". They are one pending edit under " + StampNames.name(v, edit.getAuthorNidForChanges())
+                            + (opened.card() != null ? "; the card shows them with the edited badge" : "; open the document in an IKE Document card to see them")
+                            + ". " + keeping(opened, "withdraws them all") + wrote
+                            + (structured ? "\n\n" + DocumentFindings.of(load(opened.anchor()), v).orElse("Komet read the document's structured blocks clean.") : "");
+                });
+    }
+
+    // ── open_document ─────────────────────────────────────────────────────────
+
+    /** How long open_document waits for the card to show the document before it says the card is still opening. */
+    static final long OPEN_WAIT_MILLIS = 8_000;
+
+    static AnthropicTool openDocument(StampTools.CardLocator card, Pairing pairing, Journal journal) {
+        return new Tool("open_document",
+                "Open a document the knowledge base contains on an IKE Document card in the journal you are in, where the "
+                        + "person sees it and where an edit of it can be proposed. Use it when the person asks you to open a "
+                        + "document, or says yes after you told them that the document they want changed is not open here. Never "
+                        + "call it on your own to make a refused edit go through: the person decides what is open in their "
+                        + "journal. A document already open here is brought to the front, and nothing new opens. Opening writes "
+                        + "nothing, commits nothing and publishes nothing. Reading needs no card: read_document reads any "
+                        + "document by name. For a separate window that the document fills, use open_document_in_own_journal.",
+                obj("type", "object", "properties", obj(
+                        "document", strProp("The document's name as a document chooser shows it, its title, or its recorded path.")),
+                        "required", List.of("document")),
+                input -> {
+                    String name = str(input, "document");
+                    if (name == null || name.isBlank()) {
+                        throw new IllegalArgumentException("document is needed: the name, title or recorded path of the document to open");
+                    }
+                    if (!journal.limits()) {
+                        throw new IllegalStateException("the assistant is not in a journal, so there is no place to open a card");
+                    }
+                    Opened opened = open(card.get(), input, pairing, journal);
+                    String bar = commits(opened) ? "Its card has Save, Commit and Discard… for a pending edit."
+                            : "Its card has Save and Discard… for a pending edit, and no Commit: this document has no git history here.";
+                    boolean wasOpen = opened.card() != null;
+                    journal.show(opened.anchor());
+                    if (wasOpen) {
+                        return opened.name() + " is already open in this journal"
+                                + (opened.card().fillsJournal() ? ", in a journal of its own" : "")
+                                + "; its window was brought to the front, and nothing new was opened. " + bar;
+                    }
+                    long until = System.currentTimeMillis() + OPEN_WAIT_MILLIS;
+                    while (cardShowing(opened.anchor(), journal) == null && System.currentTimeMillis() < until) {
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException stoppedByThePerson) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                    return cardShowing(opened.anchor(), journal) != null
+                            ? "Opened " + opened.name() + " on a card in this journal. Nothing was written. " + bar
+                                    + " An edit of it can be proposed now."
+                            : "Asked Komet to open " + opened.name() + " on a card in this journal, and the card does not show it "
+                                    + "yet. Nothing was written. Propose no edit in this round: tell the person the card is opening.";
                 });
     }
 
     // ── propose_block_insert ──────────────────────────────────────────────────
 
-    static AnthropicTool proposeBlockInsert(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool proposeBlockInsert(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("propose_block_insert",
                 "Propose a new paragraph, listing or structured block of an IKE document, inserted right after a chosen block: the "
                         + "new lines and the block land as an uncommitted insertion under the Komet assistant's name — the same "
                         + "insertion the card's Add paragraph after… makes for a person — so the card shows the new block pending "
-                        + "with the edited mark and the person commits it in git (Commit) or discards it (Discard…). Nothing "
-                        + "reaches git until they commit; say so. The block to insert after must hold lines and no blocks (a "
+                        + "with the edited mark." + WHERE_AND_HOW + " The block to insert after must hold lines and no blocks (a "
                         + "paragraph, a list item, a listing, a structured block): read the document first with read_document to "
                         + "pick it; the new block becomes its next sibling, after a blank line. The text is the block's AsciiDoc "
                         + "source, one line per line; a listing includes its ---- delimiters. A structured block starts with its "
@@ -479,7 +1049,7 @@ public final class DocumentGraphTools {
                         "kind", obj("type", "string", "enum", List.of("paragraph", "listing", "open"),
                                 "description", "paragraph: prose lines; listing: a ---- delimited block, delimiters included in the text; open: a -- delimited structured block, an anf statement."),
                         "text", strProp("The new block's AsciiDoc source, one line per line."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of("after", "kind", "text")),
                 input -> {
                     String text = str(input, "text");
@@ -493,8 +1063,13 @@ public final class DocumentGraphTools {
                         default -> throw new IllegalArgumentException("kind must be paragraph, listing or open, not " + str(input, "kind"));
                     };
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
-                    ViewCalculator v = viewOf(view, c);
+                    Opened opened = open(c, input, pairing, journal);
+                    Optional<String> elsewhere = notOpenHere(opened, journal);
+                    if (elsewhere.isPresent()) {
+                        return elsewhere.get();
+                    }
+                    StampedDocumentCard at = opened.card() != null ? opened.card() : c;
+                    ViewCalculator v = viewOf(view, at);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     DocumentOutline.Node node = graph.find(str(input, "after"))
                             .orElseThrow(() -> new IllegalArgumentException("no block " + str(input, "after") + " in " + opened.name()));
@@ -502,12 +1077,10 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("§" + node.path() + " is a " + node.block().kind()
                                 + (node.blocks() > 0 ? " holding " + node.blocks() + " block(s); insert after one of them" : " with no lines of its own"));
                     }
-                    EditCoordinateRecord edit = assistantCoordinate(c);
+                    EditCoordinateRecord edit = assistantCoordinate(at);
                     OptionalLong pending = DocumentEditor.blockingAuthor(opened.anchor(), edit);
                     if (pending.isPresent()) {
-                        return "Not proposed: an edit of " + opened.name() + " by " + StampNames.name(v, pending.getAsLong())
-                                + " is pending in the card. A change is never made on top of a change nobody has settled: ask them to "
-                                + "commit it in git (Commit) or discard it (Discard…), then propose again.";
+                        return pendingRefusal(opened, v, pending.getAsLong());
                     }
                     KometActionResult result = KometActions.expect(KometConcept.ADD_DOCUMENT_BLOCK)
                             .perform(AddDocumentBlock.input(node.block().nid(), kind, text.endsWith("\n") ? text : text + "\n"), v, edit);
@@ -517,10 +1090,10 @@ public final class DocumentGraphTools {
                     if (opened.card() != null) {
                         reopen(opened.card(), opened.anchor());
                     }
-                    return "Proposed after §" + node.path() + " of " + opened.name() + ": " + result.message()
+                    return "Proposed after §" + node.path() + " of " + opened.name() + ": " + did(result, opened.anchor())
                             + ". It is pending under " + StampNames.name(v, edit.getAuthorNidForChanges())
                             + (opened.card() != null ? "; the card shows the new block with the edited mark" : "; open the document in an IKE Document card to see it")
-                            + ". Nothing is in git until the person commits it (Commit); Discard… withdraws it. The blocks after it "
+                            + ". " + keeping(opened, "withdraws it") + " The blocks after it "
                             + "have moved, so read their paths again before you edit by them."
                             + newBlock(opened, graph).map(block -> stated(opened.anchor(), block, Optional.empty(), text, v, edit)).orElse("");
                 });
@@ -611,23 +1184,27 @@ public final class DocumentGraphTools {
 
     // ── propose_block_delete ──────────────────────────────────────────────────
 
-    static AnthropicTool proposeBlockDelete(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool proposeBlockDelete(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("propose_block_delete",
                 "Propose removing one block of an IKE document: its lines leave the document as an uncommitted deletion under "
                         + "the Komet assistant's name — the same deletion the card's Delete block… makes for a person — so the card "
-                        + "shows the document without it, pending in the bar at the bottom of the card, and the person commits it in git (Commit) "
-                        + "or discards it (Discard…). Nothing reaches git until they commit; say so. Only blocks that hold "
+                        + "shows the document without it, pending." + WHERE_AND_HOW + " Only blocks that hold "
                         + "lines and no blocks can be deleted (paragraphs, list items, listings); a section is emptied block by "
                         + "block. Read the block first with read_block and tell the person what goes. Refused when another author's "
                         + "edit of the document is pending: theirs is settled first.",
                 obj("type", "object", "properties", obj(
                         "block", strProp("The block's path (§3.2) or a line it holds (L45), as read_document or read_block shows it."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of("block")),
                 input -> {
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
-                    ViewCalculator v = viewOf(view, c);
+                    Opened opened = open(c, input, pairing, journal);
+                    Optional<String> elsewhere = notOpenHere(opened, journal);
+                    if (elsewhere.isPresent()) {
+                        return elsewhere.get();
+                    }
+                    StampedDocumentCard at = opened.card() != null ? opened.card() : c;
+                    ViewCalculator v = viewOf(view, at);
                     DocumentOutline graph = new DocumentOutline(opened.document());
                     DocumentOutline.Node node = graph.find(str(input, "block"))
                             .orElseThrow(() -> new IllegalArgumentException("no block " + str(input, "block") + " in " + opened.name()));
@@ -635,12 +1212,10 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("§" + node.path() + " is a " + node.block().kind()
                                 + (node.blocks() > 0 ? " holding " + node.blocks() + " block(s); delete those first" : " with no lines of its own"));
                     }
-                    EditCoordinateRecord edit = assistantCoordinate(c);
+                    EditCoordinateRecord edit = assistantCoordinate(at);
                     OptionalLong pending = DocumentEditor.blockingAuthor(opened.anchor(), edit);
                     if (pending.isPresent()) {
-                        return "Not proposed: an edit of " + opened.name() + " by " + StampNames.name(v, pending.getAsLong())
-                                + " is pending in the card. A change is never made on top of a change nobody has settled: ask them to "
-                                + "commit it in git (Commit) or discard it (Discard…), then propose again.";
+                        return pendingRefusal(opened, v, pending.getAsLong());
                     }
                     KometActionResult result = KometActions.expect(KometConcept.DELETE_DOCUMENT_BLOCK)
                             .perform(DeleteDocumentBlock.input(node.block().nid()), v, edit);
@@ -650,28 +1225,28 @@ public final class DocumentGraphTools {
                     if (opened.card() != null) {
                         reopen(opened.card(), opened.anchor());
                     }
-                    return "Proposed for §" + node.path() + " of " + opened.name() + ": " + result.message()
+                    return "Proposed for §" + node.path() + " of " + opened.name() + ": " + did(result, opened.anchor())
                             + ". It is pending under " + StampNames.name(v, edit.getAuthorNidForChanges())
                             + (opened.card() != null ? "; the card shows the document without the block, with the edited badge" : "; open the document in an IKE Document card to see it")
-                            + ". Nothing is in git until the person commits it (Commit); Discard… brings the block back.";
+                            + ". " + keeping(opened, "brings the block back");
                 });
     }
 
     // ── propose_sentence_edit ─────────────────────────────────────────────────
 
-    static AnthropicTool proposeSentenceEdit(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing) {
+    static AnthropicTool proposeSentenceEdit(StampTools.CardLocator card, Supplier<ViewCalculator> view, Pairing pairing, Journal journal) {
         return new Tool("propose_sentence_edit",
                 "Propose new text for one sentence of an IKE document stored as semantic vertices (IKE-Network/ike-issues#1313): "
                         + "only the lines the sentence changes are rewritten — the sentence goes on a line of its own, a part of it "
                         + "on one line whose words survive keeps that line, and changed text breaks after a clause or comma — and "
-                        + "the sentence keeps its identity, with a new uncommitted version under the Komet assistant's name. Nothing "
-                        + "reaches git until the person commits; say so. Name the sentence by its exact current text, whitespace "
+                        + "the sentence keeps its identity, with a new uncommitted version under the Komet assistant's name."
+                        + WHERE_AND_HOW + " Name the sentence by its exact current text, whitespace "
                         + "collapsed, as read_block shows it. Refused when the new text would change the document's structure, or "
                         + "when another author's edit of the document is pending.",
                 obj("type", "object", "properties", obj(
                         "sentence", strProp("The sentence's current text, exactly, whitespace collapsed to single spaces."),
                         "text", strProp("The sentence's new text."),
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of("sentence", "text")),
                 input -> {
                     String current = str(input, "sentence");
@@ -680,8 +1255,13 @@ public final class DocumentGraphTools {
                         throw new IllegalArgumentException("sentence and text are both required");
                     }
                     StampedDocumentCard c = card.get();
-                    Opened opened = open(c, input, pairing);
-                    ViewCalculator v = viewOf(view, c);
+                    Opened opened = open(c, input, pairing, journal);
+                    Optional<String> elsewhere = notOpenHere(opened, journal);
+                    if (elsewhere.isPresent()) {
+                        return elsewhere.get();
+                    }
+                    StampedDocumentCard at = opened.card() != null ? opened.card() : c;
+                    ViewCalculator v = viewOf(view, at);
                     String wanted = design.knowledge.stamp.adoc.dialect.Segmenter.normalize(current);
                     List<GitDocumentMaterializer.StoredSentence> matches = opened.document().sentences().values().stream()
                             .flatMap(List::stream).filter(s -> s.text().equals(wanted)).toList();
@@ -693,11 +1273,10 @@ public final class DocumentGraphTools {
                     if (matches.size() > 1) {
                         throw new IllegalArgumentException(matches.size() + " sentences of " + opened.name() + " read so; propose a block edit");
                     }
-                    EditCoordinateRecord edit = assistantCoordinate(c);
+                    EditCoordinateRecord edit = assistantCoordinate(at);
                     OptionalLong pending = DocumentEditor.blockingAuthor(opened.anchor(), edit);
                     if (pending.isPresent()) {
-                        return "Not proposed: an edit of " + opened.name() + " by " + StampNames.name(v, pending.getAsLong())
-                                + " is pending in the card; it is committed in git or discarded first.";
+                        return pendingRefusal(opened, v, pending.getAsLong());
                     }
                     KometActionResult result = KometActions.expect(KometConcept.EDIT_DOCUMENT_SENTENCE)
                             .perform(EditDocumentSentence.input(matches.getFirst().nid(), text), v, edit);
@@ -707,8 +1286,8 @@ public final class DocumentGraphTools {
                     if (opened.card() != null) {
                         reopen(opened.card(), opened.anchor());
                     }
-                    return "Proposed for " + opened.name() + ": " + result.message() + ". It is pending under "
-                            + StampNames.name(v, edit.getAuthorNidForChanges()) + "; nothing is in git until the person commits it.";
+                    return "Proposed for " + opened.name() + ": " + did(result, opened.anchor()) + ". It is pending under "
+                            + StampNames.name(v, edit.getAuthorNidForChanges()) + ". " + keeping(opened, "withdraws it");
                 });
     }
 

@@ -70,8 +70,15 @@ public final class AnthropicClient {
     /** Default model id when none is configured: Claude Sonnet 4.6. */
     public static final String DEFAULT_MODEL = "claude-sonnet-4-6";
 
-    /** Default upper bound on tool-use iterations when none is configured. */
-    public static final int DEFAULT_MAX_TURNS = 16;
+    /**
+     * Default upper bound on tool-use iterations when none is configured. It was 16 until 2026-12-22,
+     * when requests in a demonstration ran into it and ended in one bare line; with
+     * {@link #reportAtLimit()} the limit is a pause with a report, so it can be as high as the lifts'.
+     */
+    public static final int DEFAULT_MAX_TURNS = 40;
+
+    /** With this many rounds left, and from then on, a reporting client tells the model how many are left. */
+    static final int ROUNDS_LEFT_NOTICE = 2;
 
     /** Logs transient-failure retries so a mid-burst recovery still leaves a trace. */
     private static final Logger LOG = LoggerFactory.getLogger(AnthropicClient.class);
@@ -104,6 +111,39 @@ public final class AnthropicClient {
     private final int maxTurns;
     /** The effort asked for, or {@code null} for the model's own default; see {@link #effort(String)}. */
     private String effort;
+    /** Whether the round limit ends in a report from the model; see {@link #reportAtLimit()}. */
+    private boolean reportAtLimit;
+    /** One round trip to the model; {@link #send} unless a test scripts it. */
+    private Exchange exchange = this::send;
+
+    /**
+     * One round trip to the model: the conversation so far goes out, and its next reply comes back.
+     * The tool-use loop is written against this, so a test runs the loop on scripted replies.
+     */
+    @FunctionalInterface
+    interface Exchange {
+
+        /**
+         * @param system   the system prompt
+         * @param tools    the tools offered
+         * @param messages the conversation so far, ending in a user turn
+         * @param turn     the zero-based round
+         * @param obs      the observer retries are reported to
+         * @return the model's reply
+         */
+        Response send(String system, List<AnthropicTool> tools, List<Map<String, Object>> messages, int turn, AskListener obs);
+    }
+
+    /**
+     * Runs the loop on replies a test scripts, in place of requests to the Messages API.
+     *
+     * @param scripted the round trip
+     * @return this client
+     */
+    AnthropicClient exchange(Exchange scripted) {
+        this.exchange = Objects.requireNonNull(scripted, "scripted");
+        return this;
+    }
 
     /** The effort levels, least to most thorough, as {@code output_config.effort} names them. */
     public static final List<String> EFFORT_LEVELS = List.of("low", "medium", "high", "xhigh", "max");
@@ -154,6 +194,72 @@ public final class AnthropicClient {
     public AnthropicClient effort(String level) {
         this.effort = level == null || level.isBlank() ? null : level;
         return this;
+    }
+
+    /**
+     * Has a request that reaches the round limit end with a report in place of a bare stop line: from
+     * {@link #ROUNDS_LEFT_NOTICE} rounds before the limit the model is told, with its tools' results,
+     * how many rounds are left; at the limit it is asked once more, and no tool it then calls is run,
+     * for what is done, what it proposed and what is left. Should it write nothing, the reply says what
+     * it called. For a conversation with a person, who can then send it on; a caller that reads a
+     * tool's output and not the reply (a lift) has no use for it.
+     *
+     * @return this client
+     */
+    public AnthropicClient reportAtLimit() {
+        this.reportAtLimit = true;
+        return this;
+    }
+
+    /**
+     * What a reporting client tells the model, after its tools' results, when few rounds are left.
+     *
+     * @param left the rounds left, at least 1
+     * @return the notice
+     */
+    static String roundsLeftNotice(int left) {
+        return "(From Komet, not from the person: this request has " + left + (left == 1 ? " round" : " rounds")
+                + " left before Komet stops it. Use " + (left == 1 ? "it" : "them") + " for what matters most to what was asked,"
+                + " and make every call you still need together, in one round.)";
+    }
+
+    /**
+     * What a reporting client asks of the model at the round limit.
+     *
+     * @param maxTurns the limit that was reached
+     * @return the request
+     */
+    static String reportRequest(int maxTurns) {
+        return "(From Komet, not from the person: this request has reached its limit of " + maxTurns
+                + " rounds, and no further tool call will be run. Reply now with a short report in plain sentences:"
+                + " what is done, what you proposed and where the person finds it, and what is left to do."
+                + " The person can then have you continue from there.)";
+    }
+
+    /**
+     * What stands in place of a report when the model wrote none at the limit: the limit, and how often
+     * each tool was called, so the person is never left with a bare stop.
+     *
+     * @param maxTurns the limit that was reached
+     * @param calls    how often each tool was called, in the order first called
+     * @param failed   how many calls came back as errors
+     * @return the reply
+     */
+    static String reportInItsPlace(int maxTurns, Map<String, Integer> calls, int failed) {
+        StringBuilder sb = new StringBuilder("Komet stopped this request at its limit of ").append(maxTurns)
+                .append(" rounds, and the assistant wrote no report.");
+        int total = calls.values().stream().mapToInt(Integer::intValue).sum();
+        if (total > 0) {
+            sb.append(" It made ").append(total).append(total == 1 ? " tool call: " : " tool calls: ");
+            List<String> each = new ArrayList<>();
+            calls.forEach((name, count) -> each.add("`" + name + "`" + (count == 1 ? "" : " " + count + " times")));
+            sb.append(String.join(", ", each)).append('.');
+            if (failed > 0) {
+                sb.append(failed == 1 ? " One call" : " " + failed + " calls").append(" came back as an error.");
+            }
+        }
+        return sb.append(" Whatever it proposed is waiting where proposals wait: on the card of an edited document,"
+                + " or in Unpublished changes. Ask it to continue, or ask what is left.").toString();
     }
 
     /**
@@ -326,6 +432,19 @@ public final class AnthropicClient {
 
         long start = System.nanoTime();
         int turn = 0;
+        // What was called, for the reply that stands in place of a report the model did not write.
+        Map<String, Integer> called = new LinkedHashMap<>();
+        int[] failed = {0};
+        AskListener tally = new AskListener() {
+            @Override
+            public void onToolResult(int round, String tool, long execMillis, boolean isError) {
+                called.merge(tool, 1, Integer::sum);
+                if (isError) {
+                    failed[0]++;
+                }
+            }
+        };
+        List<Map<String, Object>> lastResults = null;
         try {
             for (turn = 0; turn < maxTurns; turn++) {
                 if (Thread.currentThread().isInterrupted()) {
@@ -333,7 +452,7 @@ public final class AnthropicClient {
                 }
                 obs.onTurnStart(turn);
                 long sent = System.nanoTime();
-                Response resp = send(system, tools, messages, turn, obs);
+                Response resp = exchange.send(system, tools, messages, turn, obs);
                 obs.onTurnEnd(turn, millisSince(sent), AskListener.Usage.from(resp.usage()));
                 messages.add(Map.of("role", "assistant", "content", resp.content()));
 
@@ -341,22 +460,58 @@ public final class AnthropicClient {
                     obs.onDone(resp.stop_reason(), turn + 1, millisSince(start));
                     return textOf(resp.content());
                 }
-                List<Map<String, Object>> results = toolResults(resp.content(), byName, turn, obs);
+                List<Map<String, Object>> results = toolResults(resp.content(), byName, turn, both(obs, tally));
                 messages.add(Map.of("role", "user", "content", results));
+                lastResults = results;
                 if (stop.getAsBoolean()) {
                     obs.onDone("tool_complete", turn + 1, millisSince(start));
                     return textOf(resp.content());
                 }
                 if (turn + 1 < maxTurns) {
                     addSaid(results, said.get());
+                    int left = maxTurns - (turn + 1);
+                    if (reportAtLimit && left <= ROUNDS_LEFT_NOTICE) {
+                        results.add(Map.of("type", "text", "text", roundsLeftNotice(left)));
+                    }
                 }
             }
+            if (!reportAtLimit || lastResults == null) {
+                obs.onDone("max_turns", maxTurns, millisSince(start));
+                return "(stopped: tool-use loop exceeded " + maxTurns + " turns)";
+            }
+            // The limit is a pause, not a failure: the model says where the work stands, and calls nothing more.
+            // The tools stay in the request, so the cached prefix still matches; one it calls now is not run.
+            if (Thread.currentThread().isInterrupted()) {
+                throw new AnthropicException("Interrupted before the report at the round limit");
+            }
+            lastResults.add(Map.of("type", "text", "text", reportRequest(maxTurns)));
+            obs.onTurnStart(maxTurns);
+            long sent = System.nanoTime();
+            Response report = exchange.send(system, tools, messages, maxTurns, obs);
+            obs.onTurnEnd(maxTurns, millisSince(sent), AskListener.Usage.from(report.usage()));
             obs.onDone("max_turns", maxTurns, millisSince(start));
-            return "(stopped: tool-use loop exceeded " + maxTurns + " turns)";
+            String text = textOf(report.content());
+            return text.isBlank() ? reportInItsPlace(maxTurns, called, failed[0]) : text;
         } catch (RuntimeException e) {
             obs.onError(e, turn, millisSince(start));
             throw e;
         }
+    }
+
+    /** An observer that passes a tool's result to two observers, the caller's first. */
+    private static AskListener both(AskListener first, AskListener second) {
+        return new AskListener() {
+            @Override
+            public void onToolCall(int turn, String tool, Map<String, Object> input) {
+                first.onToolCall(turn, tool, input);
+            }
+
+            @Override
+            public void onToolResult(int turn, String tool, long execMillis, boolean isError) {
+                first.onToolResult(turn, tool, execMillis, isError);
+                second.onToolResult(turn, tool, execMillis, isError);
+            }
+        };
     }
 
     /**

@@ -92,6 +92,60 @@ class SystemPromptTest {
     }
 
     @Test
+    void theContractSaysWhichDocumentsAreEditedAndWhatKeepingAnEditIsCalled() throws IOException {
+        String core = resource("system-prompt-core.md");
+        assertTrue(core.contains("You edit the documents that are open in this journal, and no others."),
+                "an edit goes where the person sees it (KEC 2026-12-22)");
+        assertTrue(core.contains("Edits are proposals."), "every edit is the person's to keep or discard");
+        assertTrue(core.contains("Say Save where the card says Save."), "the assistant uses the card's own word");
+        assertTrue(core.contains("`open_document`") && core.contains("`propose_block_edits`"), "the two tools the rule needs are named");
+        int fewRounds = core.indexOf("## Working in few rounds");
+        assertTrue(fewRounds > 0 && fewRounds < core.indexOf("## Referencing concepts"), "the contract says how to do the same work in fewer rounds");
+        assertTrue(core.contains("`queries`") && core.contains("`ids`") && core.contains("`resolve_identifiers`"),
+                "and names what takes many items in one call");
+        String instructions = resource("system-prompt-instructions.md");
+        assertTrue(instructions.contains("Work in few rounds"), "the editable layer says it as well, so a person reading it knows");
+    }
+
+    @Test
+    void eachRequestSaysWhichDocumentsAreOpenInTheJournal() {
+        String open = "- `plans/site.adoc`: \"Site plan\"; in git, so its card has Save, Commit and Discard…\n"
+                + "- `Teaching case`; not in git, so its card has Save and Discard…, and no Commit\n";
+        String prompt = ClaudeCard.withOpenDocuments("contract", open);
+        assertTrue(prompt.startsWith("contract\n\n## Documents open in this journal\n\n" + open.strip() + "\n\nYou propose edits only to these"), prompt);
+        assertTrue(prompt.contains("You may read any other document the knowledge base contains."), prompt);
+        assertTrue(prompt.contains("change nothing: say which documents are open here, and ask whether to open the one named")
+                && prompt.contains("`open_document`"), prompt);
+        assertTrue(prompt.endsWith("Save where the card has no Commit."), prompt);
+        assertTrue(ClaudeCard.withOpenDocuments("contract", "No document is open on a card in this journal.")
+                .startsWith("contract\n\n## Documents open in this journal\n\nNo document is open on a card in this journal.\n\n"),
+                "that none is open is said too, so nothing is edited unseen");
+        assertEquals("contract", ClaudeCard.withOpenDocuments("contract", " "), "an assistant in no journal is told nothing");
+        assertEquals("contract", ClaudeCard.withOpenDocuments("contract", null));
+    }
+
+    @Test
+    void aRequestPausedAtItsLimitSaysSoAndTheLimitCanBeSetForARehearsal() {
+        assertEquals("Paused after 40 rounds, 3 min 12 s", ClaudeCard.pausedOutcome(40, "3 min 12 s"));
+        assertEquals("Continue with what is left.", ClaudeCard.CONTINUE_MESSAGE, "what the Continue button sends for the person");
+        String before = System.getProperty(ClaudeCard.ROUND_LIMIT_PROPERTY);
+        try {
+            System.clearProperty(ClaudeCard.ROUND_LIMIT_PROPERTY);
+            assertEquals(40, ClaudeCard.roundLimit(), "forty rounds unless a rehearsal sets another number");
+            System.setProperty(ClaudeCard.ROUND_LIMIT_PROPERTY, "6");
+            assertEquals(6, ClaudeCard.roundLimit());
+            System.setProperty(ClaudeCard.ROUND_LIMIT_PROPERTY, "1");
+            assertEquals(2, ClaudeCard.roundLimit(), "never fewer than two: one round of calls and the report");
+        } finally {
+            if (before == null) {
+                System.clearProperty(ClaudeCard.ROUND_LIMIT_PROPERTY);
+            } else {
+                System.setProperty(ClaudeCard.ROUND_LIMIT_PROPERTY, before);
+            }
+        }
+    }
+
+    @Test
     void assemblyPutsInstructionsFirstAndTheContractLast() {
         assertEquals("persona\n\ncontract",
                 ClaudeCard.assembleSystemPrompt("persona\n", "\ncontract"));

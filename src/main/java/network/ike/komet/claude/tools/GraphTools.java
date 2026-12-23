@@ -194,31 +194,75 @@ public final class GraphTools {
 
     private AnthropicTool concept() {
         return tool("concept",
-                "Resolve a concept by SCTID or UUID and return its fully specified name, "
-                        + "identifier, and immediate parents. Call this to confirm the exact "
-                        + "concept (and its code) before using it in an answer.",
-                idSchema(),
+                "Resolve concepts by SCTID or UUID: each one's fully specified name, identifier and "
+                        + "immediate parents. Pass ids to resolve several in ONE call, never one call "
+                        + "for each. Use it when you have a code and need the concept, or need a "
+                        + "concept's parents. A search hit already carries the knowledge base's own "
+                        + "name and identifier: do not call this on a hit only to confirm it.",
+                objectSchema(Map.of(
+                        "id", strProp("a concept's SCTID or UUID"),
+                        "ids", Map.of("type", "array", "items", Map.of("type", "string"),
+                                "description", "several concepts' SCTIDs or UUIDs, resolved in one call")),
+                        List.of()),
                 in -> {
                     ViewCalculator v = view();
                     if (v == null) {
                         return NO_VIEW;
                     }
-                    long nid = resolve(str(in, "id"), v);
-                    if (Nid.isNone(nid)) {
-                        return notFound(str(in, "id"));
+                    List<String> ids = several(in, "id", "ids");
+                    if (ids.isEmpty()) {
+                        return "No id provided: pass id, or ids for several concepts.";
                     }
-                    // Active-only grounding (#739): a retired concept is reported but NOT discovered
-                    // into the inventory, and the model is told not to ground to it.
-                    boolean active = isActive(v, toConceptNid(nid));
-                    if (active) {
-                        fireDiscovered(groundedOf(v, nid));
+                    StringBuilder all = new StringBuilder();
+                    for (String id : ids) {
+                        all.append(all.isEmpty() ? "" : "\n\n").append(conceptText(id, v));
                     }
-                    String retiredNote = active ? ""
-                            : "\n(INACTIVE — retired in this view; do not ground to this concept; "
-                              + "find an ACTIVE concept or propose a candidate)";
-                    return nameAndId(v, nid) + retiredNote + "\nParents:\n"
-                            + renderIds(v, v.parentsOf(nid).longStream().toArray(), DEFAULT_LIMIT);
+                    return all.toString();
                 });
+    }
+
+    /** One concept as the {@code concept} tool reports it: name, identifier, whether it is retired, parents. */
+    private String conceptText(String id, ViewCalculator v) {
+        long nid = resolve(id, v);
+        if (Nid.isNone(nid)) {
+            return notFound(id);
+        }
+        // Active-only grounding (#739): a retired concept is reported but NOT discovered
+        // into the inventory, and the model is told not to ground to it.
+        boolean active = isActive(v, toConceptNid(nid));
+        if (active) {
+            fireDiscovered(groundedOf(v, nid));
+        }
+        String retiredNote = active ? ""
+                : "\n(INACTIVE — retired in this view; do not ground to this concept; "
+                  + "find an ACTIVE concept or propose a candidate)";
+        return nameAndId(v, nid) + retiredNote + "\nParents:\n"
+                + renderIds(v, v.parentsOf(nid).longStream().toArray(), DEFAULT_LIMIT);
+    }
+
+    /**
+     * What a tool was asked for under a single-valued key, a list-valued key, or both: the texts in the
+     * order given, blanks and repeats left out, so one call can ask for many things.
+     *
+     * @param in   the tool's input
+     * @param one  the key of a single text
+     * @param many the key of a list of texts
+     * @return the texts asked for; empty when neither key has one
+     */
+    static List<String> several(Map<String, Object> in, String one, String many) {
+        java.util.LinkedHashSet<String> asked = new java.util.LinkedHashSet<>();
+        String single = str(in, one);
+        if (single != null && !single.isBlank()) {
+            asked.add(single.strip());
+        }
+        if (in.get(many) instanceof List<?> list) {
+            for (Object each : list) {
+                if (each != null && !String.valueOf(each).isBlank()) {
+                    asked.add(String.valueOf(each).strip());
+                }
+            }
+        }
+        return List.copyOf(asked);
     }
 
     private AnthropicTool children() {
@@ -1168,62 +1212,84 @@ public final class GraphTools {
 
     private AnthropicTool search() {
         return tool("search",
-                "Full-text search descriptions (Lucene). Returns the matching concepts and patterns "
-                        + "with identifiers. Use this to find a concept or a pattern when you don't have "
-                        + "its code.",
+                "Full-text search of descriptions (Lucene). Returns the matching active concepts and "
+                        + "patterns, each with the knowledge base's own fully qualified name and its "
+                        + "identifier, which you may use as they are returned. Use this to find a "
+                        + "concept or a pattern when you don't have its code. Pass queries to search "
+                        + "for several texts in ONE call, never one call for each: the matches come "
+                        + "back under each text.",
                 objectSchema(Map.of(
                         "query", strProp("the text to search for"),
-                        "limit", Map.of("type", "integer", "description", "max results (default 50)")),
-                        List.of("query")),
+                        "queries", Map.of("type", "array", "items", Map.of("type", "string"),
+                                "description", "several texts to search for, in one call"),
+                        "limit", Map.of("type", "integer", "description", "max results for each text (default 50 for one "
+                                + "text, " + SEVERAL_LIMIT + " for each of several)")),
+                        List.of()),
                 in -> {
                     ViewCalculator v = view();
                     if (v == null) {
                         return NO_VIEW;
                     }
-                    String query = str(in, "query");
-                    if (query == null || query.isBlank()) {
+                    List<String> queries = several(in, "query", "queries");
+                    if (queries.isEmpty()) {
                         return "No query provided.";
                     }
-                    int limit = intOr(in, "limit", DEFAULT_LIMIT);
-                    // In gRPC mode there is no local Lucene index — the data lives on the
-                    // remote service — so `new Searcher()` matches nothing and the tool
-                    // reports "No matches" for concepts Komet's own search panel can see.
-                    if (GrpcSearchService.isActive()) {
-                        return grpcSearch(query.trim(), Math.max(1, limit));
+                    if (queries.size() == 1) {
+                        return searchText(queries.getFirst(), Math.max(1, intOr(in, "limit", DEFAULT_LIMIT)), v);
                     }
-                    Searcher searcher = null;
-                    try {
-                        searcher = new Searcher();
-                        PrimitiveDataSearchResult[] results = searcher.search(query.trim(), Math.max(1, limit));
-                        LinkedHashSet<Long> seen = new LinkedHashSet<>();
-                        StringBuilder sb = new StringBuilder();
-                        for (PrimitiveDataSearchResult r : results) {
-                            // A full-text hit is a DESCRIPTION semantic (r.nid()); walk it up to the
-                            // concept it describes. Return (and de-duplicate by) the concept, never the
-                            // description, so the model grounds concepts — several matching descriptions
-                            // of one concept collapse to a single result.
-                            long conceptNid = toConceptNid(r.nid());
-                            // Active-only: never offer a retired concept as a grounding option (#739).
-                            if (conceptNid != 0 && isActive(v, conceptNid) && seen.add(conceptNid)) {
-                                sb.append("  - ").append(nameAndId(v, conceptNid)).append('\n');
-                            }
-                        }
-                        if (seen.isEmpty()) {
-                            return "No matches for: " + query;
-                        }
-                        return sb.append("[").append(seen.size()).append(" matches]").toString();
-                    } catch (Exception e) {
-                        return "Search error: " + e.getMessage();
-                    } finally {
-                        if (searcher != null) {
-                            try {
-                                searcher.close();
-                            } catch (Exception ignored) {
-                                // best-effort close of the Lucene reader
-                            }
-                        }
+                    int limit = Math.max(1, intOr(in, "limit", SEVERAL_LIMIT));
+                    StringBuilder all = new StringBuilder();
+                    for (String query : queries) {
+                        all.append(all.isEmpty() ? "" : "\n\n").append("Search \"").append(query).append("\":\n")
+                                .append(searchText(query, limit, v));
                     }
+                    return all.toString();
                 });
+    }
+
+    /** How many matches each text gets when one {@code search} call asks for several. */
+    static final int SEVERAL_LIMIT = 15;
+
+    /** The matches for one text, as the {@code search} tool reports them. */
+    private String searchText(String query, int limit, ViewCalculator v) {
+        // In gRPC mode there is no local Lucene index — the data lives on the
+        // remote service — so `new Searcher()` matches nothing and the tool
+        // reports "No matches" for concepts Komet's own search panel can see.
+        if (GrpcSearchService.isActive()) {
+            return grpcSearch(query.trim(), limit);
+        }
+        Searcher searcher = null;
+        try {
+            searcher = new Searcher();
+            PrimitiveDataSearchResult[] results = searcher.search(query.trim(), limit);
+            LinkedHashSet<Long> seen = new LinkedHashSet<>();
+            StringBuilder sb = new StringBuilder();
+            for (PrimitiveDataSearchResult r : results) {
+                // A full-text hit is a DESCRIPTION semantic (r.nid()); walk it up to the
+                // concept it describes. Return (and de-duplicate by) the concept, never the
+                // description, so the model grounds concepts — several matching descriptions
+                // of one concept collapse to a single result.
+                long conceptNid = toConceptNid(r.nid());
+                // Active-only: never offer a retired concept as a grounding option (#739).
+                if (conceptNid != 0 && isActive(v, conceptNid) && seen.add(conceptNid)) {
+                    sb.append("  - ").append(nameAndId(v, conceptNid)).append('\n');
+                }
+            }
+            if (seen.isEmpty()) {
+                return "No matches for: " + query;
+            }
+            return sb.append("[").append(seen.size()).append(" matches]").toString();
+        } catch (Exception e) {
+            return "Search error: " + e.getMessage();
+        } finally {
+            if (searcher != null) {
+                try {
+                    searcher.close();
+                } catch (Exception ignored) {
+                    // best-effort close of the Lucene reader
+                }
+            }
+        }
     }
 
     // ── Shared navigation tool (children/parents/ancestors/descendants) ──

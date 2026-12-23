@@ -44,6 +44,7 @@ public final class DocumentJournalTools {
     private final StampTools.CardLocator card;
     private final DocumentGraphTools.Pairing pairing;
     private final Supplier<UUID> journalTopic;
+    private final DocumentGraphTools.Journal journal;
 
     /**
      * @param card         locates the IKE Document card the tool defaults to
@@ -51,9 +52,21 @@ public final class DocumentJournalTools {
      * @param journalTopic the journal the assistant is in, which becomes the partner; may supply null
      */
     public DocumentJournalTools(StampTools.CardLocator card, DocumentGraphTools.Pairing pairing, Supplier<UUID> journalTopic) {
+        this(card, pairing, journalTopic, DocumentGraphTools.Journal.NONE);
+    }
+
+    /**
+     * @param card         locates the IKE Document card the tool defaults to
+     * @param pairing      the conversation's document, which the tool defaults to before the card's
+     * @param journalTopic the journal the assistant is in, which becomes the partner; may supply null
+     * @param journal      the documents open in that journal, among which a name is looked for first
+     */
+    public DocumentJournalTools(StampTools.CardLocator card, DocumentGraphTools.Pairing pairing, Supplier<UUID> journalTopic,
+            DocumentGraphTools.Journal journal) {
         this.card = card;
         this.pairing = pairing;
         this.journalTopic = journalTopic;
+        this.journal = journal;
     }
 
     /**
@@ -81,7 +94,7 @@ public final class DocumentJournalTools {
                         + "document tools act on it as before. Opening writes nothing, commits nothing and publishes "
                         + "nothing. list_windows says which documents are in journals of their own.",
                 obj("type", "object", "properties", obj(
-                        "document", strProp("The document's name or recorded path. Omit for the paired document, or the card's.")),
+                        "document", strProp("The document's name, title or recorded path. Omit for the paired document, or the one document open in this journal.")),
                         "required", List.of()),
                 input -> {
                     UUID topic = journalTopic.get();
@@ -89,7 +102,7 @@ public final class DocumentJournalTools {
                         throw new IllegalStateException("The assistant is not attached to a journal yet, so no journal "
                                 + "can become the document's partner. Nothing was opened.");
                     }
-                    DocumentGraphTools.Opened opened = DocumentGraphTools.open(card.get(), input, pairing);
+                    DocumentGraphTools.Opened opened = DocumentGraphTools.open(card.get(), input, pairing, journal);
                     String name = journalName(opened);
                     return ConceptProposalTools.onFxThread(() -> {
                         StampedDocumentCard showing = StampedDocumentCard.showingDocument(opened.anchor());
