@@ -20,6 +20,7 @@ import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.actions.KometActions;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -42,8 +43,6 @@ import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
@@ -138,7 +137,7 @@ class ConceptSetNamingIT {
     /** How many concept set specifications the store has with a version left. */
     private static int specifications() {
         AtomicInteger count = new AtomicInteger();
-        EntityService.get().forEachSemanticOfPattern(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), semantic -> {
+        EntityService.get().forEachSemanticOfPattern(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), semantic -> {
             if (!semantic.versions().isEmpty()) {
                 count.incrementAndGet();
             }
@@ -161,7 +160,7 @@ class ConceptSetNamingIT {
     @Test
     void aSetIsMadeFromItsNameAsOneUnpublishedChange() {
         String called = "Keys of a specification's properties (naming test)";
-        DiTreeEntity tree = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity tree = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertTrue(AddConceptSet.named(called, view).isEmpty(), "no concept is called that yet");
 
         KometActionInput input = AddConceptSet.input("  " + called + " ", tree);
@@ -196,13 +195,13 @@ class ConceptSetNamingIT {
                 "and is found by its name, whatever the case");
 
         // The set has a specification now, so it is edited and never made again.
-        KometActionResult again = add.perform(AddConceptSet.input(called, descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE)),
+        KometActionResult again = add.perform(AddConceptSet.input(called, descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE)),
                 view, edit);
         assertRefused(again);
         assertTrue(again.message().contains("already names a concept set"), again.message());
 
         // An edit joins the change that made the set.
-        DiTreeEntity second = descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE);
+        DiTreeEntity second = descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE);
         KometActionResult edited = KometActions.expect(KometConcept.EDIT_CONCEPT_SET_SPECIFICATION)
                 .perform(EditConceptSetSpecification.input(head.nid(), second), view, edit);
         assertTrue(edited.completed(), edited.message());
@@ -227,7 +226,7 @@ class ConceptSetNamingIT {
 
     @Test
     void whatIsNotASetToMakeIsRefusedWithNothingWritten() {
-        DiTreeEntity tree = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity tree = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         int before = specifications();
 
         // A tree whose root is not a specification's root.
@@ -242,20 +241,20 @@ class ConceptSetNamingIT {
         PublicId other = LocalConcepts.identity(taken, view);
         new BlockConcepts("A concept that is no set", view, ConceptFacade.make(edit.getAuthorNidForChanges()),
                 ConceptFacade.make(edit.getDefaultModuleNid()), ConceptFacade.make(edit.getDefaultPathNid()))
-                .concept(other, taken, List.of(), BlockConcepts.primitiveBelow(IkeConcept.HISTORY_PROFILE_VALUE));
+                .concept(other, taken, List.of(), BlockConcepts.primitiveBelow(KometConcept.HISTORY_PROFILE_VALUE));
         assertTrue(AddConceptSet.named(taken, view).isPresent(), "the name is a concept's");
 
         List<KometActionResult> refusals = List.of(
                 add.perform(AddConceptSet.input("   ", tree), view, edit),
                 add.perform(new KometActionInput(PublicIds.newRandom(), KometConcept.ADD_CONCEPT_SET,
-                        IkeConcept.CONCEPT_SET, Lists.immutable.of(tree)), view, edit),
+                        KometConcept.CONCEPT_SET, Lists.immutable.of(tree)), view, edit),
                 add.perform(new KometActionInput(PublicIds.newRandom(), KometConcept.ADD_CONCEPT_SET,
-                        IkeConcept.HISTORY_PROFILE_VALUE, Lists.immutable.of("Under another parent (naming test)", tree)),
+                        KometConcept.HISTORY_PROFILE_VALUE, Lists.immutable.of("Under another parent (naming test)", tree)),
                         view, edit),
                 add.perform(AddConceptSet.input("Not a specification (naming test)", notASpecification), view, edit),
                 add.perform(AddConceptSet.input(taken, tree), view, edit),
                 add.perform(new KometActionInput(PublicIds.newRandom(), KometConcept.ADD_CONCEPT_SET_NAME,
-                        IkeConcept.CONCEPT_SET, Lists.immutable.of("Another action's input (naming test)", tree)), view, edit));
+                        KometConcept.CONCEPT_SET, Lists.immutable.of("Another action's input (naming test)", tree)), view, edit));
 
         refusals.forEach(ConceptSetNamingIT::assertRefused);
         assertTrue(refusals.get(0).message().contains("takes two fields"), refusals.get(0).message());
@@ -277,7 +276,7 @@ class ConceptSetNamingIT {
     @Test
     void aFurtherNameIsAFurtherDescriptionAndPublishesWithASetThatIsNotYetPublished() {
         String called = "Reach of a history extension (naming test)";
-        assertTrue(add.perform(AddConceptSet.input(called, descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE)), view, edit)
+        assertTrue(add.perform(AddConceptSet.input(called, descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE)), view, edit)
                 .completed());
         long concept = set(called);
 
@@ -333,7 +332,7 @@ class ConceptSetNamingIT {
         assertTrue(beforeItIsASet.message().contains("names no set"), beforeItIsASet.message());
 
         assertTrue(KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION).perform(AddConceptSetSpecification
-                .input(sourced.nid(), descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)), view, edit).completed());
+                .input(sourced.nid(), descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)), view, edit).completed());
         assertFalse(ConceptSetSpecificationWrites.isConceptSet(sourced.nid(), view));
         KometActionResult named = name.perform(AddConceptSetName.input(sourced.nid(), "Sourced set (naming test)"), view, edit);
         assertTrue(named.completed(), named.message());

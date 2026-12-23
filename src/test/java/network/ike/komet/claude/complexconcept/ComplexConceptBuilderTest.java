@@ -15,13 +15,13 @@
  */
 package network.ike.komet.claude.complexconcept;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.entity.graph.VertexIdentityTable;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfSemantic;
 import network.ike.komet.claude.anf.model.AnfStatement;
@@ -78,7 +78,7 @@ class ComplexConceptBuilderTest {
 
     /** A prerequisite as an ANF statement: the condition as its topic, its fixed value as its result. */
     private static DiTreeEntity prerequisiteStatement(String topic, String lower, String upper, String unit) {
-        AnfExpressionBuilder statement = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder statement = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         AnfStatement.Context context = statement.context();
         statement.expression(context, AnfSemantic.TOPIC, concept(topic));
         statement.measure(statement.circumstance(), AnfSemantic.RESULT, new BigDecimal(lower),
@@ -92,11 +92,11 @@ class ComplexConceptBuilderTest {
         builder.definition(definition("Systolic blood pressure observation"));
         Expansion.Focused focused = builder.focusedExpansion(concept("Systolic blood pressure observation"));
         builder.prerequisite(focused, prerequisiteStatement("Seated position with feet flat on floor", "1", "1", "Presence"),
-                IkeConcept.PRECONDITION_ASSOCIATION);
+                KometConcept.PRECONDITION_ASSOCIATION);
         builder.prerequisite(focused, prerequisiteStatement("Seated duration", "5", null, "Minutes"),
-                IkeConcept.PRECONDITION_ASSOCIATION);
+                KometConcept.PRECONDITION_ASSOCIATION);
         builder.prerequisite(focused, prerequisiteStatement("Recent voiding", "1", "1", "Presence"),
-                IkeConcept.PRECONDITION_ASSOCIATION);
+                KometConcept.PRECONDITION_ASSOCIATION);
         return builder;
     }
 
@@ -104,7 +104,7 @@ class ComplexConceptBuilderTest {
     private static ComplexConceptBuilder perrla() {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         builder.definition(definition("Clinical assessment panel"));
-        Expansion.Uniform uniform = builder.uniformExpansion(IkeConcept.AND_CONJUNCTION, concept("Presence"));
+        Expansion.Uniform uniform = builder.uniformExpansion(KometConcept.AND_CONJUNCTION, concept("Presence"));
         for (String member : List.of("Pupil equality assessment", "Pupil roundness assessment",
                 "Light reactivity assessment", "Accommodation assessment")) {
             builder.member(uniform, concept(member));
@@ -125,7 +125,7 @@ class ComplexConceptBuilderTest {
         assertEquals(concept("Systolic blood pressure observation").nid(), focused.focus().orElseThrow().nid());
         assertEquals(3, focused.prerequisites().size());
         Prerequisite seatedDuration = focused.prerequisites().get(1);
-        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), seatedDuration.association().orElseThrow().nid());
+        assertEquals(KometConcept.PRECONDITION_ASSOCIATION.nid(), seatedDuration.association().orElseThrow().nid());
         AnfStatement.Root statement = seatedDuration.statement().orElseThrow().root();
         assertEquals(concept("Seated duration").nid(),
                 statement.context().orElseThrow().topic().orElseThrow().singleConcept().orElseThrow().nid());
@@ -142,7 +142,7 @@ class ComplexConceptBuilderTest {
         ComplexConceptBuilder builder = perrla();
         Expansion.Uniform uniform = (Expansion.Uniform) builder.root().expansion().orElseThrow();
         assertEquals(4, uniform.members().size());
-        assertEquals(IkeConcept.AND_CONJUNCTION.nid(), uniform.conjunction().orElseThrow().nid());
+        assertEquals(KometConcept.AND_CONJUNCTION.nid(), uniform.conjunction().orElseThrow().nid());
         assertEquals(concept("Presence").nid(), uniform.measurementDomain().orElseThrow().nid());
         assertTrue(uniform.unsafeDistributionPolicy().isEmpty());
         assertEquals(List.of(), builder.completeness());
@@ -153,14 +153,14 @@ class ComplexConceptBuilderTest {
     void aUniformOrExpansionLacksItsPolicyUntilItIsSet() {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         builder.definition(definition("Gastrointestinal symptom screening"));
-        Expansion.Uniform uniform = builder.uniformExpansion(IkeConcept.OR_CONJUNCTION, concept("Presence"));
+        Expansion.Uniform uniform = builder.uniformExpansion(KometConcept.OR_CONJUNCTION, concept("Presence"));
         for (String member : List.of("Nausea assessment", "Vomiting assessment", "Diarrhea assessment")) {
             builder.member(uniform, concept(member));
         }
         assertEquals(List.of("how the OR conjunction handles a non-absent value"), builder.completeness());
-        builder.setUnsafeDistributionPolicy(uniform, IkeConcept.REFUSE_EXPANSION);
+        builder.setUnsafeDistributionPolicy(uniform, KometConcept.REFUSE_EXPANSION);
         assertEquals(List.of(), builder.completeness());
-        assertEquals(IkeConcept.REFUSE_EXPANSION.nid(),
+        assertEquals(KometConcept.REFUSE_EXPANSION.nid(),
                 ((Expansion.Uniform) builder.root().expansion().orElseThrow()).unsafeDistributionPolicy().orElseThrow().nid());
     }
 
@@ -169,7 +169,7 @@ class ComplexConceptBuilderTest {
         ComplexConceptBuilder empty = new ComplexConceptBuilder();
         assertEquals(List.of("a definition", "an expansion, uniform or focused"), empty.completeness());
         ComplexConceptBuilder thin = new ComplexConceptBuilder();
-        Expansion.Uniform uniform = thin.uniformExpansion(IkeConcept.AND_CONJUNCTION, null);
+        Expansion.Uniform uniform = thin.uniformExpansion(KometConcept.AND_CONJUNCTION, null);
         thin.member(uniform, concept("Only one"));
         List<String> missing = thin.completeness();
         assertTrue(missing.contains("a definition"), missing.toString());
@@ -198,19 +198,19 @@ class ComplexConceptBuilderTest {
         ComplexConceptBuilder builder = perrla();
         Expansion.Uniform uniform = (Expansion.Uniform) builder.root().expansion().orElseThrow();
         ComplexConceptRefusal andPolicy = assertThrows(ComplexConceptRefusal.class,
-                () -> builder.setUnsafeDistributionPolicy(uniform, IkeConcept.REFUSE_EXPANSION));
+                () -> builder.setUnsafeDistributionPolicy(uniform, KometConcept.REFUSE_EXPANSION));
         assertTrue(andPolicy.getMessage().contains("Only an OR conjunction"), andPolicy.getMessage());
         assertThrows(ComplexConceptRefusal.class, () -> builder.setConjunction(uniform, concept("Not a conjunction")));
         assertThrows(ComplexConceptRefusal.class,
                 () -> new ComplexConceptBuilder().uniformExpansion(concept("Not a conjunction"), concept("Presence")));
 
-        builder.setConjunction(uniform, IkeConcept.OR_CONJUNCTION);
+        builder.setConjunction(uniform, KometConcept.OR_CONJUNCTION);
         ComplexConceptRefusal notAPolicy = assertThrows(ComplexConceptRefusal.class,
                 () -> builder.setUnsafeDistributionPolicy(uniform, concept("Guess")));
         assertTrue(notAPolicy.getMessage().contains("refuse expansion"), notAPolicy.getMessage());
-        builder.setUnsafeDistributionPolicy(uniform, IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE);
+        builder.setUnsafeDistributionPolicy(uniform, KometConcept.FLAG_AS_INDETERMINATE_POSITIVE);
         ComplexConceptRefusal backToAnd = assertThrows(ComplexConceptRefusal.class,
-                () -> builder.setConjunction(uniform, IkeConcept.AND_CONJUNCTION));
+                () -> builder.setConjunction(uniform, KometConcept.AND_CONJUNCTION));
         assertTrue(backToAnd.getMessage().contains("remove the policy"), backToAnd.getMessage());
     }
 
@@ -231,7 +231,7 @@ class ComplexConceptBuilderTest {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         Expansion.Focused focused = builder.focusedExpansion(concept("A focus"));
         ComplexConceptRefusal notAStatement = assertThrows(ComplexConceptRefusal.class,
-                () -> builder.prerequisite(focused, definition("Not a statement"), IkeConcept.PRECONDITION_ASSOCIATION));
+                () -> builder.prerequisite(focused, definition("Not a statement"), KometConcept.PRECONDITION_ASSOCIATION));
         assertTrue(notAStatement.getMessage().contains("well-formed ANF statement"), notAStatement.getMessage());
         ComplexConceptRefusal association = assertThrows(ComplexConceptRefusal.class,
                 () -> builder.prerequisite(focused, prerequisiteStatement("A condition", "1", "1", "Presence"), null));
@@ -254,8 +254,8 @@ class ComplexConceptBuilderTest {
         // and it reads back from the tree as written
         Expansion.Focused back = (Expansion.Focused) new ComplexConceptBuilder(builder.asDiTree()).root().expansion().orElseThrow();
         assertEquals(concept("Due to").nid(), back.prerequisites().getFirst().association().orElseThrow().nid());
-        builder.updateAssociation(cause, IkeConcept.PRECONDITION_ASSOCIATION);
-        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(),
+        builder.updateAssociation(cause, KometConcept.PRECONDITION_ASSOCIATION);
+        assertEquals(KometConcept.PRECONDITION_ASSOCIATION.nid(),
                 ((Expansion.Focused) builder.root().expansion().orElseThrow()).prerequisites().getFirst().association().orElseThrow().nid());
     }
 
@@ -301,8 +301,8 @@ class ComplexConceptBuilderTest {
         DiTreeEntity.Builder raw = DiTreeEntity.builder(tree);
         Expansion.Uniform uniform = (Expansion.Uniform) ComplexConceptExpression.from(tree).root().expansion().orElseThrow();
         EntityVertex vertex = raw.vertex(uniform.vertexIndex());
-        vertex.putUncommittedProperty(IkeConcept.UNSAFE_DISTRIBUTION_POLICY.nid(),
-                EntityProxy.Concept.make(IkeConcept.RETAIN_COMPOUND_CODE));
+        vertex.putUncommittedProperty(KometConcept.UNSAFE_DISTRIBUTION_POLICY.nid(),
+                EntityProxy.Concept.make(KometConcept.RETAIN_COMPOUND_CODE));
         vertex.commitProperties();
         assertBreaks(ComplexConceptBuilder.wellFormedness(raw.build()), "Only an OR conjunction");
     }

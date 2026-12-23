@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -30,8 +32,6 @@ import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.StampedWriter;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.ConceptSetMemberExport.Exported;
 import network.ike.komet.claude.conceptset.ConceptSetMemberExport.Source;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
@@ -130,11 +130,11 @@ class ConceptSetMemberExportIT {
         long set = concept(name);
         ConceptSetSpecificationBuilder builder = new ConceptSetSpecificationBuilder();
         builder.concept(builder.hierarchy(builder.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF),
-                IkeConcept.CONCEPT_SET);
+                KometConcept.CONCEPT_SET);
         DiTreeEntity tree = builder.asDiTree();
         StampedWriter writer = writer("The specification of " + name, State.ACTIVE);
         writer.semantic(ConceptSetSpecificationWrites.specificationId(PrimitiveData.publicId(set)),
-                IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), tree);
+                KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), tree);
         if (specificationPublished) {
             writer.commit();
         }

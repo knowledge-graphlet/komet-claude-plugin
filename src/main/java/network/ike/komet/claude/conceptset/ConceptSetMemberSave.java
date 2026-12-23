@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.time.DateTimeUtil;
@@ -43,7 +44,6 @@ import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationResult;
@@ -220,7 +220,7 @@ public final class ConceptSetMemberSave {
                     + " would not know which to update.");
         }
         if (patterns.isEmpty()) {
-            if (!PrimitiveData.get().hasPublicId(IkeConcept.SET_MEMBERSHIP.publicId())) {
+            if (!PrimitiveData.get().hasPublicId(KometConcept.SET_MEMBERSHIP.publicId())) {
                 return refused(set, "This knowledge base was made before the starter set had Set membership,"
                         + " the purpose of an enumerated set's pattern.");
             }
@@ -322,7 +322,7 @@ public final class ConceptSetMemberSave {
             PublicId patternId = plan.pattern() == 0 ? patternId(setId) : PrimitiveData.publicId(plan.pattern());
             if (plan.pattern() == 0) {
                 writer.pattern(patternId, patternName(name), EntityProxy.Concept.make(name, setId),
-                        IkeConcept.SET_MEMBERSHIP);
+                        KometConcept.SET_MEMBERSHIP);
             }
             long patternNid = PrimitiveData.nid(patternId);
             writer.comment(workedOutFromId(patternId),
@@ -517,7 +517,7 @@ public final class ConceptSetMemberSave {
     }
 
     private static boolean isMembership(PatternEntityVersion pattern) {
-        return hasPurpose(pattern, IkeConcept.SET_MEMBERSHIP) || hasPurpose(pattern, IkeConcept.MEMBERSHIP_SEMANTIC);
+        return hasPurpose(pattern, KometConcept.SET_MEMBERSHIP) || hasPurpose(pattern, KometConcept.MEMBERSHIP_SEMANTIC);
     }
 
     /** A purpose the knowledge base does not have, as one made before the starter set had it, is no pattern's. */

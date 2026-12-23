@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.complexconcept;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfSemantic;
 import network.ike.komet.claude.block.BlockLines;
@@ -431,11 +431,11 @@ public final class ComplexConceptText {
                 Expansion.Focused expansion = builder.focusedExpansion(facade.apply(focused.focus()));
                 for (Prerequisite prerequisite : focused.prerequisites()) {
                     builder.prerequisite(expansion, statement(prerequisite, facade),
-                            prerequisite.relation().map(facade).orElse(IkeConcept.PRECONDITION_ASSOCIATION));
+                            prerequisite.relation().map(facade).orElse(KometConcept.PRECONDITION_ASSOCIATION));
                 }
             }
             case Uniform uniform -> {
-                ConceptFacade conjunction = "or".equals(uniform.conjunction()) ? IkeConcept.OR_CONJUNCTION : IkeConcept.AND_CONJUNCTION;
+                ConceptFacade conjunction = "or".equals(uniform.conjunction()) ? KometConcept.OR_CONJUNCTION : KometConcept.AND_CONJUNCTION;
                 Expansion.Uniform expansion = builder.uniformExpansion(conjunction,
                         uniform.domain().map(facade).orElse(null));
                 for (Ref member : uniform.members()) {
@@ -449,7 +449,7 @@ public final class ComplexConceptText {
 
     /** A prerequisite as an ANF statement: the condition as its topic, its fixed value as the performance's result. */
     static DiTreeEntity statement(Prerequisite prerequisite, Function<Ref, ConceptFacade> facade) {
-        AnfExpressionBuilder statement = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder statement = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         statement.expression(statement.context(), AnfSemantic.TOPIC, facade.apply(prerequisite.topic()));
         if (prerequisite.value().isPresent()) {
             Tokens.Interval value = prerequisite.value().get();
@@ -464,9 +464,9 @@ public final class ComplexConceptText {
 
     static ConceptFacade policy(String word) {
         return switch (word) {
-            case "flag" -> IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE;
-            case "retain" -> IkeConcept.RETAIN_COMPOUND_CODE;
-            default -> IkeConcept.REFUSE_EXPANSION;
+            case "flag" -> KometConcept.FLAG_AS_INDETERMINATE_POSITIVE;
+            case "retain" -> KometConcept.RETAIN_COMPOUND_CODE;
+            default -> KometConcept.REFUSE_EXPANSION;
         };
     }
 
@@ -578,22 +578,22 @@ public final class ComplexConceptText {
                         Optional<Ref> unit = result.flatMap(network.ike.komet.claude.anf.model.AnfStatement.Attribute.Measure::unit).map(ref);
                         // the precondition association is the one a block leaves unsaid; any other is a relation it names
                         Optional<Ref> relation = prerequisite.association()
-                                .filter(association -> association.nid() != IkeConcept.PRECONDITION_ASSOCIATION.nid()).map(ref);
+                                .filter(association -> association.nid() != KometConcept.PRECONDITION_ASSOCIATION.nid()).map(ref);
                         prerequisites.add(new Prerequisite(topic.get(), value, unit, relation, 0));
                     });
                 }
                 yield new Focused(focus, List.copyOf(prerequisites));
             }
             case Expansion.Uniform uniform -> {
-                String conjunction = uniform.conjunction().map(c -> c.nid() == IkeConcept.OR_CONJUNCTION.nid() ? "or" : "and").orElse("and");
+                String conjunction = uniform.conjunction().map(c -> c.nid() == KometConcept.OR_CONJUNCTION.nid() ? "or" : "and").orElse("and");
                 Optional<Ref> domain = uniform.measurementDomain().map(ref);
                 List<Ref> members = new ArrayList<>();
                 for (network.ike.komet.claude.complexconcept.model.ComplexConcept.Member member : uniform.members()) {
                     member.phenomenon().map(ref).ifPresent(members::add);
                 }
                 Optional<String> unsafe = uniform.unsafeDistributionPolicy().map(policy ->
-                        policy.nid() == IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE.nid() ? "flag"
-                                : policy.nid() == IkeConcept.RETAIN_COMPOUND_CODE.nid() ? "retain" : "refuse");
+                        policy.nid() == KometConcept.FLAG_AS_INDETERMINATE_POSITIVE.nid() ? "flag"
+                                : policy.nid() == KometConcept.RETAIN_COMPOUND_CODE.nid() ? "retain" : "refuse");
                 yield new Uniform(conjunction, domain, List.copyOf(members), unsafe);
             }
         });

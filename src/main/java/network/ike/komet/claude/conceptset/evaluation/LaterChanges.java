@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.service.PrimitiveDataService;
 import dev.ikm.tinkar.common.util.broadcast.CommitBroadcaster;
@@ -31,8 +33,6 @@ import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 
 import java.util.List;
 import java.util.Map;
@@ -214,7 +214,7 @@ public final class LaterChanges {
                 case PatternEntity<?> pattern -> isMembership(pattern);
                 // a specification, a membership, or a semantic about a membership pattern: its
                 // names, the dialects of those names, and the comment on it
-                case SemanticEntity<?> semantic -> semantic.patternNid() == IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()
+                case SemanticEntity<?> semantic -> semantic.patternNid() == KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()
                         || EntityHandle.get(semantic.patternNid()).orNull() instanceof PatternEntity<?> of && isMembership(of)
                         || aboutMembership(semantic.referencedComponentNid());
                 case null, default -> false;
@@ -251,8 +251,8 @@ public final class LaterChanges {
             return false;
         }
         long purpose = ((PatternEntityVersion) pattern.versions().getLast()).semanticPurposeNid();
-        return has(IkeConcept.SET_MEMBERSHIP) && purpose == IkeConcept.SET_MEMBERSHIP.nid()
-                || has(IkeConcept.MEMBERSHIP_SEMANTIC) && purpose == IkeConcept.MEMBERSHIP_SEMANTIC.nid();
+        return has(KometConcept.SET_MEMBERSHIP) && purpose == KometConcept.SET_MEMBERSHIP.nid()
+                || has(KometConcept.MEMBERSHIP_SEMANTIC) && purpose == KometConcept.MEMBERSHIP_SEMANTIC.nid();
     }
 
     /** A purpose the knowledge base does not have, as one made before the starter set had it, is no pattern's. */

@@ -15,13 +15,13 @@
  */
 package network.ike.komet.claude.complexconcept.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfStatement;
 import network.ike.komet.claude.complexconcept.model.ComplexConcept.Definition;
@@ -68,10 +68,10 @@ import java.util.function.Supplier;
  */
 public final class ComplexConceptBuilder {
 
-    private static final List<ConceptFacade> CONJUNCTIONS = List.of(IkeConcept.AND_CONJUNCTION, IkeConcept.OR_CONJUNCTION);
+    private static final List<ConceptFacade> CONJUNCTIONS = List.of(KometConcept.AND_CONJUNCTION, KometConcept.OR_CONJUNCTION);
 
     private static final List<ConceptFacade> UNSAFE_DISTRIBUTION_POLICIES = List.of(
-            IkeConcept.REFUSE_EXPANSION, IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE, IkeConcept.RETAIN_COMPOUND_CODE);
+            KometConcept.REFUSE_EXPANSION, KometConcept.FLAG_AS_INDETERMINATE_POSITIVE, KometConcept.RETAIN_COMPOUND_CODE);
 
     private DiTreeEntity.Builder builder;
     private ComplexConceptExpression expression;
@@ -148,7 +148,7 @@ public final class ComplexConceptBuilder {
         checkLogicalExpression(expressionTree);
         admit(root(), ComplexConceptSemantic.DEFINITION);
         EntityVertex vertex = newVertex(ComplexConceptSemantic.DEFINITION);
-        vertex.putUncommittedProperty(IkeConcept.DEFINITION_EXPRESSION.nid(), expressionTree);
+        vertex.putUncommittedProperty(KometConcept.DEFINITION_EXPRESSION.nid(), expressionTree);
         vertex.commitProperties();
         attach(vertex, root());
         return new ComplexConceptAdaptor.DefinitionAdaptor(expression, vertex.vertexIndex());
@@ -168,9 +168,9 @@ public final class ComplexConceptBuilder {
         checkNoExpansion();
         admit(root(), ComplexConceptSemantic.UNIFORM_EXPANSION);
         EntityVertex vertex = newVertex(ComplexConceptSemantic.UNIFORM_EXPANSION);
-        vertex.putUncommittedProperty(IkeConcept.EXPANSION_CONJUNCTION.nid(), EntityProxy.Concept.make(conjunction));
+        vertex.putUncommittedProperty(KometConcept.EXPANSION_CONJUNCTION.nid(), EntityProxy.Concept.make(conjunction));
         if (measurementDomain != null) {
-            vertex.putUncommittedProperty(IkeConcept.MEASUREMENT_DOMAIN.nid(), EntityProxy.Concept.make(measurementDomain));
+            vertex.putUncommittedProperty(KometConcept.MEASUREMENT_DOMAIN.nid(), EntityProxy.Concept.make(measurementDomain));
         }
         vertex.commitProperties();
         attach(vertex, root());
@@ -189,7 +189,7 @@ public final class ComplexConceptBuilder {
         checkNoExpansion();
         admit(root(), ComplexConceptSemantic.FOCUSED_EXPANSION);
         EntityVertex vertex = newVertex(ComplexConceptSemantic.FOCUSED_EXPANSION);
-        vertex.putUncommittedProperty(IkeConcept.FOCUS_PHENOMENON.nid(), EntityProxy.Concept.make(focus));
+        vertex.putUncommittedProperty(KometConcept.FOCUS_PHENOMENON.nid(), EntityProxy.Concept.make(focus));
         vertex.commitProperties();
         attach(vertex, root());
         return new ComplexConceptAdaptor.FocusedExpansionAdaptor(expression, vertex.vertexIndex());
@@ -231,8 +231,8 @@ public final class ComplexConceptBuilder {
         checkAssociation(association);
         admit(focused, ComplexConceptSemantic.PREREQUISITE);
         EntityVertex vertex = newVertex(ComplexConceptSemantic.PREREQUISITE);
-        vertex.putUncommittedProperty(IkeConcept.PREREQUISITE_STATEMENT.nid(), statementTree);
-        vertex.putUncommittedProperty(IkeConcept.PREREQUISITE_ASSOCIATION.nid(), EntityProxy.Concept.make(association));
+        vertex.putUncommittedProperty(KometConcept.PREREQUISITE_STATEMENT.nid(), statementTree);
+        vertex.putUncommittedProperty(KometConcept.PREREQUISITE_ASSOCIATION.nid(), EntityProxy.Concept.make(association));
         vertex.commitProperties();
         attach(vertex, focused);
         return new ComplexConceptAdaptor.PrerequisiteAdaptor(expression, vertex.vertexIndex());
@@ -251,7 +251,7 @@ public final class ComplexConceptBuilder {
     public void spliceDefinition(Definition definition, DiTreeEntity expressionTree) {
         checkLogicalExpression(expressionTree);
         EntityVertex vertex = own(definition);
-        vertex.putUncommittedProperty(IkeConcept.DEFINITION_EXPRESSION.nid(), expressionTree);
+        vertex.putUncommittedProperty(KometConcept.DEFINITION_EXPRESSION.nid(), expressionTree);
         vertex.commitProperties();
     }
 
@@ -265,12 +265,12 @@ public final class ComplexConceptBuilder {
      */
     public void setConjunction(Expansion.Uniform uniform, ConceptFacade conjunction) {
         checkConjunction(conjunction);
-        if (conjunction.nid() == IkeConcept.AND_CONJUNCTION.nid() && uniform.unsafeDistributionPolicy().isPresent()) {
+        if (conjunction.nid() == KometConcept.AND_CONJUNCTION.nid() && uniform.unsafeDistributionPolicy().isPresent()) {
             throw new ComplexConceptRefusal("An AND conjunction distributes every value safely and has no unsafe"
                     + " distribution policy; remove the policy before changing the conjunction to AND");
         }
         EntityVertex vertex = own(uniform);
-        vertex.putUncommittedProperty(IkeConcept.EXPANSION_CONJUNCTION.nid(), EntityProxy.Concept.make(conjunction));
+        vertex.putUncommittedProperty(KometConcept.EXPANSION_CONJUNCTION.nid(), EntityProxy.Concept.make(conjunction));
         vertex.commitProperties();
     }
 
@@ -283,7 +283,7 @@ public final class ComplexConceptBuilder {
     public void setMeasurementDomain(Expansion.Uniform uniform, ConceptFacade measurementDomain) {
         Objects.requireNonNull(measurementDomain, "measurementDomain");
         EntityVertex vertex = own(uniform);
-        vertex.putUncommittedProperty(IkeConcept.MEASUREMENT_DOMAIN.nid(), EntityProxy.Concept.make(measurementDomain));
+        vertex.putUncommittedProperty(KometConcept.MEASUREMENT_DOMAIN.nid(), EntityProxy.Concept.make(measurementDomain));
         vertex.commitProperties();
     }
 
@@ -297,7 +297,7 @@ public final class ComplexConceptBuilder {
     public void setUnsafeDistributionPolicy(Expansion.Uniform uniform, ConceptFacade policy) {
         checkPolicy(uniform.conjunction().orElse(null), policy);
         EntityVertex vertex = own(uniform);
-        vertex.putUncommittedProperty(IkeConcept.UNSAFE_DISTRIBUTION_POLICY.nid(), EntityProxy.Concept.make(policy));
+        vertex.putUncommittedProperty(KometConcept.UNSAFE_DISTRIBUTION_POLICY.nid(), EntityProxy.Concept.make(policy));
         vertex.commitProperties();
     }
 
@@ -310,7 +310,7 @@ public final class ComplexConceptBuilder {
     public void setFocus(Expansion.Focused focused, ConceptFacade focus) {
         Objects.requireNonNull(focus, "focus");
         EntityVertex vertex = own(focused);
-        vertex.putUncommittedProperty(IkeConcept.FOCUS_PHENOMENON.nid(), EntityProxy.Concept.make(focus));
+        vertex.putUncommittedProperty(KometConcept.FOCUS_PHENOMENON.nid(), EntityProxy.Concept.make(focus));
         vertex.commitProperties();
     }
 
@@ -341,7 +341,7 @@ public final class ComplexConceptBuilder {
     public void spliceStatement(Prerequisite prerequisite, DiTreeEntity statementTree) {
         checkStatement(statementTree);
         EntityVertex vertex = own(prerequisite);
-        vertex.putUncommittedProperty(IkeConcept.PREREQUISITE_STATEMENT.nid(), statementTree);
+        vertex.putUncommittedProperty(KometConcept.PREREQUISITE_STATEMENT.nid(), statementTree);
         vertex.commitProperties();
     }
 
@@ -356,7 +356,7 @@ public final class ComplexConceptBuilder {
     public void updateAssociation(Prerequisite prerequisite, ConceptFacade association) {
         checkAssociation(association);
         EntityVertex vertex = own(prerequisite);
-        vertex.putUncommittedProperty(IkeConcept.PREREQUISITE_ASSOCIATION.nid(), EntityProxy.Concept.make(association));
+        vertex.putUncommittedProperty(KometConcept.PREREQUISITE_ASSOCIATION.nid(), EntityProxy.Concept.make(association));
         vertex.commitProperties();
     }
 
@@ -406,7 +406,7 @@ public final class ComplexConceptBuilder {
                 if (uniform.members().size() < 2) {
                     missing.add("at least two members");
                 }
-                boolean or = uniform.conjunction().map(c -> c.nid() == IkeConcept.OR_CONJUNCTION.nid()).orElse(false);
+                boolean or = uniform.conjunction().map(c -> c.nid() == KometConcept.OR_CONJUNCTION.nid()).orElse(false);
                 if (or && uniform.unsafeDistributionPolicy().isEmpty()) {
                     missing.add("how the OR conjunction handles a non-absent value");
                 }
@@ -606,7 +606,7 @@ public final class ComplexConceptBuilder {
     }
 
     private static void checkPolicy(ConceptFacade conjunction, ConceptFacade policy) {
-        if (conjunction == null || conjunction.nid() != IkeConcept.OR_CONJUNCTION.nid()) {
+        if (conjunction == null || conjunction.nid() != KometConcept.OR_CONJUNCTION.nid()) {
             throw new ComplexConceptRefusal("Only an OR conjunction has an unsafe distribution policy: an AND"
                     + " conjunction distributes every value safely");
         }

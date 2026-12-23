@@ -21,9 +21,9 @@ import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.klfields.KlDiTreeEditorFieldFactory;
 import dev.ikm.komet.layout.InlineEditSaver;
 import dev.ikm.komet.layout.version.field.KlField;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
-import network.ike.foundation.ike.bindings.IkePattern;
 
 /**
  * Makes the editor of a concept set specification's tree wherever its semantic is shown
@@ -39,7 +39,7 @@ public final class ConceptSetSpecificationFieldFactory implements KlDiTreeEditor
 
     @Override
     public boolean editsPattern(long patternNid, ViewCalculator viewCalculator) {
-        return patternNid == IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid();
+        return patternNid == KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid();
     }
 
     @Override

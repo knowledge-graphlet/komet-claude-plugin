@@ -19,11 +19,11 @@ import network.ike.komet.document.DocumentEditor;
 import network.ike.komet.document.DocumentOutline;
 import network.ike.komet.document.GitDocumentMaterializer;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -146,7 +146,7 @@ class DocumentGraphToolsIT {
 
         assertTrue(proposed.startsWith("Proposed for §" + path), proposed);
         assertTrue(proposed.contains("Nothing is in git until the person commits it"), proposed);
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the edit is the assistant's");
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the edit is the assistant's");
         String after = call("read_block", Map.of("document", name, "block", path));
         assertTrue(after.contains("The sibling's local-origin model"), after);
         assertTrue(after.contains("uncommitted, ") && after.contains("✎"), "the edited line reads as uncommitted: " + after);

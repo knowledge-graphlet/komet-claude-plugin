@@ -16,12 +16,12 @@
 package network.ike.komet.claude.rules;
 
 import dev.ikm.komet.framework.rulebase.RuleSource;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.coordinate.Coordinates;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.rules.StoredRules.Result;
 import network.ike.komet.document.LocalConcepts;
 import org.junit.jupiter.api.AfterAll;
@@ -78,8 +78,8 @@ class StoredRulesWithoutTheRuleModelIT {
         assertEquals(java.util.Optional.empty(), stored.keptText(id));
 
         assertFalse(PrimitiveData.get().hasPublicId(PublicIds.of(id)), "no concept was written");
-        assertFalse(PrimitiveData.get().hasPublicId(IkePattern.RULE_SOURCE_PATTERN.publicId()),
+        assertFalse(PrimitiveData.get().hasPublicId(KometPattern.RULE_SOURCE_PATTERN.publicId()),
                 "and asking did not make the knowledge base hold an identity for the pattern");
-        assertFalse(PrimitiveData.get().hasPublicId(IkeConcept.KOMET_RULE_SET.publicId()));
+        assertFalse(PrimitiveData.get().hasPublicId(KometConcept.KOMET_RULE_SET.publicId()));
     }
 }

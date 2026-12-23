@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.coordinate.logic.PremiseType;
 import dev.ikm.tinkar.coordinate.navigation.calculator.ConceptBitSet;
 import dev.ikm.tinkar.coordinate.navigation.calculator.NavigationHierarchy;
@@ -34,7 +35,6 @@ import dev.ikm.tinkar.entity.StampEntity;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationExpression;
@@ -284,8 +284,8 @@ public final class ConceptSetSpecificationEvaluator {
             return referenceSetOfPattern.computeIfAbsent(patternNid, nid -> {
                 Latest<PatternEntityVersion> pattern = view.latestPatternEntityVersion(nid);
                 if (pattern.isPresent()
-                        && (pattern.get().semanticPurposeNid() == IkeConcept.SET_MEMBERSHIP.nid()
-                        || pattern.get().semanticPurposeNid() == IkeConcept.MEMBERSHIP_SEMANTIC.nid())) {
+                        && (pattern.get().semanticPurposeNid() == KometConcept.SET_MEMBERSHIP.nid()
+                        || pattern.get().semanticPurposeNid() == KometConcept.MEMBERSHIP_SEMANTIC.nid())) {
                     return OptionalLong.of(pattern.get().semanticMeaningNid());
                 }
                 return OptionalLong.empty();
@@ -696,7 +696,7 @@ public final class ConceptSetSpecificationEvaluator {
             }
             if (stated instanceof String || stated instanceof Boolean) {
                 // Text and true or false compare by equal to only; the builder refuses another comparison.
-                return comparison.nid() == IkeConcept.EQUAL_TO.nid() && stated.equals(asked);
+                return comparison.nid() == KometConcept.EQUAL_TO.nid() && stated.equals(asked);
             }
             return false;
         }
@@ -704,15 +704,15 @@ public final class ConceptSetSpecificationEvaluator {
         /** Whether a comparison is true, given how what was found compares with what was asked for. */
         private static boolean isTrue(int order, ConceptFacade comparison) {
             long nid = comparison.nid();
-            if (nid == IkeConcept.EQUAL_TO.nid()) {
+            if (nid == KometConcept.EQUAL_TO.nid()) {
                 return order == 0;
-            } else if (nid == IkeConcept.LESS_THAN.nid()) {
+            } else if (nid == KometConcept.LESS_THAN.nid()) {
                 return order < 0;
-            } else if (nid == IkeConcept.LESS_THAN_OR_EQUAL_TO.nid()) {
+            } else if (nid == KometConcept.LESS_THAN_OR_EQUAL_TO.nid()) {
                 return order <= 0;
-            } else if (nid == IkeConcept.GREATER_THAN.nid()) {
+            } else if (nid == KometConcept.GREATER_THAN.nid()) {
                 return order > 0;
-            } else if (nid == IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid()) {
+            } else if (nid == KometConcept.GREATER_THAN_OR_EQUAL_TO.nid()) {
                 return order >= 0;
             }
             throw new ConceptSetSpecificationRefusal(comparison.description() + " is not a comparison an expression"

@@ -21,6 +21,8 @@ import network.ike.komet.document.StructuredBlockKind;
 import network.ike.komet.document.StructuredBlocks;
 
 import design.knowledge.stamp.adoc.dialect.Block;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
@@ -32,8 +34,6 @@ import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.SemanticRecord;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.Transaction;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.document.GitDocumentMaterializer.StoredBlock;
 import network.ike.komet.document.GitDocumentMaterializer.StoredDocument;
@@ -67,7 +67,7 @@ class StructuredBlockWritesIT {
 
     private static final File PB_STARTER_DATA = new File("target/data/ike-starter-set-reasoned-pb.zip");
     /** A unit the starter set holds, by its UUID, so the statement's result resolves. */
-    private static final String UNIT = IkeConcept.PERFORMANCE_CIRCUMSTANCE.publicId().asUuidArray()[0].toString();
+    private static final String UNIT = KometConcept.PERFORMANCE_CIRCUMSTANCE.publicId().asUuidArray()[0].toString();
     private static final String DOCUMENT = """
             :topic-id: writes-%s
             = Writes
@@ -219,12 +219,12 @@ class StructuredBlockWritesIT {
     }
 
     private static List<Long> statements(long block) {
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid())
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid())
                 .toList().stream().map(s -> s.nid()).toList();
     }
 
     private static List<Long> specifications(long concept) {
-        return EntityService.get().semanticsForComponentOfPattern(concept, IkePattern.COMPLEX_CONCEPT_PATTERN.nid())
+        return EntityService.get().semanticsForComponentOfPattern(concept, KometPattern.COMPLEX_CONCEPT_PATTERN.nid())
                 .toList().stream().map(s -> s.nid()).toList();
     }
 

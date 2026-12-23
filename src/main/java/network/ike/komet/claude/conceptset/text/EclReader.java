@@ -15,10 +15,10 @@
  */
 package network.ike.komet.claude.conceptset.text;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationRefusal;
@@ -562,9 +562,9 @@ public final class EclReader {
             pos++;
             int suffixAt = pos;
             profile = switch (word().toLowerCase(Locale.ROOT)) {
-                case "min" -> IkeConcept.MINIMUM_HISTORY_PROFILE;
-                case "mod" -> IkeConcept.MODERATE_HISTORY_PROFILE;
-                case "max" -> IkeConcept.MAXIMUM_HISTORY_PROFILE;
+                case "min" -> KometConcept.MINIMUM_HISTORY_PROFILE;
+                case "mod" -> KometConcept.MODERATE_HISTORY_PROFILE;
+                case "max" -> KometConcept.MAXIMUM_HISTORY_PROFILE;
                 default -> throw fail("A history profile is MIN, MOD or MAX", suffixAt);
             };
         }
@@ -745,7 +745,7 @@ public final class EclReader {
         ConceptFacade comparison;
         if (not) {
             pos += 2;
-            comparison = IkeConcept.EQUAL_TO;
+            comparison = KometConcept.EQUAL_TO;
         } else {
             comparison = comparison();
         }
@@ -765,7 +765,7 @@ public final class EclReader {
         } else if (truthAhead()) {
             literal = word().toLowerCase(Locale.ROOT).equals("true") != not;
         } else {
-            if (comparison != IkeConcept.EQUAL_TO) {
+            if (comparison != KometConcept.EQUAL_TO) {
                 throw fail("A concept set is compared by = or != only", operatorAt);
             }
             value = sub();
@@ -794,8 +794,8 @@ public final class EclReader {
                 throw leftOut("A cardinality on a number compared by not equal to" + LEFT_OUT, at);
             }
             return Node.of(at, ConceptSetSpecificationSemantic.SET_OR,
-                    compared(at, name, IkeConcept.LESS_THAN, literal),
-                    compared(at, name, IkeConcept.GREATER_THAN, literal)).bracketed();
+                    compared(at, name, KometConcept.LESS_THAN, literal),
+                    compared(at, name, KometConcept.GREATER_THAN, literal)).bracketed();
         } else {
             attribute = compared(at, name, comparison, literal);
         }

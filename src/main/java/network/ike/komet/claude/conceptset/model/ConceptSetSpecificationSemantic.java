@@ -15,10 +15,10 @@
  */
 package network.ike.komet.claude.conceptset.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.document.ComponentText;
 
 /**
@@ -44,67 +44,67 @@ import network.ike.komet.document.ComponentText;
 public enum ConceptSetSpecificationSemantic {
 
     /** The root: the specification, whose one child is its expression. */
-    ROOT(IkeConcept.CONCEPT_SET_SPECIFICATION_ROOT, Shape.ROOT),
+    ROOT(KometConcept.CONCEPT_SET_SPECIFICATION_ROOT, Shape.ROOT),
 
     /** One concept, the set of itself: the kernel's concept reference, as the EL++ leaf uses it. */
     CONCEPT_REFERENCE(KernelConcept.CONCEPT_REFERENCE, Shape.CONCEPT),
     /** Every concept: ECL's wildcard. */
-    ANY_CONCEPT(IkeConcept.ANY_CONCEPT, Shape.ANY),
+    ANY_CONCEPT(KometConcept.ANY_CONCEPT, Shape.ANY),
 
     /** The concepts below the operand's. */
-    DESCENDANT_OF(IkeConcept.DESCENDANT_OF, false, false, false),
+    DESCENDANT_OF(KometConcept.DESCENDANT_OF, false, false, false),
     /** The concepts below the operand's, and the operand's themselves. */
-    DESCENDANT_OR_SELF_OF(IkeConcept.DESCENDANT_OR_SELF_OF, false, false, true),
+    DESCENDANT_OR_SELF_OF(KometConcept.DESCENDANT_OR_SELF_OF, false, false, true),
     /** The concepts one level below the operand's. */
-    CHILD_OF(IkeConcept.CHILD_OF, false, true, false),
+    CHILD_OF(KometConcept.CHILD_OF, false, true, false),
     /** The concepts one level below the operand's, and the operand's themselves. */
-    CHILD_OR_SELF_OF(IkeConcept.CHILD_OR_SELF_OF, false, true, true),
+    CHILD_OR_SELF_OF(KometConcept.CHILD_OR_SELF_OF, false, true, true),
     /** The concepts above the operand's. */
-    ANCESTOR_OF(IkeConcept.ANCESTOR_OF, true, false, false),
+    ANCESTOR_OF(KometConcept.ANCESTOR_OF, true, false, false),
     /** The concepts above the operand's, and the operand's themselves. */
-    ANCESTOR_OR_SELF_OF(IkeConcept.ANCESTOR_OR_SELF_OF, true, false, true),
+    ANCESTOR_OR_SELF_OF(KometConcept.ANCESTOR_OR_SELF_OF, true, false, true),
     /** The concepts one level above the operand's. */
-    PARENT_OF(IkeConcept.PARENT_OF, true, true, false),
+    PARENT_OF(KometConcept.PARENT_OF, true, true, false),
     /** The concepts one level above the operand's, and the operand's themselves. */
-    PARENT_OR_SELF_OF(IkeConcept.PARENT_OR_SELF_OF, true, true, true),
+    PARENT_OR_SELF_OF(KometConcept.PARENT_OR_SELF_OF, true, true, true),
 
     /** The members of the operand set that have no ancestor in it. */
-    TOP_OF(IkeConcept.TOP_OF_CONCEPT_SET, Shape.EXTREME),
+    TOP_OF(KometConcept.TOP_OF_CONCEPT_SET, Shape.EXTREME),
     /** The members of the operand set that have no descendant in it. */
-    BOTTOM_OF(IkeConcept.BOTTOM_OF_CONCEPT_SET, Shape.EXTREME),
+    BOTTOM_OF(KometConcept.BOTTOM_OF_CONCEPT_SET, Shape.EXTREME),
 
     /** The concepts the operand's reference sets list. */
-    MEMBER_OF(IkeConcept.MEMBER_OF_REFERENCE_SET, Shape.MEMBERSHIP),
+    MEMBER_OF(KometConcept.MEMBER_OF_REFERENCE_SET, Shape.MEMBERSHIP),
     /** The reference sets that list any of the operand's concepts. */
-    REFERENCE_SET_CONTAINING(IkeConcept.REFERENCE_SET_CONTAINING_ANY_OF, Shape.MEMBERSHIP),
+    REFERENCE_SET_CONTAINING(KometConcept.REFERENCE_SET_CONTAINING_ANY_OF, Shape.MEMBERSHIP),
 
     /** The concepts in every operand set. */
-    SET_AND(IkeConcept.SET_AND, Shape.SET),
+    SET_AND(KometConcept.SET_AND, Shape.SET),
     /** The concepts in any operand set. */
-    SET_OR(IkeConcept.SET_OR, Shape.SET),
+    SET_OR(KometConcept.SET_OR, Shape.SET),
     /** The first set without the second. */
-    SET_DIFFERENCE(IkeConcept.SET_DIFFERENCE, Shape.DIFFERENCE),
+    SET_DIFFERENCE(KometConcept.SET_DIFFERENCE, Shape.DIFFERENCE),
 
     /** The concepts whose definition has an attribute, with a value in a set or a compared literal. */
-    ATTRIBUTE_REFINEMENT(IkeConcept.ATTRIBUTE_REFINEMENT, Shape.ATTRIBUTE),
+    ATTRIBUTE_REFINEMENT(KometConcept.ATTRIBUTE_REFINEMENT, Shape.ATTRIBUTE),
     /** The concepts with one attribute group that satisfies everything beneath this vertex. */
-    ATTRIBUTE_GROUP(IkeConcept.ATTRIBUTE_GROUP_REFINEMENT, Shape.GROUP),
+    ATTRIBUTE_GROUP(KometConcept.ATTRIBUTE_GROUP_REFINEMENT, Shape.GROUP),
     /** The concepts with a given number of such attributes, none included. */
-    ATTRIBUTE_COUNT(IkeConcept.ATTRIBUTE_COUNT_REFINEMENT, Shape.COUNT),
+    ATTRIBUTE_COUNT(KometConcept.ATTRIBUTE_COUNT_REFINEMENT, Shape.COUNT),
     /** The values of an attribute across a set. */
-    ATTRIBUTE_VALUE_PROJECTION(IkeConcept.ATTRIBUTE_VALUE_PROJECTION, Shape.PROJECTION),
+    ATTRIBUTE_VALUE_PROJECTION(KometConcept.ATTRIBUTE_VALUE_PROJECTION, Shape.PROJECTION),
 
     /** The operand set, with the retired concepts whose history reaches a member. */
-    HISTORY_EXTENSION(IkeConcept.CONCEPT_SET_HISTORY_EXTENSION, Shape.HISTORY),
+    HISTORY_EXTENSION(KometConcept.CONCEPT_SET_HISTORY_EXTENSION, Shape.HISTORY),
 
     /** The members of the first set whose latest version has a status in the second. */
-    STATUS_FILTER(IkeConcept.CONCEPT_STATUS_FILTER, Shape.VALUE_FILTER),
+    STATUS_FILTER(KometConcept.CONCEPT_STATUS_FILTER, Shape.VALUE_FILTER),
     /** The members of the first set whose latest version has a module in the second. */
-    MODULE_FILTER(IkeConcept.CONCEPT_MODULE_FILTER, Shape.VALUE_FILTER),
+    MODULE_FILTER(KometConcept.CONCEPT_MODULE_FILTER, Shape.VALUE_FILTER),
     /** The members of the first set whose latest version is on a path in the second. Not ECL. */
-    PATH_FILTER(IkeConcept.CONCEPT_PATH_FILTER, Shape.VALUE_FILTER),
+    PATH_FILTER(KometConcept.CONCEPT_PATH_FILTER, Shape.VALUE_FILTER),
     /** The members of the operand set whose latest version has a time that compares as given. */
-    TIME_FILTER(IkeConcept.CONCEPT_TIME_FILTER, Shape.TIME_FILTER);
+    TIME_FILTER(KometConcept.CONCEPT_TIME_FILTER, Shape.TIME_FILTER);
 
     /** How many children a vertex may take with no upper limit. */
     public static final int ANY_NUMBER = Integer.MAX_VALUE;

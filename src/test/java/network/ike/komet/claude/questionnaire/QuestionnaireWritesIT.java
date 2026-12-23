@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.questionnaire;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.entity.Entity;
 import dev.ikm.tinkar.entity.EntityCodec3;
@@ -47,8 +49,6 @@ import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
@@ -96,8 +96,8 @@ class QuestionnaireWritesIT {
     private static final File PB_STARTER_DATA = new File("target/data/ike-starter-set-reasoned-pb.zip");
     private static final UUID NAMESPACE = UUID.fromString("5b0c9f0e-7a43-4f0b-9d3e-6c2f6f0a8d11");
     /** Two concepts of the starter set that stand in for places of care. */
-    private static final ConceptFacade HERE = IkeConcept.STATEMENT_FOLLOWS_IN_TIME;
-    private static final ConceptFacade THERE = IkeConcept.KOMET_ASSISTANT;
+    private static final ConceptFacade HERE = KometConcept.STATEMENT_FOLLOWS_IN_TIME;
+    private static final ConceptFacade THERE = KometConcept.KOMET_ASSISTANT;
 
     private EditCoordinateRecord edit;
     private ViewCalculator view;
@@ -131,7 +131,7 @@ class QuestionnaireWritesIT {
 
     /** A form of two entries that share a list of answers, with the answers given. */
     private static String form(String first, String second) {
-        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String scale = "k:Scale[scale] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
         return "form: \"A form\"\n"
                 + "  answers: yes-no\n"
                 + "    choice: \"Yes\"\n"
@@ -140,10 +140,10 @@ class QuestionnaireWritesIT {
                 + "      result = [0,0] " + scale + "\n"
                 + "    choice: \"Not reported\"\n"
                 + "  entry: \"First\" id=first answers=yes-no\n"
-                + "    topic = k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    topic = k:First[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
                 + (first == null ? "" : "    answer = \"" + first + "\"\n")
                 + "  entry: \"Second\" id=second answers=yes-no\n"
-                + "    topic = k:Second[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "    topic = k:Second[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n"
                 + (second == null ? "" : "    answer = \"" + second + "\"\n");
     }
 
@@ -152,7 +152,7 @@ class QuestionnaireWritesIT {
         Transaction transaction = Transaction.make("A block for " + name);
         StampEntity<?> stamp = transaction.getStamp(State.ACTIVE, edit.getAuthorNidForChanges(),
                 edit.getDefaultModuleNid(), edit.getDefaultPathNid());
-        long nid = EntityService.get().nidForSemantic(IkePattern.DOCUMENT_BLOCK_PATTERN.publicId(), PublicIds.newRandom());
+        long nid = EntityService.get().nidForSemantic(KometPattern.DOCUMENT_BLOCK_PATTERN.publicId(), PublicIds.newRandom());
         PublicIdentifierRecord identifier = PublicIdentifierRecord.make(PrimitiveData.publicId(nid));
         RecordListBuilder<SemanticVersionRecord> versions = RecordListBuilder.make();
         SemanticRecord semantic = SemanticRecordBuilder.builder()
@@ -160,7 +160,7 @@ class QuestionnaireWritesIT {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.DOCUMENT_BLOCK_PATTERN.nid())
+                .patternNid(KometPattern.DOCUMENT_BLOCK_PATTERN.nid())
                 .referencedComponentNid(EntityProxy.Concept.make("A document: " + name,
                         UuidT5Generator.get(NAMESPACE, "document:" + name)).nid())
                 .versions(versions)
@@ -183,7 +183,7 @@ class QuestionnaireWritesIT {
         PublicId identity = QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), entry);
         assertTrue(PrimitiveData.get().hasPublicId(identity), "the statement of " + entry + " is in the store");
         long nid = EntityService.get().nidForPublicId(identity);
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
                 .filter(semantic -> semantic.nid() == nid).findFirst().orElseThrow();
     }
 
@@ -201,7 +201,7 @@ class QuestionnaireWritesIT {
     /** Commits every pending change of a block's statements. */
     private static void commit(long block) {
         for (SemanticEntity<SemanticEntityVersion> statement : EntityService.get()
-                .semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
+                .semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
             for (SemanticEntityVersion version : statement.versions()) {
                 if (version.uncommitted()) {
                     Transaction.forVersion(version).orElseThrow().commit();
@@ -219,7 +219,7 @@ class QuestionnaireWritesIT {
 
         assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", said);
         List<SemanticEntity<SemanticEntityVersion>> statements = EntityService.get()
-                .semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList();
+                .semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList();
         assertEquals(1, statements.size(), "one statement references the block: the unanswered entry has none");
         SemanticEntity<SemanticEntityVersion> first = statement(block, "first");
         assertEquals(statements.getFirst().nid(), first.nid(), "its identity is derived from the block and the entry's name");
@@ -337,17 +337,17 @@ class QuestionnaireWritesIT {
      * the place, and the place asked a second time.
      */
     private static String oneStatement(String first, String device, String place, String placeAgain) {
-        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String scale = "k:Scale[scale] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
         return "form: \"One statement\"\n"
                 + "  entry: \"First\" id=first\n"
-                + "    topic = k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    topic = k:First[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
                 + "    choice: \"Yes\"\n"
                 + "      result = [1,1] " + scale + "\n"
                 + "    choice: \"Not reported\"\n"
                 + (first == null ? "" : "    answer = \"" + first + "\"\n")
                 + "  entry: \"With which device?\" id=device adds=first\n"
                 + "    choice: \"The device\"\n"
-                + "      device = k:Device[device] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "      device = k:Device[device] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n"
                 + (device == null ? "" : "    answer = \"" + device + "\"\n")
                 + "  entry: \"Where?\" id=place adds=first\n"
                 + "    choice: \"Here\"\n"
@@ -377,7 +377,7 @@ class QuestionnaireWritesIT {
         String said = write(block, oneStatement("Yes", "The device", "Here", null));
 
         assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", said);
-        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
+        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
                 "three answers, one statement");
         for (String adding : List.of("device", "place", "place-again")) {
             assertFalse(PrimitiveData.get().hasPublicId(QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), adding)),
@@ -389,7 +389,7 @@ class QuestionnaireWritesIT {
         AnfStatement.Circumstance.Performance performance = performance(block);
         assertEquals(HERE.nid(), performance.placeOfService().orElseThrow().concept().orElseThrow().nid(),
                 "the place is the place of service of the performance");
-        assertEquals(IkeConcept.STATEMENT_AMENDS.nid(), performance.device().orElseThrow().concept().orElseThrow().nid());
+        assertEquals(KometConcept.STATEMENT_AMENDS.nid(), performance.device().orElseThrow().concept().orElseThrow().nid());
         assertEquals("The questionnaire trial: its statements already agree with its answers.",
                 write(block, oneStatement("Yes", "The device", "Here", null)));
 
@@ -414,7 +414,7 @@ class QuestionnaireWritesIT {
                 write(block, oneStatement(null, "The device", "Here", null)));
         assertEquals("The questionnaire trial: its statements already agree with its answers.",
                 write(block, oneStatement("Not reported", "The device", "Here", null)));
-        assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList());
+        assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList());
 
         write(block, oneStatement("Yes", "The device", "Here", null));
         commit(block);
@@ -422,7 +422,7 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: 1 statement retired in uncommitted versions; commit to keep them.",
                 write(block, oneStatement(null, "The device", "Here", null)));
         assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "first", view));
-        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size());
+        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().size());
     }
 
     @Test
@@ -449,7 +449,7 @@ class QuestionnaireWritesIT {
     void someoneElsesPendingChangeIsLeftAsItIsAndNamed() {
         long block = block("another author");
         write(block, form("Yes", null));
-        EditCoordinateRecord assistant = EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(),
+        EditCoordinateRecord assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(),
                 edit.getDefaultModuleNid(), edit.getDefaultPathNid());
 
         String said = QuestionnaireWrites.write(form("No", null), "trial", block, view, assistant);
@@ -471,10 +471,10 @@ class QuestionnaireWritesIT {
         assertTrue(write(block, "entry: \"No form above it\"\n").startsWith("The questionnaire trial wrote no statement: a questionnaire is one form"));
 
         String unknown = "3f2c1a7e-9b4d-5e6f-8a1b-2c3d4e5f6a7b";
-        String said = write(block, form("Yes", null).replace(id(IkeConcept.STATEMENT_SUPPORTS), unknown));
+        String said = write(block, form("Yes", null).replace(id(KometConcept.STATEMENT_SUPPORTS), unknown));
         assertEquals("The questionnaire trial: its statements already agree with its answers. The answer of first states no statement:"
                 + " it names " + unknown + ", which is not in this knowledge base.", said);
-        assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList(),
+        assertEquals(List.of(), EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList(),
                 "no refused answer added a statement");
     }
 
@@ -486,9 +486,9 @@ class QuestionnaireWritesIT {
      * the entry's own alone.
      */
     private static String several(String answer) {
-        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
-        String first = "k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS);
-        String second = "k:Second[second] @id=" + id(IkeConcept.STATEMENT_AMENDS);
+        String scale = "k:Scale[scale] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
+        String first = "k:First[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS);
+        String second = "k:Second[second] @id=" + id(KometConcept.STATEMENT_AMENDS);
         return "form: \"A form\"\n"
                 + "  entry: \"How was it classified?\" id=classified\n"
                 + "    topic = " + first + "\n"
@@ -513,7 +513,7 @@ class QuestionnaireWritesIT {
         PublicId identity = QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "classified", name);
         assertTrue(PrimitiveData.get().hasPublicId(identity), "the statement " + name + " is in the store");
         long nid = EntityService.get().nidForPublicId(identity);
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
                 .filter(semantic -> semantic.nid() == nid).findFirst().orElseThrow();
     }
 
@@ -534,7 +534,7 @@ class QuestionnaireWritesIT {
         String said = write(block, confirmed);
 
         assertEquals("The questionnaire trial: 2 statements written in uncommitted versions; commit to keep them.", said);
-        assertEquals(2, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
+        assertEquals(2, EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().size(),
                 "the entry's own statement and the further one");
         SemanticEntity<SemanticEntityVersion> own = statement(block, "classified");
         SemanticEntity<SemanticEntityVersion> test = further(block, "test");
@@ -604,7 +604,7 @@ class QuestionnaireWritesIT {
 
     // ── A question about a Complex Concept ────────────────────────────────────
 
-    private static final String SCALE = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+    private static final String SCALE = "k:Scale[scale] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
 
     /** Writes the specification a complex-concept block states, as saving the block does. */
     private void specify(String body) {
@@ -626,7 +626,7 @@ class QuestionnaireWritesIT {
 
     /** The statements of a block, each read as a statement. */
     private static List<AnfStatement.Root> statements(long block) {
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
                 .filter(statement -> !standing(statement).isEmpty())
                 .map(statement -> AnfExpression.from((DiTreeEntity) standing(statement).getLast().fieldValues().get(0)).root())
                 .toList();
@@ -650,10 +650,10 @@ class QuestionnaireWritesIT {
     @Test
     void aQuestionAboutAFocusedComplexConceptWritesTheFocusAndEachPrerequisiteAsAPreconditionOfIt() {
         specify("concept: k:Reading[Sitting reading of the trial] @id=trial-reading\n"
-                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
-                + "    prerequisite: k:Sitting[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + " association=precondition\n"
+                + "  expansion: focused k:Focus[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    prerequisite: k:Sitting[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + " association=precondition\n"
                 + "      value = [1,1] " + SCALE + "\n"
-                + "    prerequisite: k:Rested[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + " association=precondition\n"
+                + "    prerequisite: k:Rested[third] @id=" + id(KometConcept.STATEMENT_REPLICATES) + " association=precondition\n"
                 + "      value = [5,inf) " + SCALE + "\n");
         long block = block("focused");
         String answered = about("Sitting reading of the trial", "Yes");
@@ -664,28 +664,28 @@ class QuestionnaireWritesIT {
         // the answer is the result of the focus, in the entry's own statement; the Complex Concept is no statement's topic
         SemanticEntity<SemanticEntityVersion> own = statement(block, "asked");
         assertEquals(3, statements(block).size());
-        AnfStatement.Root focus = about(block, IkeConcept.STATEMENT_SUPPORTS);
+        AnfStatement.Root focus = about(block, KometConcept.STATEMENT_SUPPORTS);
         assertEquals(1, result(focus).lowerBound().orElseThrow().intValue());
         assertTrue(focus.associatedStatements().isEmpty(), "the focus names no other statement");
-        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(),
+        assertEquals(KometConcept.STATEMENT_SUPPORTS.nid(),
                 topic(AnfExpression.from((DiTreeEntity) own.versions().getFirst().fieldValues().get(0)).root()));
 
         // each prerequisite has its fixed value, and the focus statement as its associated statement, a precondition of it
-        AnfStatement.Root sitting = about(block, IkeConcept.STATEMENT_AMENDS);
+        AnfStatement.Root sitting = about(block, KometConcept.STATEMENT_AMENDS);
         assertEquals(1, result(sitting).lowerBound().orElseThrow().intValue());
-        AnfStatement.Root rested = about(block, IkeConcept.STATEMENT_REPLICATES);
+        AnfStatement.Root rested = about(block, KometConcept.STATEMENT_REPLICATES);
         assertEquals(5, result(rested).lowerBound().orElseThrow().intValue());
         assertTrue(result(rested).upperBound().isEmpty(), "five or more");
         for (AnfStatement.Root prerequisite : List.of(sitting, rested)) {
             assertEquals(1, prerequisite.associatedStatements().size());
             AnfStatement.Attribute.AssociatedStatement association = prerequisite.associatedStatements().getFirst();
             assertEquals(own.nid(), association.statement().orElseThrow().nid());
-            assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
+            assertEquals(KometConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
         }
         // a prerequisite's statement keeps its identity by the concept it is about, whatever that concept is called
         assertEquals(Optional.of(QuestionnaireWrites.statementOf(PrimitiveData.publicId(block), "asked",
-                        IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString())),
-                QuestionnaireWrites.written(block, "asked", IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view));
+                        KometConcept.STATEMENT_AMENDS.publicId().leastUuid().toString())),
+                QuestionnaireWrites.written(block, "asked", KometConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view));
 
         assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, answered));
 
@@ -695,7 +695,7 @@ class QuestionnaireWritesIT {
         // is one to a semantic, which the store's record format writes. Read back as one to a concept it was refused,
         // and the change set a published form wrote would not load when its knowledge base was next opened
         long sittingNid = EntityService.get().nidForPublicId(QuestionnaireWrites.written(block, "asked",
-                IkeConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view).orElseThrow());
+                KometConcept.STATEMENT_AMENDS.publicId().leastUuid().toString(), view).orElseThrow());
         List<Entity<? extends EntityVersion>> read = new ArrayList<>();
         TinkarSchemaToEntityTransformer.getInstance().transform(
                 EntityToTinkarSchemaTransformer.getInstance().transform(EntityHandle.get(sittingNid).expectEntity()), read::add, stamp -> { });
@@ -716,10 +716,10 @@ class QuestionnaireWritesIT {
     @Test
     void aQuestionAboutAUniformComplexConceptWritesAStatementForEachMemberAndNoneWhenTheAnswerDoesNotSayWhich() {
         specify("concept: k:Symptoms[Either symptom of the trial] @id=trial-symptoms\n"
-                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  parent: k:Parent[parent] @id=" + id(KometConcept.STATEMENT_COMPOSES) + "\n"
                 + "  expansion: uniform or " + SCALE + " unsafe=refuse\n"
-                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
-                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+                + "    member: k:One[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n");
         long block = block("uniform");
 
         // No: neither member is present, and that is said of each
@@ -727,7 +727,7 @@ class QuestionnaireWritesIT {
                 write(block, about("Either symptom of the trial", "No")));
         assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", view), "there is no statement about the whole");
         assertEquals(2, statements(block).size());
-        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+        for (ConceptFacade member : List.of(KometConcept.STATEMENT_SUPPORTS, KometConcept.STATEMENT_AMENDS)) {
             AnfStatement.Root stated = about(block, member);
             assertEquals(0, result(stated).upperBound().orElseThrow().intValue());
             assertTrue(stated.associatedStatements().isEmpty());
@@ -748,12 +748,12 @@ class QuestionnaireWritesIT {
 
     @Test
     void anAnswerThatDoesNotSayWhichMemberWritesEachAsNotDeterminedAndAFollowUpAnswerMakesTheSameStatementKnown() {
-        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String presence = "k:Presence[presence] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
         specify("concept: k:Signs[Either sign of the trial] @id=trial-signs\n"
-                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  parent: k:Parent[parent] @id=" + id(KometConcept.STATEMENT_COMPOSES) + "\n"
                 + "  expansion: uniform or " + presence + " unsafe=refuse\n"
-                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
-                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+                + "    member: k:One[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n");
         long block = block("unknown");
 
         // Yes: at least one is present, and the answer does not say which. Known: the Complex Concept itself is
@@ -762,7 +762,7 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
         assertTrue(QuestionnaireWrites.written(block, "asked", view).isPresent(), "the statement about the whole");
         assertEquals(3, statements(block).size());
-        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+        for (ConceptFacade member : List.of(KometConcept.STATEMENT_SUPPORTS, KometConcept.STATEMENT_AMENDS)) {
             AnfStatement.Attribute.Measure result = result(about(block, member));
             assertEquals(0, result.lowerBound().orElseThrow().intValue());
             assertEquals(1, result.upperBound().orElseThrow().intValue());
@@ -779,10 +779,10 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", write(block, one));
         assertEquals(before, QuestionnaireWrites.written(block, "asked", first, view).orElseThrow(), "the same statement");
         assertEquals(3, statements(block).size());
-        AnfStatement.Attribute.Measure known = result(about(block, IkeConcept.STATEMENT_SUPPORTS));
+        AnfStatement.Attribute.Measure known = result(about(block, KometConcept.STATEMENT_SUPPORTS));
         assertEquals(1, known.lowerBound().orElseThrow().intValue());
         assertEquals(1, known.upperBound().orElseThrow().intValue());
-        AnfStatement.Attribute.Measure other = result(about(block, IkeConcept.STATEMENT_AMENDS));
+        AnfStatement.Attribute.Measure other = result(about(block, KometConcept.STATEMENT_AMENDS));
         assertEquals(0, other.lowerBound().orElseThrow().intValue());
         assertEquals(1, other.upperBound().orElseThrow().intValue());
         assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, one));
@@ -793,7 +793,7 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: 2 statements written, 1 statement retired in uncommitted versions; commit to keep them.",
                 write(block, no));
         assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", view));
-        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+        for (ConceptFacade member : List.of(KometConcept.STATEMENT_SUPPORTS, KometConcept.STATEMENT_AMENDS)) {
             assertEquals(0, result(about(block, member)).upperBound().orElseThrow().intValue());
         }
         Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
@@ -802,20 +802,20 @@ class QuestionnaireWritesIT {
 
     @Test
     void anAnswerToAnAdditionalQuestionAboutAComplexConceptWritesAStatementForEachOfItsMembersUnderANameWithinIt() {
-        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String presence = "k:Presence[presence] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
         specify("concept: k:Signs[Either sign of the nested trial] @id=nested-signs\n"
-                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  parent: k:Parent[parent] @id=" + id(KometConcept.STATEMENT_COMPOSES) + "\n"
                 + "  expansion: uniform or " + presence + " unsafe=refuse\n"
-                + "    member: k:One[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
-                + "    member: k:Two[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n");
+                + "    member: k:One[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    member: k:Two[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n");
         // a second Complex Concept, one of whose members is the first
         PublicId signs = LocalConcepts.identity("Either sign of the nested trial", view);
         specify("concept: k:Findings[Any finding of the nested trial] @id=nested-findings\n"
-                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  parent: k:Parent[parent] @id=" + id(KometConcept.STATEMENT_COMPOSES) + "\n"
                 + "  expansion: uniform or " + presence + " unsafe=refuse\n"
                 + "    member: k:Signs[Either sign of the nested trial] @id="
                 + signs.asUuidList().stream().map(UUID::toString).collect(Collectors.joining(",")) + "\n"
-                + "    member: k:Three[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + "\n");
+                + "    member: k:Three[third] @id=" + id(KometConcept.STATEMENT_REPLICATES) + "\n");
         long block = block("nested");
 
         // Yes: the whole is known, and each member is not determined. The member that is a Complex Concept is not
@@ -845,7 +845,7 @@ class QuestionnaireWritesIT {
         String first = deeper.get(1).name();
         assertEquals(inner, QuestionnaireExplication.above(first), "named within the statement it was raised for");
         PublicId before = QuestionnaireWrites.written(block, "asked", first, view).orElseThrow();
-        AnfStatement.Attribute.Measure unknown = result(about(block, IkeConcept.STATEMENT_SUPPORTS));
+        AnfStatement.Attribute.Measure unknown = result(about(block, KometConcept.STATEMENT_SUPPORTS));
         assertEquals(0, unknown.lowerBound().orElseThrow().intValue());
         assertEquals(1, unknown.upperBound().orElseThrow().intValue());
 
@@ -853,7 +853,7 @@ class QuestionnaireWritesIT {
         String two = QuestionnaireText.withFollowUp(one, again.entry("asked").orElseThrow(), first, Optional.of(QuestionnaireText.Settled.YES));
         assertEquals("The questionnaire trial: 1 statement written in uncommitted versions; commit to keep them.", write(block, two));
         assertEquals(before, QuestionnaireWrites.written(block, "asked", first, view).orElseThrow(), "the same statement");
-        assertEquals(1, result(about(block, IkeConcept.STATEMENT_SUPPORTS)).lowerBound().orElseThrow().intValue());
+        assertEquals(1, result(about(block, KometConcept.STATEMENT_SUPPORTS)).lowerBound().orElseThrow().intValue());
         assertEquals("The questionnaire trial: its statements already agree with its answers.", write(block, two));
         commit(block);
 
@@ -865,7 +865,7 @@ class QuestionnaireWritesIT {
         assertEquals("The questionnaire trial: 2 statements written, 1 statement retired in uncommitted versions; commit to keep them.",
                 write(block, no));
         assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", inner, view));
-        for (ConceptFacade member : List.of(IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_AMENDS)) {
+        for (ConceptFacade member : List.of(KometConcept.STATEMENT_SUPPORTS, KometConcept.STATEMENT_AMENDS)) {
             assertEquals(0, result(about(block, member)).upperBound().orElseThrow().intValue());
         }
         Form denied = QuestionnaireExpansions.expand(QuestionnaireText.parse(no), view);
@@ -882,7 +882,7 @@ class QuestionnaireWritesIT {
 
     /** A statement of a block, by its nid. */
     private static SemanticEntity<SemanticEntityVersion> semantic(long block, long statement) {
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
                 .filter(semantic -> semantic.nid() == statement).findFirst().orElseThrow();
     }
 
@@ -900,8 +900,8 @@ class QuestionnaireWritesIT {
         // a finding due to a cause: the cause is no precondition of the question, it is part of what the concept says.
         // A place stands in for the relation, which is a concept of the knowledge base and no statement association
         specify("concept: k:Caused[Finding of the trial due to its cause] @id=trial-caused\n"
-                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
-                + "    prerequisite: k:Cause[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "  expansion: focused k:Focus[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    prerequisite: k:Cause[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n"
                 + "      association = k:DueTo[due to] @id=" + id(THERE) + "\n"
                 + "      value = [1,1] " + SCALE + "\n");
         long caused = EntityService.get().nidForPublicId(LocalConcepts.identity("Finding of the trial due to its cause", view));
@@ -917,13 +917,13 @@ class QuestionnaireWritesIT {
         assertEquals(1, result(whole).lowerBound().orElseThrow().intValue());
         assertTrue(whole.associatedStatements().isEmpty(), "the relation is one of the finding, not of the concept that names both");
         // what the answer entails: the focus, and the cause with its fixed value
-        long focusNid = named(block, least(IkeConcept.STATEMENT_SUPPORTS));
-        long causeNid = named(block, least(IkeConcept.STATEMENT_AMENDS));
+        long focusNid = named(block, least(KometConcept.STATEMENT_SUPPORTS));
+        long causeNid = named(block, least(KometConcept.STATEMENT_AMENDS));
         AnfStatement.Root focus = root(block, focusNid);
         AnfStatement.Root cause = root(block, causeNid);
-        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(), topic(focus));
+        assertEquals(KometConcept.STATEMENT_SUPPORTS.nid(), topic(focus));
         assertEquals(1, result(focus).lowerBound().orElseThrow().intValue());
-        assertEquals(IkeConcept.STATEMENT_AMENDS.nid(), topic(cause));
+        assertEquals(KometConcept.STATEMENT_AMENDS.nid(), topic(cause));
         assertEquals(1, result(cause).lowerBound().orElseThrow().intValue());
         // the statement about the focus has the statement about the cause as an associated statement, under the
         // relation the specification names
@@ -944,30 +944,30 @@ class QuestionnaireWritesIT {
                 write(block, no));
         assertEquals(1, statements(block).stream().filter(statement -> topic(statement) == caused).count());
         assertEquals(0, result(root(block, statement(block, "asked").nid())).upperBound().orElseThrow().intValue());
-        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(IkeConcept.STATEMENT_SUPPORTS), view));
-        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(IkeConcept.STATEMENT_AMENDS), view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(KometConcept.STATEMENT_SUPPORTS), view));
+        assertEquals(Optional.empty(), QuestionnaireWrites.written(block, "asked", least(KometConcept.STATEMENT_AMENDS), view));
         commit(block);
 
         // Yes again: the same three statements
         assertEquals("The questionnaire trial: 3 statements written in uncommitted versions; commit to keep them.", write(block, yes));
-        assertEquals(focusNid, named(block, least(IkeConcept.STATEMENT_SUPPORTS)), "the same statement");
+        assertEquals(focusNid, named(block, least(KometConcept.STATEMENT_SUPPORTS)), "the same statement");
         assertEquals(causeNid, root(block, focusNid).associatedStatements().getFirst().statement().orElseThrow().nid());
     }
 
     @Test
     void aQuestionAboutAnyOfSeveralFindingsOfOneCauseWritesTheWholeDueToTheCauseAndEachAffirmedMemberWithItsOwn() {
-        String presence = "k:Presence[presence] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
-        String cause = "    prerequisite: k:Cause[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+        String presence = "k:Presence[presence] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
+        String cause = "    prerequisite: k:Cause[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n"
                 + "      association = k:DueTo[due to] @id=" + id(THERE) + "\n"
                 + "      value = [1,1] " + presence + "\n";
         specify("concept: k:One[Finding one of the trial due to its cause] @id=trial-caused-one\n"
-                + "  expansion: focused k:Focus[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n" + cause);
+                + "  expansion: focused k:Focus[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n" + cause);
         specify("concept: k:Two[Finding two of the trial due to its cause] @id=trial-caused-two\n"
-                + "  expansion: focused k:Focus[third] @id=" + id(IkeConcept.STATEMENT_REPLICATES) + "\n" + cause);
+                + "  expansion: focused k:Focus[third] @id=" + id(KometConcept.STATEMENT_REPLICATES) + "\n" + cause);
         PublicId one = LocalConcepts.identity("Finding one of the trial due to its cause", view);
         PublicId two = LocalConcepts.identity("Finding two of the trial due to its cause", view);
         specify("concept: k:Any[Any finding of the trial due to its cause] @id=trial-caused-any\n"
-                + "  parent: k:Parent[parent] @id=" + id(IkeConcept.STATEMENT_COMPOSES) + "\n"
+                + "  parent: k:Parent[parent] @id=" + id(KometConcept.STATEMENT_COMPOSES) + "\n"
                 + "  expansion: uniform or " + presence + " unsafe=retain\n"
                 + "    member: k:One[Finding one of the trial due to its cause] @id="
                 + one.asUuidList().stream().map(UUID::toString).collect(Collectors.joining(",")) + "\n"
@@ -984,7 +984,7 @@ class QuestionnaireWritesIT {
         AnfStatement.Root whole = root(block, statement(block, "asked").nid());
         assertEquals(any, topic(whole));
         assertEquals(1, result(whole).lowerBound().orElseThrow().intValue());
-        long wholeCause = named(block, least(IkeConcept.STATEMENT_AMENDS));
+        long wholeCause = named(block, least(KometConcept.STATEMENT_AMENDS));
         assertEquals(1, whole.associatedStatements().size());
         assertEquals(wholeCause, whole.associatedStatements().getFirst().statement().orElseThrow().nid());
         assertEquals(THERE.nid(), whole.associatedStatements().getFirst().associationType().orElseThrow().nid());
@@ -1005,9 +1005,9 @@ class QuestionnaireWritesIT {
         AnfStatement.Root member = root(block, named(block, first));
         assertEquals(EntityService.get().nidForPublicId(one), topic(member));
         assertEquals(1, result(member).lowerBound().orElseThrow().intValue());
-        long focusNid = named(block, first + "/" + least(IkeConcept.STATEMENT_SUPPORTS));
-        long memberCause = named(block, first + "/" + least(IkeConcept.STATEMENT_AMENDS));
-        assertEquals(IkeConcept.STATEMENT_SUPPORTS.nid(), topic(root(block, focusNid)));
+        long focusNid = named(block, first + "/" + least(KometConcept.STATEMENT_SUPPORTS));
+        long memberCause = named(block, first + "/" + least(KometConcept.STATEMENT_AMENDS));
+        assertEquals(KometConcept.STATEMENT_SUPPORTS.nid(), topic(root(block, focusNid)));
         assertEquals(memberCause, root(block, focusNid).associatedStatements().getFirst().statement().orElseThrow().nid());
         assertEquals(THERE.nid(), root(block, focusNid).associatedStatements().getFirst().associationType().orElseThrow().nid());
         assertEquals(6, statements(block).size());

@@ -18,6 +18,7 @@ package network.ike.komet.claude.conceptset.editor;
 import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.skin.KLDiTreeControlSkin;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.util.broadcast.CommitBroadcaster;
 import dev.ikm.tinkar.common.util.broadcast.CommitBroadcaster.CommitNotification;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -51,7 +52,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.ConceptSetMemberExport;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
@@ -164,11 +164,11 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     static final String NEXT_WHEN_COMPLETE = "Next: add a clause, or the set is complete as it is.";
 
     /** How an attribute's value compares with a literal, and a version's time with a time. */
-    static final List<ConceptFacade> COMPARISONS = List.of(IkeConcept.EQUAL_TO, IkeConcept.LESS_THAN,
-            IkeConcept.LESS_THAN_OR_EQUAL_TO, IkeConcept.GREATER_THAN, IkeConcept.GREATER_THAN_OR_EQUAL_TO);
+    static final List<ConceptFacade> COMPARISONS = List.of(KometConcept.EQUAL_TO, KometConcept.LESS_THAN,
+            KometConcept.LESS_THAN_OR_EQUAL_TO, KometConcept.GREATER_THAN, KometConcept.GREATER_THAN_OR_EQUAL_TO);
     /** The profiles of a history extension. */
-    static final List<ConceptFacade> HISTORY_PROFILES = List.of(IkeConcept.MINIMUM_HISTORY_PROFILE,
-            IkeConcept.MODERATE_HISTORY_PROFILE, IkeConcept.MAXIMUM_HISTORY_PROFILE);
+    static final List<ConceptFacade> HISTORY_PROFILES = List.of(KometConcept.MINIMUM_HISTORY_PROFILE,
+            KometConcept.MODERATE_HISTORY_PROFILE, KometConcept.MAXIMUM_HISTORY_PROFILE);
     /** Said in place of a count until there is a complete specification to count the members of. */
     static final String COUNTED_WHEN_COMPLETE = "The members are counted once the specification is complete.";
     /** The next step of a search within the members once every clause is complete. */
@@ -2442,7 +2442,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
     /** A refinement's comparison, which opens the five comparisons, and its literal, edited in place. */
     private void compared(Line line, AttributeRefinement refinement) {
         UUID refinementId = refinement.vertexUUID();
-        ConceptFacade comparison = refinement.comparison().orElse(IkeConcept.EQUAL_TO);
+        ConceptFacade comparison = refinement.comparison().orElse(KometConcept.EQUAL_TO);
         Object literal = refinement.literal().orElse(0);
         line.add(choiceLabel(nameOf(comparison), line, () -> choice(line, List.of(COMPARISONS), this::nameOf,
                 matching(COMPARISONS, comparison), picked -> ecEdit(builder -> builder.setComparison(
@@ -2555,7 +2555,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
                 "A day, as 2026-01-31, or a time, as 2026-01-31T12:00:00Z");
         field.setPromptText("2026-01-31");
         commit(field, text -> ecEdit(builder -> builder.setTime(in(builder, filterId, TimeFilter.class),
-                comparison == null ? IkeConcept.EQUAL_TO : comparison, parseTime(text))));
+                comparison == null ? KometConcept.EQUAL_TO : comparison, parseTime(text))));
         header.add(field);
         return clause(filter, header, childrenBox, false);
     }
@@ -2740,7 +2740,7 @@ public class ConceptSetSpecificationControlSkin extends KLDiTreeControlSkin {
                     ? item("Take a set of values", () -> ecEdit(builder ->
                             builder.clearComparison(in(builder, nodeId, AttributeRefinement.class))))
                     : item("Compare with a literal", () -> ecEdit(builder -> builder.setComparison(
-                            in(builder, nodeId, AttributeRefinement.class), IkeConcept.EQUAL_TO, 0))));
+                            in(builder, nodeId, AttributeRefinement.class), KometConcept.EQUAL_TO, 0))));
         }
         ConceptSetSpecification parent = renderedExpression.parentOf(node).orElse(null);
         if (parent != null) {

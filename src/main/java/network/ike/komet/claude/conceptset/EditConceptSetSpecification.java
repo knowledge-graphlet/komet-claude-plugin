@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
@@ -34,7 +35,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkePattern;
 import org.eclipse.collections.api.factory.Lists;
 
 import java.util.Optional;
@@ -89,7 +89,7 @@ public final class EditConceptSetSpecification implements KometAction {
         }
         long specification = input.subject().nid();
         if (!(EntityHandle.get(specification).orNull() instanceof SemanticRecord record)
-                || record.patternNid() != IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()) {
+                || record.patternNid() != KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()) {
             return KometActionResult.refused(input, "The subject is not a concept set specification.");
         }
         Optional<String> broken = ConceptSetSpecificationWrites.notWellFormed(tree.get());

@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.decision;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -25,7 +26,6 @@ import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.claude.block.BlockIdentities;
 import network.ike.komet.claude.block.Identities;
@@ -218,7 +218,7 @@ public final class DecisionTreeWrites {
             String wrote = missing.isEmpty() ? "" : ", with " + missing.size()
                     + (missing.size() == 1 ? " concept" : " concepts") + " the knowledge base lacked";
             if (!SemanticVersions.exists(semantic, view)) {
-                writer.semantic(semantic, IkePattern.DECISION_TREE_PATTERN, EntityFacade.make(root.getAsLong()), tree.source());
+                writer.semantic(semantic, KometPattern.DECISION_TREE_PATTERN, EntityFacade.make(root.getAsLong()), tree.source());
                 return new Written(Optional.of(semantic), "Wrote the " + what + " of " + name + " as its first version"
                         + wrote + "; uncommitted, commit to keep it.");
             }
@@ -238,7 +238,7 @@ public final class DecisionTreeWrites {
                 writer.rollback();
                 return Written.refused(held(what, name));
             }
-            Versioned versioned = SemanticVersions.version(nid, IkePattern.DECISION_TREE_PATTERN.nid(),
+            Versioned versioned = SemanticVersions.version(nid, KometPattern.DECISION_TREE_PATTERN.nid(),
                     Lists.immutable.of(tree.source()), view, edit, what, context.shared());
             if (versioned.refusal().isPresent()) {
                 writer.rollback();

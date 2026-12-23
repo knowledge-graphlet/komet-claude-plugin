@@ -19,6 +19,7 @@ import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.KLDiTreeControl;
 import dev.ikm.komet.kview.controls.skin.KLDiTreeControlSkin;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
@@ -39,7 +40,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.editor.AnfStatementControl;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfRefusal;
@@ -529,7 +529,7 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
                     groups.add(WrappingHeaderRow.Group.of(name));
                 });
         groups.add(WrappingHeaderRow.Group.choice(null,
-                segmented(List.of(IkeConcept.AND_CONJUNCTION, IkeConcept.OR_CONJUNCTION), conjunction,
+                segmented(List.of(KometConcept.AND_CONJUNCTION, KometConcept.OR_CONJUNCTION), conjunction,
                         picked -> ccEdit(builder ->
                                 builder.setConjunction(in(builder, vertex, Expansion.Uniform.class), picked))),
                 0, false));
@@ -537,10 +537,10 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
                 .map(domain -> ccChip(vertex, domain, ChipKind.INTERVAL_UNIT, "Choose measurement domain", null))
                 .orElseGet(() -> unchosen(vertex, ChipKind.INTERVAL_UNIT, "Choose measurement domain")),
                 LABEL_GAP));
-        if (conjunction != null && conjunction.nid() == IkeConcept.OR_CONJUNCTION.nid()) {
+        if (conjunction != null && conjunction.nid() == KometConcept.OR_CONJUNCTION.nid()) {
             groups.add(WrappingHeaderRow.Group.choice(operator("if present:"),
-                    segmented(List.of(IkeConcept.REFUSE_EXPANSION, IkeConcept.FLAG_AS_INDETERMINATE_POSITIVE,
-                                    IkeConcept.RETAIN_COMPOUND_CODE),
+                    segmented(List.of(KometConcept.REFUSE_EXPANSION, KometConcept.FLAG_AS_INDETERMINATE_POSITIVE,
+                                    KometConcept.RETAIN_COMPOUND_CODE),
                             uniform.unsafeDistributionPolicy().orElse(null), picked -> ccEdit(builder ->
                                     builder.setUnsafeDistributionPolicy(in(builder, vertex, Expansion.Uniform.class), picked))),
                     LABEL_GAP, true));
@@ -608,7 +608,7 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
                 }
                 if (root.expansion().isEmpty()) {
                     menu.getItems().add(item("Add uniform expansion", () -> ccEdit(builder ->
-                            builder.uniformExpansion(IkeConcept.AND_CONJUNCTION, null))));
+                            builder.uniformExpansion(KometConcept.AND_CONJUNCTION, null))));
                     menu.getItems().add(item("Add focused expansion", () -> mountConceptTemplate(childrenBox,
                             ComplexConceptSemantic.FOCUSED_EXPANSION, "Choose focus",
                             concept -> builder -> builder.focusedExpansion(concept))));
@@ -620,7 +620,7 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
             case Expansion.Focused focused -> menu.getItems().add(item("Add prerequisite", () -> mountConceptTemplate(
                     childrenBox, ComplexConceptSemantic.PREREQUISITE, "Choose the prerequisite's topic",
                     concept -> builder -> builder.prerequisite(in(builder, vertex, Expansion.Focused.class),
-                            prerequisiteTemplate(concept), IkeConcept.PRECONDITION_ASSOCIATION))));
+                            prerequisiteTemplate(concept), KometConcept.PRECONDITION_ASSOCIATION))));
             case null, default -> { }
         }
         if (clause != null && !(clause instanceof ComplexConcept.Root)) {
@@ -644,7 +644,7 @@ public class ComplexConceptControlSkin extends KLDiTreeControlSkin {
      * given its fixed value in the embedded statement control.
      */
     static DiTreeEntity prerequisiteTemplate(ConceptFacade topic) {
-        AnfExpressionBuilder statement = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder statement = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         statement.expression(statement.context(), AnfSemantic.TOPIC, topic);
         statement.circumstance();
         return statement.asDiTree();

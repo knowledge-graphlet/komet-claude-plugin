@@ -219,7 +219,7 @@ class DocumentRetractionIT {
     private static int retractedVersions(PublicId anchor) {
         long anchorNid = EntityService.get().nidForPublicId(anchor);
         int[] count = {0};
-        EntityService.get().semanticsForComponentOfPattern(anchorNid, network.ike.foundation.ike.bindings.IkePattern.ANNOTATION_PATTERN.nid())
+        EntityService.get().semanticsForComponentOfPattern(anchorNid, dev.ikm.komet.terms.KometPattern.ANNOTATION_PATTERN.nid())
                 .forEach(a -> {
                     int inactive = 0;
                     for (Object o : a.versions()) {

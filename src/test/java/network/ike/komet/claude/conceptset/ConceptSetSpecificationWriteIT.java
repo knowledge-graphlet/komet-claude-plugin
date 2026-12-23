@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -35,8 +37,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeRefinement;
@@ -121,7 +121,7 @@ class ConceptSetSpecificationWriteIT {
     /** Writes a version of a specification and commits it. */
     private long write(PublicId specification, PublicId namedSet, DiTreeEntity tree) {
         StampedWriter writer = writer("A concept set specification");
-        long nid = writer.semantic(specification, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), namedSet, tree);
+        long nid = writer.semantic(specification, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), namedSet, tree);
         writer.commit();
         return nid;
     }
@@ -180,11 +180,11 @@ class ConceptSetSpecificationWriteIT {
         builder.concept(builder.hierarchy(site, ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF),
                 concept("Pulmonary valve structure"));
         AttributeCount count = builder.count(inGroup, 1, 2);
-        AttributeRefinement strength = builder.attribute(count, IkeConcept.GREATER_THAN_OR_EQUAL_TO, new BigDecimal("2.5"));
+        AttributeRefinement strength = builder.attribute(count, KometConcept.GREATER_THAN_OR_EQUAL_TO, new BigDecimal("2.5"));
         builder.concept(strength, concept("Strength"));
-        HistoryExtension history = builder.history(and, IkeConcept.MODERATE_HISTORY_PROFILE);
+        HistoryExtension history = builder.history(and, KometConcept.MODERATE_HISTORY_PROFILE);
         Instant since = Instant.parse("2026-01-31T00:00:00Z");
-        TimeFilter filter = builder.timeFilter(history, IkeConcept.GREATER_THAN_OR_EQUAL_TO, since);
+        TimeFilter filter = builder.timeFilter(history, KometConcept.GREATER_THAN_OR_EQUAL_TO, since);
         builder.concept(builder.filter(filter, ConceptSetSpecificationSemantic.PATH_FILTER), concept("Asthma"));
         assertEquals(List.of("the values that Concept path filter allows"), builder.completeness());
         builder.concept(filter.operand().orElseThrow(), KernelConcept.DEVELOPMENT_PATH);
@@ -194,7 +194,7 @@ class ConceptSetSpecificationWriteIT {
         DiTreeEntity stored = latestTree(nid);
 
         Latest<SemanticEntityVersion> written = view.latest(nid);
-        assertEquals(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), written.get().patternNid());
+        assertEquals(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), written.get().patternNid());
         assertEquals(List.of(), ConceptSetSpecificationBuilder.wellFormedness(stored));
         assertEquals(builder.asDiTree().vertexMap().size(), stored.vertexMap().size());
         assertInstanceOf(ConceptSetSpecificationIdentityTable.class, VertexIdentityTable.forTree(stored).orElseThrow());
@@ -207,13 +207,13 @@ class ConceptSetSpecificationWriteIT {
         assertEquals(1, readCount.least().orElseThrow());
         assertEquals(2, readCount.greatest().orElseThrow());
         AttributeRefinement readStrength = assertInstanceOf(AttributeRefinement.class, readCount.operand().orElseThrow());
-        assertEquals(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid(), readStrength.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid(), readStrength.comparison().orElseThrow().nid());
         assertEquals(new BigDecimal("2.5"), readStrength.literal().orElseThrow(), "a decimal is stored as a decimal");
-        assertEquals(IkeConcept.MODERATE_HISTORY_PROFILE.nid(),
+        assertEquals(KometConcept.MODERATE_HISTORY_PROFILE.nid(),
                 read.nodesOfType(HistoryExtension.class).get(0).profile().orElseThrow().nid());
         TimeFilter readFilter = read.nodesOfType(TimeFilter.class).get(0);
         assertEquals(since, readFilter.time().orElseThrow(), "a time is stored as a time");
-        assertEquals(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid(), readFilter.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid(), readFilter.comparison().orElseThrow().nid());
     }
 
     @Test

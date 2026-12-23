@@ -24,6 +24,8 @@ import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.KLDiTreeControlFactory;
 import dev.ikm.komet.kview.klfields.KlDiTreeEditorFields;
 import dev.ikm.komet.kview.klfields.KlFieldHelper;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -56,8 +58,6 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationTools;
 import network.ike.komet.claude.conceptset.ConceptSetSpecificationWrites;
@@ -221,13 +221,13 @@ class ConceptSetSpecificationEditorIT {
         ViewCalculator ecl = OperatorNames.ECL.calculator(view);
         assertSame(view, ours, "our names are the view's own");
 
-        assertEquals("Descendant or self of", plain(ours.getDescriptionTextOrNid(IkeConcept.DESCENDANT_OR_SELF_OF.nid())));
-        assertEquals("<<", ecl.getDescriptionTextOrNid(IkeConcept.DESCENDANT_OR_SELF_OF.nid()));
-        assertEquals("<!", ecl.getDescriptionTextOrNid(IkeConcept.CHILD_OF.nid()));
-        assertEquals("AND", ecl.getDescriptionTextOrNid(IkeConcept.SET_AND.nid()));
-        assertEquals("MINUS", ecl.getDescriptionTextOrNid(IkeConcept.SET_DIFFERENCE.nid()));
-        assertEquals("*", ecl.getDescriptionTextOrNid(IkeConcept.ANY_CONCEPT.nid()));
-        assertEquals(">=", ecl.getDescriptionTextOrNid(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid()));
+        assertEquals("Descendant or self of", plain(ours.getDescriptionTextOrNid(KometConcept.DESCENDANT_OR_SELF_OF.nid())));
+        assertEquals("<<", ecl.getDescriptionTextOrNid(KometConcept.DESCENDANT_OR_SELF_OF.nid()));
+        assertEquals("<!", ecl.getDescriptionTextOrNid(KometConcept.CHILD_OF.nid()));
+        assertEquals("AND", ecl.getDescriptionTextOrNid(KometConcept.SET_AND.nid()));
+        assertEquals("MINUS", ecl.getDescriptionTextOrNid(KometConcept.SET_DIFFERENCE.nid()));
+        assertEquals("*", ecl.getDescriptionTextOrNid(KometConcept.ANY_CONCEPT.nid()));
+        assertEquals(">=", ecl.getDescriptionTextOrNid(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid()));
         // Every meaning of the tree has a name either way; one ECL does not spell keeps the view's.
         for (ConceptSetSpecificationSemantic semantic : ConceptSetSpecificationSemantic.values()) {
             String byName = ours.getDescriptionTextOrNid(semantic.nid);
@@ -235,19 +235,19 @@ class ConceptSetSpecificationEditorIT {
             assertFalse(byName.isBlank() || byName.equals(Long.toString(semantic.nid)), semantic + " has a name");
             assertFalse(bySymbol.isBlank() || bySymbol.equals(Long.toString(semantic.nid)), semantic + " reads under the ECL dialect");
         }
-        assertEquals(ours.getDescriptionTextOrNid(IkeConcept.CONCEPT_SET_SPECIFICATION_ROOT.nid()),
-                ecl.getDescriptionTextOrNid(IkeConcept.CONCEPT_SET_SPECIFICATION_ROOT.nid()),
+        assertEquals(ours.getDescriptionTextOrNid(KometConcept.CONCEPT_SET_SPECIFICATION_ROOT.nid()),
+                ecl.getDescriptionTextOrNid(KometConcept.CONCEPT_SET_SPECIFICATION_ROOT.nid()),
                 "the root is no part of ECL: it reads the same under both");
         // A concept that is no ECL construct reads by its own name under the ECL dialect too.
-        assertEquals(ours.getDescriptionTextOrNid(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()),
-                ecl.getDescriptionTextOrNid(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()));
+        assertEquals(ours.getDescriptionTextOrNid(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()),
+                ecl.getDescriptionTextOrNid(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()));
     }
 
     @Test
     @DisplayName("The outline shows the operators by the names it is given, and the ECL text either way")
     void theOutlineReadsBySymbolOrByName() throws Exception {
-        String ecl = "<< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)
-                + " OR <! " + identifier(IkeConcept.HISTORY_PROFILE_VALUE);
+        String ecl = "<< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)
+                + " OR <! " + identifier(KometConcept.HISTORY_PROFILE_VALUE);
         DiTreeEntity tree = EclReader.read(ecl, concepts);
 
         ConceptSetSpecificationControl byName = render(tree, OperatorNames.VIEW);
@@ -265,7 +265,7 @@ class ConceptSetSpecificationEditorIT {
     @Test
     @DisplayName("The members a complete specification gives are counted under the view, which is named, and listed when asked")
     void theMembersAreCountedUnderTheViewAndListed() throws Exception {
-        DiTreeEntity tree = EclReader.read("<< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY), concepts);
+        DiTreeEntity tree = EclReader.read("<< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY), concepts);
         ConceptSetSpecificationControl control = render(tree, OperatorNames.VIEW);
         await("the count", () -> control.getSelection() != null);
         assertEquals(4, onFx(() -> control.getSelection().size()),
@@ -386,10 +386,10 @@ class ConceptSetSpecificationEditorIT {
         assertEquals("Paste ECL text…", onFx(paste::getText));
 
         // Clause 1: a concept picked in its search is the set, complete as it is, and reads Self.
-        pickInOpenClause(control, IkeConcept.HISTORY_PROFILE_VALUE);
+        pickInOpenClause(control, KometConcept.HISTORY_PROFILE_VALUE);
         String written = onFx(control::getEclText);
         assertNotNull(written);
-        assertTrue(written.contains(identifier(IkeConcept.HISTORY_PROFILE_VALUE)), written);
+        assertTrue(written.contains(identifier(KometConcept.HISTORY_PROFILE_VALUE)), written);
         assertTrue(onFx(() -> ecl.getParent().isVisible()));
         assertEquals(written, onFx(ecl::getText));
         assertFalse(eclWaitingShown(control));
@@ -413,11 +413,11 @@ class ConceptSetSpecificationEditorIT {
         fx(() -> ((Button) control.lookup(".ec-add-clause")).fire());
         assertEquals(List.of("1", "2"), clauseNumbers(control));
         assertEquals(ConceptSetSpecificationControlSkin.searchStep(2), next(control));
-        pickInOpenClause(control, IkeConcept.MINIMUM_HISTORY_PROFILE);
+        pickInOpenClause(control, KometConcept.MINIMUM_HISTORY_PROFILE);
         assertEquals(or, selected(top(control, "ec-and-or")), "the set that joins the clauses is a Set OR");
         assertEquals(0, (int) onFx(() -> control.lookupAll(".ec-held-join").size()));
         String joined = onFx(control::getEclText);
-        assertTrue(joined.contains(" OR ") && joined.contains(identifier(IkeConcept.MINIMUM_HISTORY_PROFILE)), joined);
+        assertTrue(joined.contains(" OR ") && joined.contains(identifier(KometConcept.MINIMUM_HISTORY_PROFILE)), joined);
         assertEquals(ConceptSetSpecificationControlSkin.NEXT_WHEN_COMPLETE, next(control));
 
         // Start again: clause 1 open under Set AND, and the box of ECL text closed.
@@ -432,7 +432,7 @@ class ConceptSetSpecificationEditorIT {
         assertTrue(onFx(() -> ecl.getParent().isVisible()));
         assertFalse(onFx(paste::isVisible));
         assertFalse(eclWaitingShown(control), "the box is open: the line that says it will be is not needed");
-        String pasted = "<< " + identifier(IkeConcept.HISTORY_PROFILE_VALUE);
+        String pasted = "<< " + identifier(KometConcept.HISTORY_PROFILE_VALUE);
         fx(() -> ecl.setText(pasted));
         fx(() -> ((Button) control.lookup(".ec-read-button")).fire());
         assertNull(onFx(control::getLastRefusal));
@@ -451,7 +451,7 @@ class ConceptSetSpecificationEditorIT {
     @DisplayName("The editor of a tree field is found by the field's pattern")
     void theEditorOfATreeFieldIsFoundByItsPattern() {
         assertInstanceOf(ConceptSetSpecificationFieldFactory.class,
-                KlDiTreeEditorFields.forPattern(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), view).orElseThrow());
+                KlDiTreeEditorFields.forPattern(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), view).orElseThrow());
         // By name: kview does not export the package of the stated definition's factory.
         assertEquals("KlStatedAxiomDiTreeFieldFactory",
                 KlDiTreeEditorFields.forPattern(view.viewCoordinateRecord().logicCoordinate().statedAxiomsPatternNid(),
@@ -490,11 +490,11 @@ class ConceptSetSpecificationEditorIT {
         StampedWriter concept = writer("A concept that names a set");
         concept.concept(named.publicId());
         concept.commit();
-        String ecl = "< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        String ecl = "< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         DiTreeEntity stored = EclReader.read(ecl, concepts);
         PublicId specification = PublicIds.of(UuidT5Generator.get(NAMESPACE, "concept-set-specification-editor:specification"));
         StampedWriter semantic = writer("A concept set specification");
-        long semanticNid = semantic.semantic(specification, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(),
+        long semanticNid = semantic.semantic(specification, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(),
                 named.publicId(), stored);
         semantic.commit();
         DiTreeEntity first = latestTree(semanticNid);
@@ -527,7 +527,7 @@ class ConceptSetSpecificationEditorIT {
         assertTrue(onFx(() -> skin.chooseOperator(operator.vertexUUID(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF)));
         DiTreeEntity second = latestTree(semanticNid);
         assertEquals(2, EntityHandle.getSemanticOrThrow(semanticNid).versions().size());
-        assertEquals("<< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
+        assertEquals("<< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
                 EclWriter.write(second, concepts));
         assertEquals(EclWriter.write(second, concepts), onFx(control::getEclText));
         // The write path decides what each stored vertex is (IKE-Network/ike-issues#1310): the root and
@@ -549,7 +549,7 @@ class ConceptSetSpecificationEditorIT {
         assertTrue(onFx(() -> skin.chooseOperator(stored2.vertexUUID(), null)), "the operator is taken away");
         DiTreeEntity third = latestTree(semanticNid);
         assertEquals(3, EntityHandle.getSemanticOrThrow(semanticNid).versions().size());
-        assertEquals(identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
+        assertEquals(identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
                 EclWriter.write(third, concepts));
         await("the count of the concept alone", () -> control.getSelection() != null
                 && control.getSelection().size() == 1);
@@ -564,7 +564,7 @@ class ConceptSetSpecificationEditorIT {
         StampedWriter concept = writer("A concept that names a proposed set");
         concept.concept(named.publicId());
         concept.commit();
-        String ecl = "< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        String ecl = "< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         String proposed = new ConceptSetSpecificationTools(() -> viewProperties).tools().stream()
                 .filter(tool -> tool.name().equals("propose_concept_set_specification")).findFirst().orElseThrow()
                 .execute(Map.of("concept", named.publicId().asUuidArray()[0].toString(), "ecl", ecl));
@@ -604,7 +604,7 @@ class ConceptSetSpecificationEditorIT {
         Hierarchy published = assertInstanceOf(Hierarchy.class, ConceptSetSpecificationExpression
                 .from(latestTree(semanticNid)).root().expression().orElseThrow());
         assertTrue(onFx(() -> skin.chooseOperator(published.vertexUUID(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF)));
-        assertEquals("<< " + identifier(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
+        assertEquals("<< " + identifier(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY) + " |Concept set specification property|",
                 EclWriter.write(latestTree(semanticNid), concepts));
         assertEquals(2, EntityHandle.getSemanticOrThrow(semanticNid).versions().size());
     }

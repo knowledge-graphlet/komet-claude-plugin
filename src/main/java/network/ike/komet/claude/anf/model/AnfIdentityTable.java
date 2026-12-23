@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.anf.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.VertexIdentityTable;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule.Successors;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.eclipse.collections.api.factory.Lists;
 
 /**
@@ -69,11 +69,11 @@ public final class AnfIdentityTable implements VertexIdentityTable {
                  LATERALITY, APPROACH, SPECIMEN_TYPE, SPECIMEN_SOURCE_SITE, PRIORITY, REQUESTED_RESULT,
                  PERIOD_START, PERIOD_DURATION, EVENT_SEPARATION, EVENT_DURATION, EVENT_FREQUENCY,
                  NARRATIVE_TEXT -> rule(Successors.NONE);
-            case PURPOSE -> rule(Successors.NONE, IkeConcept.ANF_LOGICAL_EXPRESSION);
+            case PURPOSE -> rule(Successors.NONE, KometConcept.ANF_LOGICAL_EXPRESSION);
             case CONDITIONAL_TRIGGER -> rule(Successors.NONE, KernelConcept.CONCEPT_REFERENCE);
             case AUTHOR, PARTICIPANT -> rule(Successors.NONE, KernelConcept.CONCEPT_REFERENCE);
-            case ASSOCIATED_STATEMENT -> rule(Successors.NONE, IkeConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE,
-                    IkeConcept.ANF_ASSOCIATION_TYPE);
+            case ASSOCIATED_STATEMENT -> rule(Successors.NONE, KometConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE,
+                    KometConcept.ANF_ASSOCIATION_TYPE);
         };
     }
 

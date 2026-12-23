@@ -23,6 +23,7 @@ import dev.ikm.komet.layout.storage.KlStoredGroup;
 import dev.ikm.komet.preferences.JournalWindowSettings;
 import dev.ikm.komet.preferences.KometPreferences;
 import dev.ikm.komet.preferences.PreferencesService;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -35,7 +36,6 @@ import dev.ikm.tinkar.entity.boundary.Residence;
 import dev.ikm.tinkar.entity.scope.Scope;
 import dev.ikm.tinkar.entity.scope.ScopeOperations;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.json.Json;
 import network.ike.komet.claude.trash.PluginTrash;
 import network.ike.komet.document.ComponentText;
@@ -192,8 +192,8 @@ public final class ConversationStorage implements KlStorageProvider {
                 });
                 yield found.stream().findFirst();
             }
-            case ConceptEntity<?> _ -> PrimitiveData.get().hasPublicId(IkePattern.JOURNAL_MANIFEST_PATTERN.publicId())
-                    && EntityService.get().semanticsForComponentOfPattern(nid, IkePattern.JOURNAL_MANIFEST_PATTERN.nid()).findAny().isPresent()
+            case ConceptEntity<?> _ -> PrimitiveData.get().hasPublicId(KometPattern.JOURNAL_MANIFEST_PATTERN.publicId())
+                    && EntityService.get().semanticsForComponentOfPattern(nid, KometPattern.JOURNAL_MANIFEST_PATTERN.nid()).findAny().isPresent()
                     ? Optional.of(root) : Optional.empty();
             case null, default -> Optional.empty();
         };

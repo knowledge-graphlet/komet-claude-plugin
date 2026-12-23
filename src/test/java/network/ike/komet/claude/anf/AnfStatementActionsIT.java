@@ -20,6 +20,7 @@ import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.actions.KometActions;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
@@ -42,8 +43,6 @@ import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfSemantic;
 import network.ike.komet.claude.anf.model.AnfStatement.Circumstance;
@@ -98,7 +97,7 @@ class AnfStatementActionsIT {
         Transaction transaction = Transaction.make("A block for " + name);
         StampEntity<?> stamp = transaction.getStamp(State.ACTIVE, edit.getAuthorNidForChanges(),
                 edit.getDefaultModuleNid(), edit.getDefaultPathNid());
-        long nid = EntityService.get().nidForSemantic(IkePattern.DOCUMENT_BLOCK_PATTERN.publicId(),
+        long nid = EntityService.get().nidForSemantic(KometPattern.DOCUMENT_BLOCK_PATTERN.publicId(),
                 PublicIds.newRandom());
         PublicIdentifierRecord identifier = PublicIdentifierRecord.make(PrimitiveData.publicId(nid));
         RecordListBuilder<SemanticVersionRecord> versions = RecordListBuilder.make();
@@ -107,7 +106,7 @@ class AnfStatementActionsIT {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.DOCUMENT_BLOCK_PATTERN.nid())
+                .patternNid(KometPattern.DOCUMENT_BLOCK_PATTERN.nid())
                 .referencedComponentNid(concept("A document: " + name).nid())
                 .versions(versions)
                 .build();
@@ -122,9 +121,9 @@ class AnfStatementActionsIT {
 
     /** A well-formed performance statement with a topic and a result. */
     private static AnfExpressionBuilder performance(String topic, String result) {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(context, AnfSemantic.TOPIC, concept(topic));
         builder.measure(builder.circumstance(), AnfSemantic.RESULT, new BigDecimal(result), new BigDecimal(result),
                 true, true, BigDecimal.ONE, concept("mmHg"));
@@ -133,7 +132,7 @@ class AnfStatementActionsIT {
 
     /** The statements of the ANF statement pattern that reference a block. */
     private static List<SemanticEntity<SemanticEntityVersion>> statementsOf(long block) {
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList();
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList();
     }
 
     /** The tree of a statement's latest version in this view. */
@@ -196,7 +195,7 @@ class AnfStatementActionsIT {
         assertTrue(KometActions.expect(KometConcept.ADD_ANF_STATEMENT).perform(AddAnfStatement.input(block, tree),
                 view, edit).completed());
         long statement = statementsOf(block).getFirst().nid();
-        EditCoordinateRecord assistant = EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(),
+        EditCoordinateRecord assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(),
                 edit.getDefaultModuleNid(), edit.getDefaultPathNid());
         DiTreeEntity changed = performance("Heart rate", "80").asDiTree();
 

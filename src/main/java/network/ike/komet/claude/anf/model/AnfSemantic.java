@@ -15,8 +15,10 @@
  */
 package network.ike.komet.claude.anf.model;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.terms.ConceptFacade;
-import network.ike.foundation.ike.bindings.IkeConcept;
+import network.ike.komet.document.ComponentText;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -39,25 +41,25 @@ public enum AnfSemantic {
 
     // ── The statement ─────────────────────────────────────────────────────────
     /** The root: the statement, carrying its kind as a property. */
-    STATEMENT(IkeConcept.ANF_STATEMENT, Shape.ROOT),
+    STATEMENT(KometConcept.ANF_STATEMENT, Shape.ROOT),
 
     // ── The context and its envelope attributes ───────────────────────────────
-    CONTEXT(IkeConcept.ANF_CONTEXT, Shape.CLAUSE),
-    SUBJECT_OF_RECORD(IkeConcept.ANF_SUBJECT_OF_RECORD, Shape.PARTICIPANT),
-    SUBJECT_OF_INFORMATION(IkeConcept.ANF_SUBJECT_OF_INFORMATION, Shape.EXPRESSION),
-    TOPIC(IkeConcept.ANF_TOPIC, Shape.EXPRESSION),
-    STATEMENT_TYPE(IkeConcept.ANF_STATEMENT_TYPE, Shape.CONCEPT_REFERENCE),
-    AUTHOR(IkeConcept.ANF_AUTHOR, Shape.AUTHOR),
-    STATEMENT_TIME(IkeConcept.ANF_STATEMENT_TIME, Shape.MEASURE),
+    CONTEXT(KometConcept.ANF_CONTEXT, Shape.CLAUSE),
+    SUBJECT_OF_RECORD(KometConcept.ANF_SUBJECT_OF_RECORD, Shape.PARTICIPANT),
+    SUBJECT_OF_INFORMATION(KometConcept.ANF_SUBJECT_OF_INFORMATION, Shape.EXPRESSION),
+    TOPIC(KometConcept.ANF_TOPIC, Shape.EXPRESSION),
+    STATEMENT_TYPE(KometConcept.ANF_STATEMENT_TYPE, Shape.CONCEPT_REFERENCE),
+    AUTHOR(KometConcept.ANF_AUTHOR, Shape.AUTHOR),
+    STATEMENT_TIME(KometConcept.ANF_STATEMENT_TIME, Shape.MEASURE),
 
     // ── The circumstance kinds, reused from the ELM node kind set ─────────────
-    PERFORMANCE(IkeConcept.PERFORMANCE_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
-    REQUEST(IkeConcept.REQUEST_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
-    NARRATIVE(IkeConcept.NARRATIVE_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
+    PERFORMANCE(KometConcept.PERFORMANCE_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
+    REQUEST(KometConcept.REQUEST_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
+    NARRATIVE(KometConcept.NARRATIVE_CIRCUMSTANCE, Shape.CIRCUMSTANCE),
 
     // ── Attributes any circumstance carries ───────────────────────────────────
-    TIMING(IkeConcept.ANF_TIMING, Shape.MEASURE),
-    PURPOSE(IkeConcept.ANF_PURPOSE, Shape.EXPRESSION),
+    TIMING(KometConcept.ANF_TIMING, Shape.MEASURE),
+    PURPOSE(KometConcept.ANF_PURPOSE, Shape.EXPRESSION),
     /**
      * The place of service: the place where the action was, or is to be, carried out. On a
      * performance it is where the action was done; on a request, where it is asked to be done;
@@ -77,39 +79,39 @@ public enum AnfSemantic {
      * named ANF location in the starter set, so {@link #describe()} answers the attribute's
      * name here until the concept is renamed.
      */
-    PLACE_OF_SERVICE(IkeConcept.ANF_LOCATION, Shape.CONCEPT_REFERENCE),
+    PLACE_OF_SERVICE(KometConcept.ANF_LOCATION, Shape.CONCEPT_REFERENCE),
 
     // ── Performance attributes; a request also admits the method, the device, the body site
     //    with its laterality, the specimen and the participants ─────────────────────────────
-    RESULT(IkeConcept.ANF_RESULT, Shape.MEASURE),
-    DISPOSITION(IkeConcept.ANF_DISPOSITION, Shape.CONCEPT_REFERENCE),
-    HEALTH_RISK(IkeConcept.ANF_HEALTH_RISK, Shape.CONCEPT_REFERENCE),
-    NORMAL_RANGE(IkeConcept.ANF_NORMAL_RANGE, Shape.MEASURE),
-    METHOD(IkeConcept.ANF_METHOD, Shape.CONCEPT_REFERENCE),
-    DEVICE(IkeConcept.ANF_DEVICE, Shape.CONCEPT_REFERENCE),
-    BODY_SITE(IkeConcept.ANF_BODY_SITE, Shape.CONCEPT_REFERENCE),
-    LATERALITY(IkeConcept.ANF_LATERALITY, Shape.CONCEPT_REFERENCE),
-    APPROACH(IkeConcept.ANF_APPROACH, Shape.CONCEPT_REFERENCE),
-    SPECIMEN_TYPE(IkeConcept.ANF_SPECIMEN_TYPE, Shape.CONCEPT_REFERENCE),
-    SPECIMEN_SOURCE_SITE(IkeConcept.ANF_SPECIMEN_SOURCE_SITE, Shape.CONCEPT_REFERENCE),
-    PARTICIPANT(IkeConcept.ANF_PARTICIPANT, Shape.PARTICIPANT),
+    RESULT(KometConcept.ANF_RESULT, Shape.MEASURE),
+    DISPOSITION(KometConcept.ANF_DISPOSITION, Shape.CONCEPT_REFERENCE),
+    HEALTH_RISK(KometConcept.ANF_HEALTH_RISK, Shape.CONCEPT_REFERENCE),
+    NORMAL_RANGE(KometConcept.ANF_NORMAL_RANGE, Shape.MEASURE),
+    METHOD(KometConcept.ANF_METHOD, Shape.CONCEPT_REFERENCE),
+    DEVICE(KometConcept.ANF_DEVICE, Shape.CONCEPT_REFERENCE),
+    BODY_SITE(KometConcept.ANF_BODY_SITE, Shape.CONCEPT_REFERENCE),
+    LATERALITY(KometConcept.ANF_LATERALITY, Shape.CONCEPT_REFERENCE),
+    APPROACH(KometConcept.ANF_APPROACH, Shape.CONCEPT_REFERENCE),
+    SPECIMEN_TYPE(KometConcept.ANF_SPECIMEN_TYPE, Shape.CONCEPT_REFERENCE),
+    SPECIMEN_SOURCE_SITE(KometConcept.ANF_SPECIMEN_SOURCE_SITE, Shape.CONCEPT_REFERENCE),
+    PARTICIPANT(KometConcept.ANF_PARTICIPANT, Shape.PARTICIPANT),
 
     // ── Request attributes ────────────────────────────────────────────────────
-    PRIORITY(IkeConcept.ANF_PRIORITY, Shape.CONCEPT_REFERENCE),
-    REQUESTED_RESULT(IkeConcept.ANF_REQUESTED_RESULT, Shape.MEASURE),
-    REPETITION(IkeConcept.ANF_REPETITION, Shape.CLAUSE),
-    PERIOD_START(IkeConcept.ANF_PERIOD_START, Shape.MEASURE),
-    PERIOD_DURATION(IkeConcept.ANF_PERIOD_DURATION, Shape.MEASURE),
-    EVENT_SEPARATION(IkeConcept.ANF_EVENT_SEPARATION, Shape.MEASURE),
-    EVENT_DURATION(IkeConcept.ANF_EVENT_DURATION, Shape.MEASURE),
-    EVENT_FREQUENCY(IkeConcept.ANF_EVENT_FREQUENCY, Shape.MEASURE),
-    CONDITIONAL_TRIGGER(IkeConcept.ANF_CONDITIONAL_TRIGGER, Shape.CONCEPT_REFERENCE),
+    PRIORITY(KometConcept.ANF_PRIORITY, Shape.CONCEPT_REFERENCE),
+    REQUESTED_RESULT(KometConcept.ANF_REQUESTED_RESULT, Shape.MEASURE),
+    REPETITION(KometConcept.ANF_REPETITION, Shape.CLAUSE),
+    PERIOD_START(KometConcept.ANF_PERIOD_START, Shape.MEASURE),
+    PERIOD_DURATION(KometConcept.ANF_PERIOD_DURATION, Shape.MEASURE),
+    EVENT_SEPARATION(KometConcept.ANF_EVENT_SEPARATION, Shape.MEASURE),
+    EVENT_DURATION(KometConcept.ANF_EVENT_DURATION, Shape.MEASURE),
+    EVENT_FREQUENCY(KometConcept.ANF_EVENT_FREQUENCY, Shape.MEASURE),
+    CONDITIONAL_TRIGGER(KometConcept.ANF_CONDITIONAL_TRIGGER, Shape.CONCEPT_REFERENCE),
 
     // ── Narrative ─────────────────────────────────────────────────────────────
-    NARRATIVE_TEXT(IkeConcept.ANF_NARRATIVE_TEXT, Shape.TEXT),
+    NARRATIVE_TEXT(KometConcept.ANF_NARRATIVE_TEXT, Shape.TEXT),
 
     // ── Associated statements ─────────────────────────────────────────────────
-    ASSOCIATED_STATEMENT(IkeConcept.ANF_ASSOCIATED_STATEMENT, Shape.ASSOCIATION);
+    ASSOCIATED_STATEMENT(KometConcept.ANF_ASSOCIATED_STATEMENT, Shape.ASSOCIATION);
 
     /**
      * The shape of the vertex a meaning is carried by: which properties it holds and which
@@ -175,7 +177,8 @@ public enum AnfSemantic {
                 return semantic;
             }
         }
-        throw new IllegalStateException("Not a vertex meaning of an ANF statement: " + meaningDescription(meaningNid));
+        throw new IllegalStateException("Not a vertex meaning of an ANF statement: "
+                + ComponentText.name(Calculators.View.Default(), meaningNid));
     }
 
     /**
@@ -346,14 +349,5 @@ public enum AnfSemantic {
      */
     public String describe() {
         return this == PLACE_OF_SERVICE ? PLACE_OF_SERVICE_NAME : meaning.description();
-    }
-
-    private static String meaningDescription(long meaningNid) {
-        for (IkeConcept concept : IkeConcept.values()) {
-            if (concept.nid() == meaningNid) {
-                return concept.description();
-            }
-        }
-        return "a concept outside the IKE starter set";
     }
 }

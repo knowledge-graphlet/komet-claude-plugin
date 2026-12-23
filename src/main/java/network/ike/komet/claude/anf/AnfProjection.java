@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfProvisional;
@@ -199,9 +199,9 @@ public final class AnfProjection {
 
     private static ConceptFacade kindOf(AnfStatement.Type type) {
         return switch (type) {
-            case PERFORMANCE -> IkeConcept.PERFORMANCE_CIRCUMSTANCE;
-            case REQUEST -> IkeConcept.REQUEST_CIRCUMSTANCE;
-            case NARRATIVE -> IkeConcept.NARRATIVE_CIRCUMSTANCE;
+            case PERFORMANCE -> KometConcept.PERFORMANCE_CIRCUMSTANCE;
+            case REQUEST -> KometConcept.REQUEST_CIRCUMSTANCE;
+            case NARRATIVE -> KometConcept.NARRATIVE_CIRCUMSTANCE;
         };
     }
 

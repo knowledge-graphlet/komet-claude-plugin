@@ -20,6 +20,7 @@ import dev.ikm.komet.actions.KometActions;
 import dev.ikm.komet.framework.view.ObservableViewNoOverride;
 import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.coordinate.Coordinates;
@@ -36,8 +37,6 @@ import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.BlockConcepts;
@@ -120,7 +119,7 @@ class ConceptSetSpecificationToolsIT {
     @Test
     void aSetIsProposedByItsNameAndGivenAFurtherName() {
         String called = "Property keys proposed by name (tools test)";
-        String properties = "<< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        String properties = "<< " + ecl(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertEquals("No concept set is named “" + called + "” under this view.", call("read_concept_set", Map.of("name", called)));
 
         // No set has the name: the set is made, its concept and its specification in one change.
@@ -128,20 +127,20 @@ class ConceptSetSpecificationToolsIT {
 
         assertTrue(proposed.startsWith("Proposed a new concept set, "), proposed);
         assertTrue(proposed.contains("4" + UNDER_THIS_VIEW + ":"), proposed);
-        String assistant = StampNames.name(view, IkeConcept.KOMET_ASSISTANT.nid());
+        String assistant = StampNames.name(view, KometConcept.KOMET_ASSISTANT.nid());
         assertTrue(proposed.contains("It is pending under " + assistant), proposed);
         long concept = AddConceptSet.named(called, view).orElseThrow();
         assertTrue(ConceptSetSpecificationWrites.isConceptSet(concept, view), "the concept made is a kind of Concept set");
         SemanticEntityVersion head = ConceptSetSpecificationWrites.specificationOf(concept, view).orElseThrow();
         assertTrue(head.uncommitted(), "nothing is committed by the tool");
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), head.stamp().authorNid(), "the set is the assistant's proposal");
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), head.stamp().authorNid(), "the set is the assistant's proposal");
         assertEquals(view.latestNoCache(concept).get().stampNid(), head.stampNid(), "the concept and its specification are one change");
 
         // The set is read by its name, and the name now means the set: a second proposal edits it.
         String read = call("read_concept_set", Map.of("name", called.toLowerCase()));
         assertTrue(read.startsWith("Concept set specification of "), read);
         assertTrue(read.contains("Names: " + called), read);
-        String values = "<< " + ecl(IkeConcept.HISTORY_PROFILE_VALUE);
+        String values = "<< " + ecl(KometConcept.HISTORY_PROFILE_VALUE);
         String again = call("propose_concept_set_specification", Map.of("name", called, "ecl", values));
         assertTrue(again.startsWith("Proposed for "), again);
         assertEquals(concept, AddConceptSet.named(called, view).orElseThrow(), "no second concept was made");
@@ -163,7 +162,7 @@ class ConceptSetSpecificationToolsIT {
         new BlockConcepts("A concept that is no set", view, ConceptFacade.make(person.getAuthorNidForChanges()),
                 ConceptFacade.make(person.getDefaultModuleNid()), ConceptFacade.make(person.getDefaultPathNid()))
                 .concept(LocalConcepts.identity(taken, view), taken, List.of(),
-                        BlockConcepts.primitiveBelow(IkeConcept.HISTORY_PROFILE_VALUE));
+                        BlockConcepts.primitiveBelow(KometConcept.HISTORY_PROFILE_VALUE));
         long noSet = AddConceptSet.named(taken, view).orElseThrow();
         String byName = call("propose_concept_set_specification", Map.of("name", taken, "ecl", properties));
         assertTrue(byName.startsWith("Not proposed: ") && byName.contains("add a concept set specification to it"), byName);
@@ -185,18 +184,18 @@ class ConceptSetSpecificationToolsIT {
     @Test
     void theAssistantWritesUnderItsOwnAuthorAndAPersonEditsWhatIsPublished() {
         EntityFacade concept = namedSet("written by the assistant");
-        String properties = "<< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        String properties = "<< " + ecl(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
 
         String proposed = call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", properties));
 
         assertTrue(proposed.startsWith("Proposed for "), proposed);
         assertTrue(proposed.contains("ECL: << uuid#"), proposed);
         assertTrue(proposed.contains("4" + UNDER_THIS_VIEW + ":"), proposed);
-        String assistant = StampNames.name(view, IkeConcept.KOMET_ASSISTANT.nid());
+        String assistant = StampNames.name(view, KometConcept.KOMET_ASSISTANT.nid());
         assertTrue(proposed.contains("It is pending under " + assistant), proposed);
         SemanticEntityVersion head = head(concept);
         assertTrue(head.uncommitted(), "nothing is committed by the tool");
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), head.stamp().authorNid(), "the version is the assistant's own");
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), head.stamp().authorNid(), "the version is the assistant's own");
         assertEquals(person.getDefaultModuleNid(), head.stamp().moduleNid());
         assertEquals(person.getDefaultPathNid(), head.stamp().pathNid());
 
@@ -206,11 +205,11 @@ class ConceptSetSpecificationToolsIT {
         assertEquals(4, read.lines().filter(line -> line.startsWith("- ")).count(), read);
 
         // The assistant's next text replaces its own waiting version: one change, not two.
-        String values = "<< " + ecl(IkeConcept.HISTORY_PROFILE_VALUE);
+        String values = "<< " + ecl(KometConcept.HISTORY_PROFILE_VALUE);
         String again = call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", values));
         assertTrue(again.startsWith("Proposed for "), again);
         assertEquals(1, EntityService.get().semanticsForComponentOfPattern(concept.nid(),
-                        IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).toList().getFirst().versions().stream()
+                        KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).toList().getFirst().versions().stream()
                 .filter(SemanticEntityVersion::uncommitted).count());
         assertTrue(call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", values))
                 .startsWith("Nothing to propose for "), "the same text again writes nothing");
@@ -237,7 +236,7 @@ class ConceptSetSpecificationToolsIT {
 
     @Test
     void textIsEvaluatedWithoutWritingAnything() {
-        String read = call("read_concept_set", Map.of("ecl", "< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_MODEL),
+        String read = call("read_concept_set", Map.of("ecl", "< " + ecl(KometConcept.CONCEPT_SET_SPECIFICATION_MODEL),
                 "limit", 3));
 
         assertTrue(read.startsWith("Nothing is written. 12" + UNDER_THIS_VIEW + ", the first 3 by name:"), read);
@@ -247,7 +246,7 @@ class ConceptSetSpecificationToolsIT {
     @Test
     void aDiscardedProposalLeavesTheConceptWithNoSpecification() {
         EntityFacade concept = namedSet("proposed and discarded");
-        String values = "<< " + ecl(IkeConcept.HISTORY_PROFILE_VALUE);
+        String values = "<< " + ecl(KometConcept.HISTORY_PROFILE_VALUE);
         String proposed = call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", values));
         assertTrue(proposed.startsWith("Proposed for "), proposed);
 
@@ -259,13 +258,13 @@ class ConceptSetSpecificationToolsIT {
         String again = call("propose_concept_set_specification", Map.of("concept", id(concept), "ecl", values));
         assertTrue(again.startsWith("Proposed for "), again);
         assertTrue(head(concept).uncommitted());
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid());
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid());
     }
 
     @Test
     void whatTheToolsDoNotTakeIsAnErrorAndWritesNothing() {
         EntityFacade concept = namedSet("errors");
-        String properties = "<< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        String properties = "<< " + ecl(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
 
         assertTrue(call("read_concept_set", Map.of()).startsWith("Error:"), "neither a concept nor text");
         assertTrue(call("read_concept_set", Map.of("concept", id(concept), "ecl", properties)).startsWith("Error:"),

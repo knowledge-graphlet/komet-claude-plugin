@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.actions.KometActions;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -45,8 +46,6 @@ import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
@@ -150,7 +149,7 @@ class PromoteToComplexConceptIT {
 
     /** A committed statement on a committed block, whose topic is the given tree. */
     private long committedStatement(String name, DiTreeEntity topic) {
-        AnfExpressionBuilder statement = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder statement = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         statement.expression(statement.context(), AnfSemantic.TOPIC, topic);
         statement.circumstance();
         PublicId block = PublicIds.newRandom();
@@ -160,8 +159,8 @@ class PromoteToComplexConceptIT {
         PublicId document = concept("A document: " + name).publicId();
         EntityService.get().nidForConcept(document);
         StampedWriter writer = writer("A statement: " + name);
-        writer.semantic(block, IkePattern.DOCUMENT_BLOCK_PATTERN.publicId(), document);
-        long nid = writer.semantic(statementId, IkePattern.ANF_STATEMENT_PATTERN.publicId(), block, statement.asDiTree());
+        writer.semantic(block, KometPattern.DOCUMENT_BLOCK_PATTERN.publicId(), document);
+        long nid = writer.semantic(statementId, KometPattern.ANF_STATEMENT_PATTERN.publicId(), block, statement.asDiTree());
         writer.commit();
         return nid;
     }
@@ -210,11 +209,11 @@ class PromoteToComplexConceptIT {
         assertInstanceOf(ConceptEntity.class, EntityHandle.get(complexConcept.nid()).orNull(), "the concept is written");
         assertEquals("Sitting systolic blood pressure", view.getDescriptionTextOrNid(complexConcept.nid()));
         Latest<?> conceptVersion = view.latest(complexConcept.nid());
-        assertEquals(IkeConcept.COMPLEX_CONCEPTS_MODULE.nid(),
+        assertEquals(KometConcept.COMPLEX_CONCEPTS_MODULE.nid(),
                 ((dev.ikm.tinkar.entity.EntityVersion) conceptVersion.get()).moduleNid(), "in the Complex concepts module");
 
         List<SemanticEntity<SemanticEntityVersion>> specifications = EntityService.get()
-                .semanticsForComponentOfPattern(complexConcept.nid(), IkePattern.COMPLEX_CONCEPT_PATTERN.nid()).toList();
+                .semanticsForComponentOfPattern(complexConcept.nid(), KometPattern.COMPLEX_CONCEPT_PATTERN.nid()).toList();
         assertEquals(1, specifications.size(), "one specification references the concept");
         ComplexConcept.Root specification = ComplexConceptExpression.from(latestTree(specifications.getFirst().nid())).root();
         assertEquals(composedTopic(), specification.definition().orElseThrow().expressionTree().orElseThrow(),
@@ -238,7 +237,7 @@ class PromoteToComplexConceptIT {
         Latest<EntityVersion> definitionVersion = view.latest(definitions.getFirst().nid());
         assertEquals(statementEntity.versions().stream().filter(version -> !version.uncommitted()).findFirst()
                 .orElseThrow().moduleNid(), statementVersion.get().moduleNid(), "the statement stays in its own module");
-        assertEquals(IkeConcept.COMPLEX_CONCEPTS_MODULE.nid(), definitionVersion.get().moduleNid());
+        assertEquals(KometConcept.COMPLEX_CONCEPTS_MODULE.nid(), definitionVersion.get().moduleNid());
         Transaction shared = Transaction.forVersion((EntityVersion) conceptVersion.get()).orElseThrow();
         assertEquals(shared, Transaction.forVersion(statementVersion.get()).orElseThrow(),
                 "one transaction holds the concept and the statement, so one commit publishes both");
@@ -262,7 +261,7 @@ class PromoteToComplexConceptIT {
         assertTrue(secondResult.completed(), secondResult.message());
         long concept = promotedTopic(first).nid();
         assertEquals(concept, promotedTopic(second).nid(), "the name means one concept, its case and spacing aside");
-        assertEquals(1, semantics(concept, IkePattern.COMPLEX_CONCEPT_PATTERN.nid()).size(), "one specification");
+        assertEquals(1, semantics(concept, KometPattern.COMPLEX_CONCEPT_PATTERN.nid()).size(), "one specification");
         assertEquals(1, semantics(concept, KernelPattern.EL_PLUS_PLUS_STATED_AXIOMS_PATTERN.nid()).size(), "one stated definition");
     }
 
@@ -350,7 +349,7 @@ class PromoteToComplexConceptIT {
         long statement = committedStatement("pending", composedTopic());
         AnfExpressionBuilder edited = new AnfExpressionBuilder(latestTree(statement));
         edited.conceptReference(edited.root().context().orElseThrow(), AnfSemantic.STATEMENT_TYPE,
-                IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+                KometConcept.PERFORMANCE_CIRCUMSTANCE);
         assertTrue(KometActions.expect(KometConcept.EDIT_ANF_STATEMENT).perform(
                 network.ike.komet.claude.anf.EditAnfStatement.input(statement, edited.asDiTree()), view, edit).completed());
 

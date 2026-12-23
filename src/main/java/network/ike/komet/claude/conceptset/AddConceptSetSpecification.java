@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
@@ -39,7 +40,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.document.LocalConcepts;
 import org.eclipse.collections.api.factory.Lists;
 
@@ -138,7 +138,7 @@ public final class AddConceptSetSpecification implements KometAction {
      * more version.
      */
     private static SemanticRecord write(PublicId specification, long named, StampEntity<?> stamp, DiTreeEntity tree) {
-        PublicId pattern = IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId();
+        PublicId pattern = KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId();
         long nid = EntityService.get().nidForSemantic(pattern, specification);
         if (EntityHandle.get(nid).orNull() instanceof SemanticRecord existing) {
             return existing.with(new SemanticVersionRecord(existing, stamp.nid(), Lists.immutable.of(tree))).build();
@@ -150,7 +150,7 @@ public final class AddConceptSetSpecification implements KometAction {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
+                .patternNid(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
                 .referencedComponentNid(named)
                 .versions(versions)
                 .build();

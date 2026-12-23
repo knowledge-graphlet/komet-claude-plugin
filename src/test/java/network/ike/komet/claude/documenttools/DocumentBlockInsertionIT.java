@@ -45,7 +45,6 @@ import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinateRecord;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.document.GitDocumentMaterializer.StoredBlock;
 import network.ike.komet.document.GitDocumentMaterializer.StoredDocument;
@@ -246,7 +245,7 @@ class DocumentBlockInsertionIT {
                 "the version written is the new block's, uncommitted");
 
         // Another author's pending edit refuses the assistant; the assistant's own proposal lands under its name.
-        EditCoordinateRecord assistant = EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(), edit.getDefaultPathNid());
+        EditCoordinateRecord assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(), edit.getDefaultPathNid());
         KometActionResult refused = action.perform(AddDocumentBlock.input(after, Block.Kind.PARAGRAPH, "The assistant's.\n"), Calculators.View.Default(), assistant);
         assertEquals(KometConcept.ACTION_REFUSED.nid(), refused.outcome().nid(), refused.message());
         assertTrue(refused.message().contains("is pending"), refused.message());
@@ -264,7 +263,7 @@ class DocumentBlockInsertionIT {
 
         assertTrue(proposed.startsWith("Proposed after §" + path), proposed);
         assertTrue(proposed.contains("Nothing is in git until the person commits it"), proposed);
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the insertion is the assistant's");
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the insertion is the assistant's");
         assertEquals(original(dir).replace("Another paragraph.\n", "Another paragraph.\n\nProposed by the assistant.\n"), export(anchor, true));
         String shown = tools.get("read_document").execute(Map.of("document", name));
         assertTrue(shown.contains("Proposed by the assistant.") && shown.contains("Pending edit (uncommitted"), shown);

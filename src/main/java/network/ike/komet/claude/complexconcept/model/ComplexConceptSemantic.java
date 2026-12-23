@@ -15,9 +15,9 @@
  */
 package network.ike.komet.claude.complexconcept.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.coordinate.Calculators;
 import dev.ikm.tinkar.terms.ConceptFacade;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.document.ComponentText;
 
 import java.util.EnumMap;
@@ -38,17 +38,17 @@ import java.util.Map;
 public enum ComplexConceptSemantic {
 
     /** The root: the specification, whose children are the definition and the expansion. */
-    SPECIFICATION(IkeConcept.COMPLEX_CONCEPT_SPECIFICATION, Shape.ROOT),
+    SPECIFICATION(KometConcept.COMPLEX_CONCEPT_SPECIFICATION, Shape.ROOT),
     /** The description logic definition, an EL++ expression held by value. */
-    DEFINITION(IkeConcept.COMPLEX_CONCEPT_DEFINITION, Shape.EXPRESSION),
+    DEFINITION(KometConcept.COMPLEX_CONCEPT_DEFINITION, Shape.EXPRESSION),
     /** A uniform expansion: conjunction, measurement domain, unsafe distribution policy, members. */
-    UNIFORM_EXPANSION(IkeConcept.UNIFORM_EXPANSION, Shape.EXPANSION),
+    UNIFORM_EXPANSION(KometConcept.UNIFORM_EXPANSION, Shape.EXPANSION),
     /** A focused expansion: the focus phenomenon and the prerequisites. */
-    FOCUSED_EXPANSION(IkeConcept.FOCUSED_EXPANSION, Shape.EXPANSION),
+    FOCUSED_EXPANSION(KometConcept.FOCUSED_EXPANSION, Shape.EXPANSION),
     /** A member of a uniform expansion: a reference to its phenomenon. */
-    MEMBER(IkeConcept.EXPANSION_MEMBER, Shape.CONCEPT_REFERENCE),
+    MEMBER(KometConcept.EXPANSION_MEMBER, Shape.CONCEPT_REFERENCE),
     /** A prerequisite of a focused expansion: an ANF statement held by value, and its association. */
-    PREREQUISITE(IkeConcept.EXPANSION_PREREQUISITE, Shape.STATEMENT);
+    PREREQUISITE(KometConcept.EXPANSION_PREREQUISITE, Shape.STATEMENT);
 
     /** The shape of the vertex a meaning is carried by: which properties it holds. */
     public enum Shape {

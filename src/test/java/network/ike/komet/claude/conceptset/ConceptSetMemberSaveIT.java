@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -38,8 +40,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave.Plan;
 import network.ike.komet.claude.conceptset.ConceptSetMemberSave.Saved;
@@ -138,11 +138,11 @@ class ConceptSetMemberSaveIT {
         long set = concept(name);
         ConceptSetSpecificationBuilder builder = new ConceptSetSpecificationBuilder();
         builder.concept(builder.hierarchy(builder.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF),
-                IkeConcept.CONCEPT_SET);
+                KometConcept.CONCEPT_SET);
         DiTreeEntity tree = builder.asDiTree();
         StampedWriter writer = writer("The specification of " + name, State.ACTIVE);
         writer.semantic(ConceptSetSpecificationWrites.specificationId(PrimitiveData.publicId(set)),
-                IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), tree);
+                KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), tree);
         if (specificationPublished) {
             writer.commit();
         }
@@ -238,7 +238,7 @@ class ConceptSetMemberSaveIT {
         PatternEntity<PatternEntityVersion> pattern = patternOf(set);
         PatternEntityVersion version = pattern.versions().getLast();
         assertTrue(version.uncommitted(), "the pattern is not published by the save");
-        assertEquals(IkeConcept.SET_MEMBERSHIP.nid(), version.semanticPurposeNid());
+        assertEquals(KometConcept.SET_MEMBERSHIP.nid(), version.semanticPurposeNid());
         assertEquals(set, version.semanticMeaningNid(), "the pattern's meaning is the concept that names the set");
         assertTrue(version.fieldDefinitions().isEmpty(), "a membership has no fields");
         assertEquals("Saved set of three membership pattern", view.getFullyQualifiedDescriptionTextWithFallbackOrNid(pattern.nid()));
@@ -378,10 +378,10 @@ class ConceptSetMemberSaveIT {
         // own, and one membership of something that is not a concept.
         PublicId pattern = id("pattern of the reference set made elsewhere");
         StampedWriter elsewhere = writer("A reference set made elsewhere", State.ACTIVE);
-        elsewhere.pattern(pattern, ConceptFacade.make(other), IkeConcept.MEMBERSHIP_SEMANTIC);
+        elsewhere.pattern(pattern, ConceptFacade.make(other), KometConcept.MEMBERSHIP_SEMANTIC);
         elsewhere.semantic(id("kept in the other"), pattern, PrimitiveData.publicId(kept));
         elsewhere.semantic(id("dropped from the other"), pattern, PrimitiveData.publicId(dropped));
-        elsewhere.semantic(id("a pattern in the other"), pattern, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId());
+        elsewhere.semantic(id("a pattern in the other"), pattern, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId());
         elsewhere.commit();
         long patternNid = PrimitiveData.nid(pattern);
 
@@ -399,12 +399,12 @@ class ConceptSetMemberSaveIT {
         assertEquals(PrimitiveData.nid(id("dropped from the other")), membershipOf(patternNid, dropped).nid(),
                 "the membership it had is the one retired");
         assertEquals(State.INACTIVE, membershipOf(patternNid, dropped).versions().getLast().stamp().state());
-        assertEquals(1, membershipOf(patternNid, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).versions().size(),
+        assertEquals(1, membershipOf(patternNid, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).versions().size(),
                 "a membership of something that is not a concept is left as it is");
         assertTrue(comment(patternNid).startsWith("Members worked out from the concept set specification of"
                 + " Set that feeds another ("), comment(patternNid));
         end(patternNid, true);
-        assertEquals(Set.of(kept, added, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()), enumerated(patternNid));
+        assertEquals(Set.of(kept, added, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()), enumerated(patternNid));
     }
 
     @Test
@@ -458,7 +458,7 @@ class ConceptSetMemberSaveIT {
         builder.concept(builder.hierarchy(builder.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF), focus);
         StampedWriter writer = writer("Another specification", State.ACTIVE);
         writer.semantic(ConceptSetSpecificationWrites.specificationId(PrimitiveData.publicId(set)),
-                IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), builder.asDiTree());
+                KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), builder.asDiTree());
         writer.commit();
     }
 
@@ -507,12 +507,12 @@ class ConceptSetMemberSaveIT {
         assertFalse(ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow().mayBeOutOfDate());
 
         // Another set's specification changes: this set's specification reads no set's members.
-        respecify(other, IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        respecify(other, KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertFalse(ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow().mayBeOutOfDate(),
                 "a change only to another set cannot change these members");
 
         // This set's own specification changes: the members were worked out from an earlier version of it.
-        respecify(set, IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        respecify(set, KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         long specified = ConceptSetSpecificationWrites.specificationOf(set, view).orElseThrow().stamp().time();
         SavedMembers after = ConceptSetMemberSave.saved(set, view, () -> false).orElseThrow();
         assertEquals(OptionalLong.of(specified), after.newestChange());

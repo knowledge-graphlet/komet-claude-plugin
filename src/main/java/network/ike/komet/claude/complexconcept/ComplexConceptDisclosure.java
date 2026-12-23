@@ -16,9 +16,9 @@
 package network.ike.komet.claude.complexconcept;
 
 import dev.ikm.komet.framework.controls.KonceptDisclosure;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
-import network.ike.foundation.ike.bindings.IkePattern;
 
 /** A concept with a complex-concept specification this view sees has more to it than its EL++ axioms. */
 public final class ComplexConceptDisclosure implements KonceptDisclosure {
@@ -30,7 +30,7 @@ public final class ComplexConceptDisclosure implements KonceptDisclosure {
     @Override
     public boolean discloses(long nid, ViewCalculator calculator) {
         // a store without the pattern has no such concepts, and asking for its nid would mint one
-        return PrimitiveData.get().hasPublicId(IkePattern.COMPLEX_CONCEPT_PATTERN.publicId())
+        return PrimitiveData.get().hasPublicId(KometPattern.COMPLEX_CONCEPT_PATTERN.publicId())
                 && ComplexConceptWrites.specificationOf(PrimitiveData.publicId(nid), calculator).isPresent();
     }
 }

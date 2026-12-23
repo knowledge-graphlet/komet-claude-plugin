@@ -16,13 +16,13 @@
 package network.ike.komet.claude.anf;
 
 import dev.ikm.komet.actions.KometActionInput;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.coordinate.stamp.calculator.Latest;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.document.GitDocumentMaterializer;
 import network.ike.komet.document.VertexReader;
@@ -63,7 +63,7 @@ final class AnfStatementWrites {
      */
     static Optional<SemanticEntityVersion> head(SemanticEntity<?> semantic, ViewCalculator view) {
         SemanticEntity<?> element = semantic;
-        if (semantic.patternNid() == IkePattern.ANF_STATEMENT_PATTERN.nid()
+        if (semantic.patternNid() == KometPattern.ANF_STATEMENT_PATTERN.nid()
                 && EntityHandle.get(semantic.referencedComponentNid()).orNull() instanceof SemanticEntity<?> block) {
             element = block;
         }

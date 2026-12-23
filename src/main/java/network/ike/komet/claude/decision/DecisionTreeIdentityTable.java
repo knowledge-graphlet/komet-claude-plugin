@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.decision;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.VertexIdentityTable;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule.Successors;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.eclipse.collections.api.factory.Lists;
 
 import java.util.Optional;
@@ -42,15 +42,15 @@ public final class DecisionTreeIdentityTable implements VertexIdentityTable {
 
     /** The meanings a decision tree's vertices carry. */
     enum Meaning {
-        DECISION(IkeConcept.DECISION_NODE), ALTERNATIVE(IkeConcept.ALTERNATIVE_NODE), CHANCE(IkeConcept.CHANCE_NODE),
-        EVENT(IkeConcept.EVENT_NODE), OUTCOME(IkeConcept.OUTCOME_NODE),
-        PROBABILITY(IkeConcept.PROBABILITY_MEASURE), MONEY(IkeConcept.MONEY_COST_MEASURE),
-        HEALTH(IkeConcept.HEALTH_COST_MEASURE), COUNT(IkeConcept.COUNT_COST_MEASURE),
-        PARAMETER(IkeConcept.PARAMETER_MEASURE);
+        DECISION(KometConcept.DECISION_NODE), ALTERNATIVE(KometConcept.ALTERNATIVE_NODE), CHANCE(KometConcept.CHANCE_NODE),
+        EVENT(KometConcept.EVENT_NODE), OUTCOME(KometConcept.OUTCOME_NODE),
+        PROBABILITY(KometConcept.PROBABILITY_MEASURE), MONEY(KometConcept.MONEY_COST_MEASURE),
+        HEALTH(KometConcept.HEALTH_COST_MEASURE), COUNT(KometConcept.COUNT_COST_MEASURE),
+        PARAMETER(KometConcept.PARAMETER_MEASURE);
 
-        private final IkeConcept concept;
+        private final KometConcept concept;
 
-        Meaning(IkeConcept concept) {
+        Meaning(KometConcept concept) {
             this.concept = concept;
         }
 

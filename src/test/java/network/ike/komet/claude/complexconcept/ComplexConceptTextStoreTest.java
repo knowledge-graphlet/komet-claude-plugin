@@ -15,8 +15,8 @@
  */
 package network.ike.komet.claude.complexconcept;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfStatement;
 import network.ike.komet.claude.block.BlockIdentities;
 import network.ike.komet.claude.complexconcept.ComplexConceptText.Spec;
@@ -64,7 +64,7 @@ class ComplexConceptTextStoreTest {
         assertEquals(ComplexConceptText.facade(spec.definitionParent().orElseThrow()).nid(), focused.focus().orElseThrow().nid());
         assertEquals(3, focused.prerequisites().size());
         ComplexConcept.Prerequisite time = focused.prerequisites().get(1);
-        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), time.association().orElseThrow().nid());
+        assertEquals(KometConcept.PRECONDITION_ASSOCIATION.nid(), time.association().orElseThrow().nid());
         AnfStatement.Attribute.Measure value = ((AnfStatement.Circumstance.Performance)
                 time.statement().orElseThrow().root().circumstance().orElseThrow()).result().orElseThrow();
         assertEquals(new BigDecimal("2.0"), value.lowerBound().orElseThrow());
@@ -82,7 +82,7 @@ class ComplexConceptTextStoreTest {
         assertEquals(List.of(), builder.completeness());
         assertEquals(List.of(), ComplexConceptBuilder.wellFormedness(builder.asDiTree()));
         Expansion.Uniform uniform = (Expansion.Uniform) builder.root().expansion().orElseThrow();
-        assertEquals(IkeConcept.AND_CONJUNCTION.nid(), uniform.conjunction().orElseThrow().nid());
+        assertEquals(KometConcept.AND_CONJUNCTION.nid(), uniform.conjunction().orElseThrow().nid());
         assertEquals(4, uniform.members().size());
     }
 
@@ -115,7 +115,7 @@ class ComplexConceptTextStoreTest {
         // the specification names the relation itself, where a precondition has the precondition association
         assertEquals(proxies.apply(written.prerequisites().getFirst().relation().orElseThrow()).nid(),
                 cause.association().orElseThrow().nid());
-        assertTrue(cause.association().orElseThrow().nid() != IkeConcept.PRECONDITION_ASSOCIATION.nid());
+        assertTrue(cause.association().orElseThrow().nid() != KometConcept.PRECONDITION_ASSOCIATION.nid());
         Spec back = ComplexConceptText.spec(builder.asDiTree(), spec, ids, proxies);
         assertEquals(ComplexConceptText.write(spec), ComplexConceptText.write(back), "the round trip keeps the relation");
         assertEquals("due to", ((ComplexConceptText.Focused) back.shape().orElseThrow()).prerequisites().getFirst().association());

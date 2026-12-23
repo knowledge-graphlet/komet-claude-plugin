@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
@@ -35,7 +36,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.document.DocumentPairing;
 import network.ike.komet.document.StampNames;
 import org.eclipse.collections.api.factory.Lists;
@@ -93,7 +93,7 @@ public final class EditAnfStatement implements KometAction {
         }
         long statement = input.subject().nid();
         if (!(EntityHandle.get(statement).orNull() instanceof SemanticRecord record)
-                || record.patternNid() != IkePattern.ANF_STATEMENT_PATTERN.nid()) {
+                || record.patternNid() != KometPattern.ANF_STATEMENT_PATTERN.nid()) {
             return KometActionResult.refused(input, "The subject is not an ANF statement.");
         }
         Optional<String> broken = AnfStatementWrites.notWellFormed(tree.get());

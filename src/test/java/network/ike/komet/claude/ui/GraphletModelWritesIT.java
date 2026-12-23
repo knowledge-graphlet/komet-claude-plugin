@@ -16,6 +16,7 @@
 package network.ike.komet.claude.ui;
 
 import dev.ikm.komet.actions.KometActionResult;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -38,7 +39,6 @@ import dev.ikm.tinkar.entity.transaction.StampedWriter;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.AddAnfStatement;
 import network.ike.komet.claude.anf.AnfAdoc;
@@ -172,7 +172,7 @@ class GraphletModelWritesIT {
     private long block(String name) {
         Transaction transaction = Transaction.make("A block for " + name);
         StampEntity<?> stamp = transaction.getStamp(State.ACTIVE, edit.getAuthorNidForChanges(), module, edit.getDefaultPathNid());
-        long nid = EntityService.get().nidForSemantic(IkePattern.DOCUMENT_BLOCK_PATTERN.publicId(), PublicIds.newRandom());
+        long nid = EntityService.get().nidForSemantic(KometPattern.DOCUMENT_BLOCK_PATTERN.publicId(), PublicIds.newRandom());
         PublicIdentifierRecord identifier = PublicIdentifierRecord.make(PrimitiveData.publicId(nid));
         RecordListBuilder<SemanticVersionRecord> versions = RecordListBuilder.make();
         SemanticRecord semantic = SemanticRecordBuilder.builder()
@@ -180,7 +180,7 @@ class GraphletModelWritesIT {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.DOCUMENT_BLOCK_PATTERN.nid())
+                .patternNid(KometPattern.DOCUMENT_BLOCK_PATTERN.nid())
                 .referencedComponentNid(document)
                 .versions(versions)
                 .build();
@@ -232,7 +232,7 @@ class GraphletModelWritesIT {
         assertTrue(first.message().startsWith("Wrote the model of Inspect the site? as its first version"), first.message());
         PublicId semantic = first.tree().get();
         SemanticRecord written = record(semantic);
-        assertEquals(IkePattern.DECISION_TREE_PATTERN.nid(), written.patternNid());
+        assertEquals(KometPattern.DECISION_TREE_PATTERN.nid(), written.patternNid());
         assertEquals(1, written.versions().size());
         SemanticVersionRecord version = written.versions().get(0);
         assertEquals(module, version.stamp().moduleNid(), "the model is written in the document's module, not the edit's default");

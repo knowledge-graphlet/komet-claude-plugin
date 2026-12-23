@@ -15,10 +15,10 @@
  */
 package network.ike.komet.claude.conceptset.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.ImmutableList;
 import org.eclipse.collections.api.list.MutableList;
@@ -338,12 +338,12 @@ public abstract sealed class ConceptSetSpecificationAdaptor implements ConceptSe
 
         @Override
         public OptionalInt least() {
-            return intProperty(IkeConcept.LEAST_COUNT);
+            return intProperty(KometConcept.LEAST_COUNT);
         }
 
         @Override
         public OptionalInt greatest() {
-            return intProperty(IkeConcept.GREATEST_COUNT);
+            return intProperty(KometConcept.GREATEST_COUNT);
         }
     }
 
@@ -379,7 +379,7 @@ public abstract sealed class ConceptSetSpecificationAdaptor implements ConceptSe
 
         @Override
         public Optional<ConceptFacade> profile() {
-            return conceptProperty(IkeConcept.HISTORY_PROFILE);
+            return conceptProperty(KometConcept.HISTORY_PROFILE);
         }
     }
 

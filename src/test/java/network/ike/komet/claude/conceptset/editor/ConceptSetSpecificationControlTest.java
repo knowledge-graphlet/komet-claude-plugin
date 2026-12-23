@@ -20,6 +20,7 @@ import dev.ikm.komet.kview.controls.ComponentItem;
 import dev.ikm.komet.kview.controls.ControlSceneStylesheets;
 import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidUtil;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -43,7 +44,6 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
@@ -775,16 +775,16 @@ class ConceptSetSpecificationControlTest {
         type(field("ec-literal"), "2.50");
         AttributeRefinement decimal = assertInstanceOf(AttributeRefinement.class, value().vertex(refinement.vertexUUID()));
         assertEquals(0, new BigDecimal("2.50").compareTo(new BigDecimal(String.valueOf(decimal.literal().orElseThrow()))));
-        assertEquals(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid(), decimal.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid(), decimal.comparison().orElseThrow().nid());
 
-        Label comparison = labels("ec-choosable", skin().nameOf(IkeConcept.GREATER_THAN_OR_EQUAL_TO)).getFirst();
+        Label comparison = labels("ec-choosable", skin().nameOf(KometConcept.GREATER_THAN_OR_EQUAL_TO)).getFirst();
         fx(() -> click(comparison));
         List<ToggleButton> comparisons = segmented("ec-choice").getFirst();
         assertEquals(5, comparisons.size());
         oneGroup(comparisons);
-        fx(() -> named(comparisons, skin().nameOf(IkeConcept.LESS_THAN)).fire());
+        fx(() -> named(comparisons, skin().nameOf(KometConcept.LESS_THAN)).fire());
         AttributeRefinement less = assertInstanceOf(AttributeRefinement.class, value().vertex(refinement.vertexUUID()));
-        assertEquals(IkeConcept.LESS_THAN.nid(), less.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.LESS_THAN.nid(), less.comparison().orElseThrow().nid());
         assertEquals(0, new BigDecimal("2.50").compareTo(new BigDecimal(String.valueOf(less.literal().orElseThrow()))),
                 "the literal stays");
     }

@@ -18,6 +18,7 @@ package network.ike.komet.claude.complexconcept.editor;
 import dev.ikm.komet.framework.Identicon;
 import dev.ikm.komet.kview.controls.ComponentItem;
 import dev.ikm.komet.kview.controls.KLComponentControl;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -31,7 +32,6 @@ import javafx.scene.control.Labeled;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.editor.AnfStatementControl;
 import network.ike.komet.claude.anf.model.AnfExpression;
@@ -132,7 +132,7 @@ class ComplexConceptControlTest {
     }
 
     private static DiTreeEntity prerequisite(String topic, String lower, String upper, String unit) {
-        AnfExpressionBuilder statement = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder statement = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         statement.expression(statement.context(), AnfSemantic.TOPIC, concept(topic));
         statement.measure(statement.circumstance(), AnfSemantic.RESULT, new BigDecimal(lower),
                 upper == null ? null : new BigDecimal(upper), true, upper != null, null, concept(unit));
@@ -144,9 +144,9 @@ class ComplexConceptControlTest {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         builder.definition(AnfExpressionBuilder.singleConceptExpression(concept("Systolic blood pressure observation")));
         Expansion.Focused focused = builder.focusedExpansion(concept("Systolic blood pressure observation"));
-        builder.prerequisite(focused, prerequisite("Seated position", "1", "1", "Presence"), IkeConcept.PRECONDITION_ASSOCIATION);
-        builder.prerequisite(focused, prerequisite("Seated duration", "5", null, "Minutes"), IkeConcept.PRECONDITION_ASSOCIATION);
-        builder.prerequisite(focused, prerequisite("Recent voiding", "1", "1", "Presence"), IkeConcept.PRECONDITION_ASSOCIATION);
+        builder.prerequisite(focused, prerequisite("Seated position", "1", "1", "Presence"), KometConcept.PRECONDITION_ASSOCIATION);
+        builder.prerequisite(focused, prerequisite("Seated duration", "5", null, "Minutes"), KometConcept.PRECONDITION_ASSOCIATION);
+        builder.prerequisite(focused, prerequisite("Recent voiding", "1", "1", "Presence"), KometConcept.PRECONDITION_ASSOCIATION);
         return builder.asDiTree();
     }
 
@@ -154,7 +154,7 @@ class ComplexConceptControlTest {
     private static DiTreeEntity nvdScreening() {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         builder.definition(AnfExpressionBuilder.singleConceptExpression(concept("Gastrointestinal symptom screening")));
-        Expansion.Uniform uniform = builder.uniformExpansion(IkeConcept.OR_CONJUNCTION, concept("Presence"));
+        Expansion.Uniform uniform = builder.uniformExpansion(KometConcept.OR_CONJUNCTION, concept("Presence"));
         for (String member : List.of("Nausea assessment", "Vomiting assessment", "Diarrhea assessment")) {
             builder.member(uniform, concept(member));
         }
@@ -282,7 +282,7 @@ class ComplexConceptControlTest {
 
         fx(() -> segment("Refuse expansion").fire());
         Expansion.Uniform uniform = (Expansion.Uniform) value().root().expansion().orElseThrow();
-        assertEquals(IkeConcept.REFUSE_EXPANSION.nid(), uniform.unsafeDistributionPolicy().orElseThrow().nid());
+        assertEquals(KometConcept.REFUSE_EXPANSION.nid(), uniform.unsafeDistributionPolicy().orElseThrow().nid());
         assertTrue(onFx(() -> control.getMissing().isEmpty()));
 
         DiTreeEntity before = onFx(control::getValue);

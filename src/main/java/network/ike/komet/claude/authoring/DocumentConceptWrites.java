@@ -15,11 +15,11 @@
  */
 package network.ike.komet.claude.authoring;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.terms.ConceptFacade;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.document.DocumentConceptWriter;
 import network.ike.komet.document.SemanticVersions;
 
@@ -51,7 +51,7 @@ public final class DocumentConceptWrites implements DocumentConceptWriter {
      */
     @Override
     public String writeComplex(PublicId concept, String fqn, Collection<String> others, ViewCalculator view, EditCoordinate edit) {
-        write("Document statement: " + fqn, concept, fqn, others, view, edit, IkeConcept.COMPLEX_CONCEPTS_MODULE);
+        write("Document statement: " + fqn, concept, fqn, others, view, edit, KometConcept.COMPLEX_CONCEPTS_MODULE);
         return "Created the complex concept “" + fqn + "”, with no specification yet. It is not published yet: publish it to keep it.";
     }
 

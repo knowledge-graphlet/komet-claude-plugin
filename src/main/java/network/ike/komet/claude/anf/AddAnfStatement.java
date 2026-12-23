@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
@@ -40,7 +41,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.document.LocalConcepts;
 import network.ike.komet.document.VertexReader;
 import org.eclipse.collections.api.factory.Lists;
@@ -97,7 +97,7 @@ public final class AddAnfStatement implements KometAction {
         }
         long block = input.subject().nid();
         if (!(EntityHandle.get(block).orNull() instanceof SemanticEntity<?> semantic)
-                || semantic.patternNid() != IkePattern.DOCUMENT_BLOCK_PATTERN.nid()
+                || semantic.patternNid() != KometPattern.DOCUMENT_BLOCK_PATTERN.nid()
                 && !VertexReader.isDocumentPattern(semantic.patternNid())) {
             return KometActionResult.refused(input, "The subject is not a block of a document.");
         }
@@ -111,7 +111,7 @@ public final class AddAnfStatement implements KometAction {
         }
 
         // derived, as a starter-set component is: a block's statements in the order they were added
-        long held = EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
+        long held = EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().stream()
                 .filter(existing -> AnfStatementWrites.head(existing, view).isPresent()).count();
         PublicId statement = LocalConcepts.derived(semantic.publicId(), "anf-statement|" + held);
         Transaction transaction = Transaction.make(concept().description() + " " + statement.idString());
@@ -130,7 +130,7 @@ public final class AddAnfStatement implements KometAction {
     /** Writes the statement's semantic with its one version, in the transaction. */
     private static void writeNew(Transaction transaction, PublicId statement, long block, StampEntity<?> stamp,
                                  DiTreeEntity tree) {
-        PublicId pattern = IkePattern.ANF_STATEMENT_PATTERN.publicId();
+        PublicId pattern = KometPattern.ANF_STATEMENT_PATTERN.publicId();
         long nid = EntityService.get().nidForSemantic(pattern, statement);
         PublicIdentifierRecord identifier = PublicIdentifierRecord.make(statement);
         RecordListBuilder<SemanticVersionRecord> versions = RecordListBuilder.make();
@@ -139,7 +139,7 @@ public final class AddAnfStatement implements KometAction {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.ANF_STATEMENT_PATTERN.nid())
+                .patternNid(KometPattern.ANF_STATEMENT_PATTERN.nid())
                 .referencedComponentNid(block)
                 .versions(versions)
                 .build();

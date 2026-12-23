@@ -15,8 +15,8 @@
  */
 package network.ike.komet.claude.conceptset.text;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.terms.ConceptFacade;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationSemantic;
 
 import java.util.List;
@@ -45,11 +45,11 @@ final class EclSymbols {
 
     /** The comparisons of a literal and of a time. Not equal to is no comparison of the tree. */
     static final List<Map.Entry<String, ConceptFacade>> COMPARISONS = List.of(
-            Map.entry("<=", IkeConcept.LESS_THAN_OR_EQUAL_TO),
-            Map.entry(">=", IkeConcept.GREATER_THAN_OR_EQUAL_TO),
-            Map.entry("=", IkeConcept.EQUAL_TO),
-            Map.entry("<", IkeConcept.LESS_THAN),
-            Map.entry(">", IkeConcept.GREATER_THAN));
+            Map.entry("<=", KometConcept.LESS_THAN_OR_EQUAL_TO),
+            Map.entry(">=", KometConcept.GREATER_THAN_OR_EQUAL_TO),
+            Map.entry("=", KometConcept.EQUAL_TO),
+            Map.entry("<", KometConcept.LESS_THAN),
+            Map.entry(">", KometConcept.GREATER_THAN));
 
     private EclSymbols() {
     }

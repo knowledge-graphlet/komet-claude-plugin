@@ -15,9 +15,9 @@
  */
 package network.ike.komet.claude.calculator;
 
+import dev.ikm.komet.terms.KometConcept;
 import java.util.Locale;
 import java.util.OptionalLong;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.decision.DecisionTerms;
 
 /**
@@ -40,17 +40,17 @@ public record CalculatorTerms(
     /** The terms as the running store numbers them. */
     public static CalculatorTerms fromBindings() {
         return new CalculatorTerms(DecisionTerms.fromBindings(),
-                IkeConcept.CALCULATOR_NODE.nid(), IkeConcept.INPUT_NODE.nid(), IkeConcept.OUTPUT_NODE.nid(),
-                IkeConcept.EQUATION_TERM_NODE.nid(), IkeConcept.STRATUM_NODE.nid(),
-                IkeConcept.STRATUM_CONDITION_NODE.nid(), IkeConcept.COEFFICIENT_NODE.nid(),
-                IkeConcept.FORMULA_NODE.nid(), IkeConcept.BAND_NODE.nid(),
-                IkeConcept.CONVERSION_NODE.nid(), IkeConcept.RECENCY_NODE.nid(), IkeConcept.MISSING_VALUE_NODE.nid(),
-                IkeConcept.INPUT_TOPIC_CONSTRAINT.nid(), IkeConcept.REQUIRED_INPUT.nid(),
-                IkeConcept.ADMITTED_VALUES.nid(), IkeConcept.WHEN_MISSING.nid(), IkeConcept.CONDITION_VALUE.nid(),
-                IkeConcept.RESULT_SCALE.nid(),
-                IkeConcept.NOT_DETERMINABLE_WHEN_MISSING.nid(), IkeConcept.PLAUSIBLE_RANGE_WHEN_MISSING.nid(),
-                IkeConcept.ASSUMED_VALUE_WHEN_MISSING.nid(),
-                IkeConcept.NATURAL_LOGARITHM_DERIVATION.nid(), IkeConcept.COX_SURVIVAL_DERIVATION.nid());
+                KometConcept.CALCULATOR_NODE.nid(), KometConcept.INPUT_NODE.nid(), KometConcept.OUTPUT_NODE.nid(),
+                KometConcept.EQUATION_TERM_NODE.nid(), KometConcept.STRATUM_NODE.nid(),
+                KometConcept.STRATUM_CONDITION_NODE.nid(), KometConcept.COEFFICIENT_NODE.nid(),
+                KometConcept.FORMULA_NODE.nid(), KometConcept.BAND_NODE.nid(),
+                KometConcept.CONVERSION_NODE.nid(), KometConcept.RECENCY_NODE.nid(), KometConcept.MISSING_VALUE_NODE.nid(),
+                KometConcept.INPUT_TOPIC_CONSTRAINT.nid(), KometConcept.REQUIRED_INPUT.nid(),
+                KometConcept.ADMITTED_VALUES.nid(), KometConcept.WHEN_MISSING.nid(), KometConcept.CONDITION_VALUE.nid(),
+                KometConcept.RESULT_SCALE.nid(),
+                KometConcept.NOT_DETERMINABLE_WHEN_MISSING.nid(), KometConcept.PLAUSIBLE_RANGE_WHEN_MISSING.nid(),
+                KometConcept.ASSUMED_VALUE_WHEN_MISSING.nid(),
+                KometConcept.NATURAL_LOGARITHM_DERIVATION.nid(), KometConcept.COX_SURVIVAL_DERIVATION.nid());
     }
 
     /** Distinct arbitrary nids, for a profile read with no store. */

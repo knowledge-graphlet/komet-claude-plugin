@@ -20,12 +20,12 @@ import network.ike.komet.document.GitDocumentMaterializer;
 import network.ike.komet.document.VertexMaterializer;
 
 import design.knowledge.stamp.adoc.dialect.Block;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.LongIdList;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
@@ -61,22 +61,22 @@ class VertexDocumentBlockInsertionIT extends DocumentBlockInsertionIT {
         DocumentEditor.Edit added = DocumentEditor.addBlock(anchor, after, Block.Kind.PARAGRAPH, "A new sentence here.\nAnd a second one.\n", edit);
 
         EntityVertex block = pendingVertex(added.block());
-        assertEquals(IkeConcept.DOCUMENT_PARAGRAPH.nid(), block.getMeaningNid(), "a paragraph vertex");
-        long[] members = ((LongIdList) block.properties().get(IkeConcept.DOCUMENT_ELEMENT_MEMBERS.nid())).toArray();
+        assertEquals(KometConcept.DOCUMENT_PARAGRAPH.nid(), block.getMeaningNid(), "a paragraph vertex");
+        long[] members = ((LongIdList) block.properties().get(KometConcept.DOCUMENT_ELEMENT_MEMBERS.nid())).toArray();
         assertEquals(2, members.length, "the text lines are the block's members; the blank separator is the parent's");
-        assertEquals("A new sentence here.", pendingVertex(members[0]).properties().get(IkeConcept.LINE_SOURCE.nid()));
-        assertEquals(IkeConcept.PROSE_LINE.nid(), pendingVertex(members[0]).getMeaningNid());
+        assertEquals("A new sentence here.", pendingVertex(members[0]).properties().get(KometConcept.LINE_SOURCE.nid()));
+        assertEquals(KometConcept.PROSE_LINE.nid(), pendingVertex(members[0]).getMeaningNid());
         if (VertexMaterializer.segmentsAvailable()) {
-            long[] content = ((LongIdList) block.properties().get(IkeConcept.BLOCK_CONTENT.nid())).toArray();
+            long[] content = ((LongIdList) block.properties().get(KometConcept.BLOCK_CONTENT.nid())).toArray();
             assertEquals(2, content.length, "two sentences, with identities of their own below the line");
-            assertEquals("And a second one.", pendingVertex(content[1]).properties().get(IkeConcept.SEGMENT_TEXT.nid()));
+            assertEquals("And a second one.", pendingVertex(content[1]).properties().get(KometConcept.SEGMENT_TEXT.nid()));
         }
         long rootNid = EntityHandle.get(anchor.asUuidArray()[0]).expectEntity().nid();
         assertEquals(rootNid, EntityHandle.get(added.block()).expectSemantic().referencedComponentNid(), "the block references the document's root");
         EntityVertex parent = pendingVertex(parentBefore.nid());
-        List<Long> tree = java.util.Arrays.stream(((LongIdList) parent.properties().get(IkeConcept.DOCUMENT_ELEMENT_MEMBERS.nid())).toArray()).boxed().toList();
+        List<Long> tree = java.util.Arrays.stream(((LongIdList) parent.properties().get(KometConcept.DOCUMENT_ELEMENT_MEMBERS.nid())).toArray()).boxed().toList();
         int at = tree.indexOf(after);
-        assertEquals(IkeConcept.BLANK_LINE.nid(), pendingVertex(tree.get(at + 1)).getMeaningNid(), "a blank line follows the chosen block");
+        assertEquals(KometConcept.BLANK_LINE.nid(), pendingVertex(tree.get(at + 1)).getMeaningNid(), "a blank line follows the chosen block");
         assertEquals(added.block(), tree.get(at + 2), "then the new block");
         assertEquals(parentBefore.tree().size() + 2, tree.size(), "nothing else moved");
         assertTrue(DocumentEditor.cancel(anchor));

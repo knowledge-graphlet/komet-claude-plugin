@@ -15,13 +15,13 @@
  */
 package network.ike.komet.claude.ui;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.SemanticEntity;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.AnfAdoc;
 import network.ike.komet.claude.anf.AnfStatement;
 import network.ike.komet.document.LocalConcepts;
@@ -136,7 +136,7 @@ final class ModelDocument {
      */
     static Optional<PublicId> writtenStatementOf(long block, ViewCalculator view) {
         for (SemanticEntity<SemanticEntityVersion> statement : EntityService.get()
-                .semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
+                .semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
             if (view.latest(statement.nid()).isPresent()) {
                 return Optional.of(statement.publicId());
             }

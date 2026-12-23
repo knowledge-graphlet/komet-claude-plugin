@@ -15,13 +15,13 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfProvisional;
@@ -164,7 +164,7 @@ class AnfProjectionTest {
         Root root = AnfExpression.from(AnfProjection.toTree(performance())).root();
         assertEquals(AnfSemantic.PERFORMANCE, root.kindSemantic());
         Context context = root.context().orElseThrow();
-        assertEquals(IkeConcept.PERFORMANCE_CIRCUMSTANCE.nid(),
+        assertEquals(KometConcept.PERFORMANCE_CIRCUMSTANCE.nid(),
                 context.statementType().orElseThrow().concept().orElseThrow().nid());
         assertEquals(concept("Systolic blood pressure").nid(), context.topic().orElseThrow().singleConcept().orElseThrow().nid());
         assertEquals(concept("Mother").nid(), context.subjectOfInformation().orElseThrow().singleConcept().orElseThrow().nid());
@@ -303,12 +303,12 @@ class AnfProjectionTest {
 
     @Test
     void aTreeHoldingAssociatedStatementsIsRefusedNamingThem() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(builder.context(), AnfSemantic.TOPIC, concept("Blood pressure"));
         builder.circumstance();
         UUID other = UUID.fromString("5e0c9a1d-2b3c-5d4e-9f6a-7b8c9d0e1f2a");
-        EntityService.get().nidForSemantic(IkePattern.ANF_STATEMENT_PATTERN.publicId(), PublicIds.of(other));
-        builder.associatedStatement(EntityProxy.Semantic.make("Another statement", other), IkeConcept.STATEMENT_FOLLOWS_IN_TIME);
+        EntityService.get().nidForSemantic(KometPattern.ANF_STATEMENT_PATTERN.publicId(), PublicIds.of(other));
+        builder.associatedStatement(EntityProxy.Semantic.make("Another statement", other), KometConcept.STATEMENT_FOLLOWS_IN_TIME);
         AnfRefusal refusal = assertThrows(AnfRefusal.class,
                 () -> AnfProjection.fromTree(builder.asDiTree(), AnfTestStore.grounding()));
         assertTrue(refusal.getMessage().contains("associated statements"), refusal.getMessage());
@@ -332,7 +332,7 @@ class AnfProjectionTest {
 
     @Test
     void aComposedTopicIsRefusedUntilPromoted() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         Context context = builder.context();
         LogicalExpressionBuilder composed = new LogicalExpressionBuilder();
         composed.NecessarySet(composed.And(composed.ConceptAxiom(concept("Blood pressure")),
@@ -346,7 +346,7 @@ class AnfProjectionTest {
 
     @Test
     void aConceptTheGroundingDoesNotKnowIsRefused() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.conceptReference(builder.circumstance(), AnfSemantic.BODY_SITE, concept("Left arm"));
         AnfRefusal refusal = assertThrows(AnfRefusal.class,
                 () -> AnfProjection.fromTree(builder.asDiTree(), concept -> null));

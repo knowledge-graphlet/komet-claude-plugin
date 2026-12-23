@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.conceptset.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AnyConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeGroup;
@@ -77,10 +77,10 @@ import java.util.function.Supplier;
  */
 public final class ConceptSetSpecificationBuilder {
 
-    private static final List<ConceptFacade> COMPARISONS = List.of(IkeConcept.EQUAL_TO, IkeConcept.LESS_THAN,
-            IkeConcept.LESS_THAN_OR_EQUAL_TO, IkeConcept.GREATER_THAN, IkeConcept.GREATER_THAN_OR_EQUAL_TO);
-    private static final List<ConceptFacade> HISTORY_PROFILES = List.of(IkeConcept.MINIMUM_HISTORY_PROFILE,
-            IkeConcept.MODERATE_HISTORY_PROFILE, IkeConcept.MAXIMUM_HISTORY_PROFILE);
+    private static final List<ConceptFacade> COMPARISONS = List.of(KometConcept.EQUAL_TO, KometConcept.LESS_THAN,
+            KometConcept.LESS_THAN_OR_EQUAL_TO, KometConcept.GREATER_THAN, KometConcept.GREATER_THAN_OR_EQUAL_TO);
+    private static final List<ConceptFacade> HISTORY_PROFILES = List.of(KometConcept.MINIMUM_HISTORY_PROFILE,
+            KometConcept.MODERATE_HISTORY_PROFILE, KometConcept.MAXIMUM_HISTORY_PROFILE);
 
     private static final String GROUP_RULE = "Inside an attribute group only attribute refinements, counts,"
             + " and Set AND and Set OR of those may stand";
@@ -350,7 +350,7 @@ public final class ConceptSetSpecificationBuilder {
         checkProfile(profile);
         admit(parent, ConceptSetSpecificationSemantic.HISTORY_EXTENSION);
         EntityVertex vertex = newVertex(ConceptSetSpecificationSemantic.HISTORY_EXTENSION);
-        vertex.putUncommittedProperty(IkeConcept.HISTORY_PROFILE.nid(), EntityProxy.Concept.make(profile));
+        vertex.putUncommittedProperty(KometConcept.HISTORY_PROFILE.nid(), EntityProxy.Concept.make(profile));
         vertex.commitProperties();
         return (HistoryExtension) attach(vertex, parent);
     }
@@ -491,7 +491,7 @@ public final class ConceptSetSpecificationBuilder {
     public void setCounts(AttributeCount count, int least, Integer greatest) {
         checkCounts(least, greatest);
         EntityVertex vertex = own(count);
-        without(vertex, IkeConcept.GREATEST_COUNT.nid());
+        without(vertex, KometConcept.GREATEST_COUNT.nid());
         putCounts(vertex, least, greatest);
     }
 
@@ -505,11 +505,11 @@ public final class ConceptSetSpecificationBuilder {
     public void setProfile(HistoryExtension history, ConceptFacade profile) {
         EntityVertex vertex = own(history);
         if (profile == null) {
-            without(vertex, IkeConcept.HISTORY_PROFILE.nid());
+            without(vertex, KometConcept.HISTORY_PROFILE.nid());
             return;
         }
         checkProfile(profile);
-        vertex.putUncommittedProperty(IkeConcept.HISTORY_PROFILE.nid(), EntityProxy.Concept.make(profile));
+        vertex.putUncommittedProperty(KometConcept.HISTORY_PROFILE.nid(), EntityProxy.Concept.make(profile));
         vertex.commitProperties();
     }
 
@@ -1006,7 +1006,7 @@ public final class ConceptSetSpecificationBuilder {
     }
 
     private static void equalOnly(ConceptFacade comparison) {
-        if (comparison.nid() != IkeConcept.EQUAL_TO.nid()) {
+        if (comparison.nid() != KometConcept.EQUAL_TO.nid()) {
             throw new ConceptSetSpecificationRefusal("Text and true or false compare by equal to only");
         }
     }
@@ -1067,9 +1067,9 @@ public final class ConceptSetSpecificationBuilder {
     }
 
     private static void putCounts(EntityVertex vertex, int least, Integer greatest) {
-        vertex.putUncommittedProperty(IkeConcept.LEAST_COUNT.nid(), least);
+        vertex.putUncommittedProperty(KometConcept.LEAST_COUNT.nid(), least);
         if (greatest != null) {
-            vertex.putUncommittedProperty(IkeConcept.GREATEST_COUNT.nid(), greatest);
+            vertex.putUncommittedProperty(KometConcept.GREATEST_COUNT.nid(), greatest);
         }
         vertex.commitProperties();
     }

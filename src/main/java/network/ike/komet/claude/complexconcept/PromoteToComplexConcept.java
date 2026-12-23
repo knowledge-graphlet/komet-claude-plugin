@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -35,8 +36,6 @@ import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfStatement;
@@ -120,7 +119,7 @@ public final class PromoteToComplexConcept implements KometAction {
         }
         long statement = input.subject().nid();
         if (!(EntityHandle.get(statement).orNull() instanceof SemanticRecord record)
-                || record.patternNid() != IkePattern.ANF_STATEMENT_PATTERN.nid()) {
+                || record.patternNid() != KometPattern.ANF_STATEMENT_PATTERN.nid()) {
             return KometActionResult.refused(input, "The subject is not an ANF statement.");
         }
         Latest<SemanticEntityVersion> latest = view.latest(statement);
@@ -163,7 +162,7 @@ public final class PromoteToComplexConcept implements KometAction {
         ConceptFacade path = ConceptFacade.make(edit.getDefaultPathNid());
         ConceptFacade promotedConcept = EntityProxy.Concept.make(name, complexConcept);
         BlockConcepts writer = new BlockConcepts(concept().description() + ": " + name, view, author,
-                IkeConcept.COMPLEX_CONCEPTS_MODULE, path);
+                KometConcept.COMPLEX_CONCEPTS_MODULE, path);
         List<EntityFacade> dependencies = new ArrayList<>();
         if (!lacking) {
             dependencies.add(promotedConcept);
@@ -183,7 +182,7 @@ public final class PromoteToComplexConcept implements KometAction {
                 ComplexConceptBuilder specification = new ComplexConceptBuilder();
                 specification.definition(composition.get());
                 specification.focusedExpansion(parent.get());
-                writer.semantic(ComplexConceptWrites.specificationId(complexConcept), IkePattern.COMPLEX_CONCEPT_PATTERN,
+                writer.semantic(ComplexConceptWrites.specificationId(complexConcept), KometPattern.COMPLEX_CONCEPT_PATTERN,
                         promotedConcept, specification.asDiTree());
             }
 
@@ -192,7 +191,7 @@ public final class PromoteToComplexConcept implements KometAction {
                     .flatMap(AnfStatement.Context::topic).orElseThrow();
             promoted.splice(ownTopic, AnfExpressionBuilder.singleConceptExpression(promotedConcept));
             StampEntity<?> written = writer.semanticIn(ConceptFacade.make(head.moduleNid()), record.publicId(),
-                    IkePattern.ANF_STATEMENT_PATTERN, EntityProxy.make(record.referencedComponentNid()), promoted.asDiTree());
+                    KometPattern.ANF_STATEMENT_PATTERN, EntityProxy.make(record.referencedComponentNid()), promoted.asDiTree());
             return KometActionResult.completed(input, written, "Promoted the topic to the complex concept "
                     + name + ", " + complexConcept.idString() + (specified.isPresent()
                     ? ", which already specifies this composition;"

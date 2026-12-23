@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -23,7 +24,6 @@ import dev.ikm.tinkar.common.util.uuid.UuidUtil;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.complexconcept.model.ComplexConcept.Expansion;
 import network.ike.komet.claude.complexconcept.model.ComplexConceptBuilder;
@@ -344,7 +344,7 @@ class AnfFixtureTest {
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
         Expansion.Focused focused = builder.focusedExpansion(topicConcept(focus));
         for (AnfStatement prerequisite : prerequisites) {
-            builder.prerequisite(focused, AnfProjection.toTree(prerequisite), IkeConcept.PRECONDITION_ASSOCIATION);
+            builder.prerequisite(focused, AnfProjection.toTree(prerequisite), KometConcept.PRECONDITION_ASSOCIATION);
         }
         assertEquals(List.of(), ComplexConceptBuilder.wellFormedness(builder.asDiTree()));
         assertEquals(List.of("a definition"), builder.completeness(), "the source gives no definition");
@@ -367,7 +367,7 @@ class AnfFixtureTest {
 
         AnfValue.Grounded presence = assertInstanceOf(AnfValue.Grounded.class, result(input).measureSemantic());
         ComplexConceptBuilder builder = new ComplexConceptBuilder();
-        Expansion.Uniform uniform = builder.uniformExpansion(IkeConcept.AND_CONJUNCTION, AnfProjection.concept(presence));
+        Expansion.Uniform uniform = builder.uniformExpansion(KometConcept.AND_CONJUNCTION, AnfProjection.concept(presence));
         for (AnfStatement member : members) {
             builder.member(uniform, topicConcept(member));
             assertEquals(result(input), result(member), "an AND expansion distributes the provided value");

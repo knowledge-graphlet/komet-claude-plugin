@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.anf.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
@@ -23,7 +24,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfSemantic.Cardinality;
 import network.ike.komet.claude.anf.model.AnfSemantic.Shape;
 import network.ike.komet.claude.anf.model.AnfStatement.Attribute;
@@ -67,21 +67,21 @@ public final class AnfExpressionBuilder {
 
     /** The association types recorded as they stand, source to target. */
     private static final List<ConceptFacade> CANONICAL_ASSOCIATIONS = List.of(
-            IkeConcept.STATEMENT_COMPOSES, IkeConcept.STATEMENT_FOLLOWS_IN_TIME, IkeConcept.STATEMENT_COMPARES_AGAINST,
-            IkeConcept.STATEMENT_SUPPORTS, IkeConcept.STATEMENT_CONTRADICTS, IkeConcept.STATEMENT_REPLICATES,
-            IkeConcept.STATEMENT_OVERRULES, IkeConcept.STATEMENT_AMENDS);
+            KometConcept.STATEMENT_COMPOSES, KometConcept.STATEMENT_FOLLOWS_IN_TIME, KometConcept.STATEMENT_COMPARES_AGAINST,
+            KometConcept.STATEMENT_SUPPORTS, KometConcept.STATEMENT_CONTRADICTS, KometConcept.STATEMENT_REPLICATES,
+            KometConcept.STATEMENT_OVERRULES, KometConcept.STATEMENT_AMENDS);
 
     /**
      * The association an expanded prerequisite's statement has to its focus statement, as the
      * specification of a Complex Concept gives it: recorded as it stands, on the prerequisite's
      * statement (ike-lab-documents topic {@code anf-cif-expansion}).
      */
-    private static final List<ConceptFacade> EXPANSION_ASSOCIATIONS = List.of(IkeConcept.PRECONDITION_ASSOCIATION);
+    private static final List<ConceptFacade> EXPANSION_ASSOCIATIONS = List.of(KometConcept.PRECONDITION_ASSOCIATION);
 
     /** The inverse association types, each refused in favour of its canonical form on the other statement. */
     private static final Map<ConceptFacade, ConceptFacade> INVERSE_ASSOCIATIONS = Map.of(
-            IkeConcept.STATEMENT_COMPOSED_OF, IkeConcept.STATEMENT_COMPOSES,
-            IkeConcept.STATEMENT_PRECEDES_IN_TIME, IkeConcept.STATEMENT_FOLLOWS_IN_TIME);
+            KometConcept.STATEMENT_COMPOSED_OF, KometConcept.STATEMENT_COMPOSES,
+            KometConcept.STATEMENT_PRECEDES_IN_TIME, KometConcept.STATEMENT_FOLLOWS_IN_TIME);
 
     private DiTreeEntity.Builder builder;
     private AnfExpression expression;
@@ -111,7 +111,7 @@ public final class AnfExpressionBuilder {
         this.builder = DiTreeEntity.builder();
         this.expression = new AnfExpression(builder);
         EntityVertex root = EntityVertex.make(vertexUuids.get(), AnfSemantic.STATEMENT.nid);
-        root.putUncommittedProperty(IkeConcept.ANF_STATEMENT_KIND.nid(), EntityProxy.Concept.make(kind));
+        root.putUncommittedProperty(KometConcept.ANF_STATEMENT_KIND.nid(), EntityProxy.Concept.make(kind));
         root.commitProperties();
         builder.addVertex(root);
         builder.setRoot(root);
@@ -341,7 +341,7 @@ public final class AnfExpressionBuilder {
         checkLogicalExpression(expressionTree);
         admit(parent, attribute);
         EntityVertex vertex = newVertex(attribute);
-        vertex.putUncommittedProperty(IkeConcept.ANF_LOGICAL_EXPRESSION.nid(), expressionTree);
+        vertex.putUncommittedProperty(KometConcept.ANF_LOGICAL_EXPRESSION.nid(), expressionTree);
         vertex.commitProperties();
         attach(vertex, parent);
         return new AnfAdaptor.ExpressionAdaptor(expression, vertex.vertexIndex());
@@ -400,7 +400,7 @@ public final class AnfExpressionBuilder {
         EntityVertex vertex = newVertex(attribute);
         vertex.putUncommittedProperty(KernelConcept.CONCEPT_REFERENCE.nid(), EntityProxy.Concept.make(participant));
         if (role != null) {
-            vertex.putUncommittedProperty(IkeConcept.ANF_PARTICIPANT_ROLE.nid(), EntityProxy.Concept.make(role));
+            vertex.putUncommittedProperty(KometConcept.ANF_PARTICIPANT_ROLE.nid(), EntityProxy.Concept.make(role));
         }
         vertex.commitProperties();
         attach(vertex, parent);
@@ -425,7 +425,7 @@ public final class AnfExpressionBuilder {
         EntityVertex vertex = newVertex(AnfSemantic.AUTHOR);
         vertex.putUncommittedProperty(KernelConcept.CONCEPT_REFERENCE.nid(), EntityProxy.Concept.make(participant));
         if (roleTree != null) {
-            vertex.putUncommittedProperty(IkeConcept.ANF_AUTHOR_ROLE_EXPRESSION.nid(), roleTree);
+            vertex.putUncommittedProperty(KometConcept.ANF_AUTHOR_ROLE_EXPRESSION.nid(), roleTree);
         }
         vertex.commitProperties();
         attach(vertex, context);
@@ -505,8 +505,8 @@ public final class AnfExpressionBuilder {
         AnfStatement.Root root = root();
         admit(root, AnfSemantic.ASSOCIATED_STATEMENT);
         EntityVertex vertex = newVertex(AnfSemantic.ASSOCIATED_STATEMENT);
-        vertex.putUncommittedProperty(IkeConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE.nid(), statement);
-        vertex.putUncommittedProperty(IkeConcept.ANF_ASSOCIATION_TYPE.nid(), EntityProxy.Concept.make(associationType));
+        vertex.putUncommittedProperty(KometConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE.nid(), statement);
+        vertex.putUncommittedProperty(KometConcept.ANF_ASSOCIATION_TYPE.nid(), EntityProxy.Concept.make(associationType));
         vertex.commitProperties();
         attach(vertex, root);
         return new AnfAdaptor.AssociatedStatementAdaptor(expression, vertex.vertexIndex());
@@ -575,7 +575,7 @@ public final class AnfExpressionBuilder {
         checkLogicalExpression(expressionTree);
         EntityVertex vertex = own(attribute);
         clearProvisional(vertex);
-        vertex.putUncommittedProperty(IkeConcept.ANF_LOGICAL_EXPRESSION.nid(), expressionTree);
+        vertex.putUncommittedProperty(KometConcept.ANF_LOGICAL_EXPRESSION.nid(), expressionTree);
         vertex.commitProperties();
     }
 
@@ -589,7 +589,7 @@ public final class AnfExpressionBuilder {
     public void spliceRole(Attribute.Author author, DiTreeEntity roleTree) {
         checkLogicalExpression(roleTree);
         EntityVertex vertex = own(author);
-        vertex.putUncommittedProperty(IkeConcept.ANF_AUTHOR_ROLE_EXPRESSION.nid(), roleTree);
+        vertex.putUncommittedProperty(KometConcept.ANF_AUTHOR_ROLE_EXPRESSION.nid(), roleTree);
         vertex.commitProperties();
     }
 
@@ -632,7 +632,7 @@ public final class AnfExpressionBuilder {
             root = remove(circumstance.get());
         }
         EntityVertex rootVertex = builder.vertex(root.vertexIndex());
-        rootVertex.putUncommittedProperty(IkeConcept.ANF_STATEMENT_KIND.nid(), EntityProxy.Concept.make(kind));
+        rootVertex.putUncommittedProperty(KometConcept.ANF_STATEMENT_KIND.nid(), EntityProxy.Concept.make(kind));
         rootVertex.commitProperties();
         root().context().flatMap(Context::statementType).ifPresent(type -> {
             EntityVertex typeVertex = own(type);
@@ -658,7 +658,7 @@ public final class AnfExpressionBuilder {
             vertex.putUncommittedProperty(KernelConcept.CONCEPT_REFERENCE.nid(), EntityProxy.Concept.make(concept));
         }
         if (role != null) {
-            vertex.putUncommittedProperty(IkeConcept.ANF_PARTICIPANT_ROLE.nid(), EntityProxy.Concept.make(role));
+            vertex.putUncommittedProperty(KometConcept.ANF_PARTICIPANT_ROLE.nid(), EntityProxy.Concept.make(role));
         }
         vertex.commitProperties();
     }
@@ -686,7 +686,7 @@ public final class AnfExpressionBuilder {
     public void updateAssociationType(Attribute.AssociatedStatement association, ConceptFacade associationType) {
         checkAssociation(associationType);
         EntityVertex vertex = own(association);
-        vertex.putUncommittedProperty(IkeConcept.ANF_ASSOCIATION_TYPE.nid(), EntityProxy.Concept.make(associationType));
+        vertex.putUncommittedProperty(KometConcept.ANF_ASSOCIATION_TYPE.nid(), EntityProxy.Concept.make(associationType));
         vertex.commitProperties();
     }
 
@@ -998,7 +998,7 @@ public final class AnfExpressionBuilder {
         vertex.putUncommittedProperty(KernelConcept.LOWER_BOUND_OPEN.nid(), !includeLowerBound);
         vertex.putUncommittedProperty(KernelConcept.UPPER_BOUND_OPEN.nid(), !includeUpperBound);
         if (resolution != null) {
-            vertex.putUncommittedProperty(IkeConcept.ANF_MEASURE_RESOLUTION.nid(), resolution);
+            vertex.putUncommittedProperty(KometConcept.ANF_MEASURE_RESOLUTION.nid(), resolution);
         }
     }
 
@@ -1006,17 +1006,17 @@ public final class AnfExpressionBuilder {
         Objects.requireNonNull(provisional, "provisional");
         switch (provisional) {
             case AnfProvisional.Candidate candidate -> {
-                vertex.putUncommittedProperty(IkeConcept.ANF_PROVISIONAL_LABEL.nid(), candidate.label());
-                vertex.putUncommittedProperty(IkeConcept.ANF_PROVISIONAL_TEXT.nid(), candidate.text());
-                vertex.putUncommittedProperty(IkeConcept.ANF_PROVISIONAL_DISPOSITION.nid(), candidate.disposition());
+                vertex.putUncommittedProperty(KometConcept.ANF_PROVISIONAL_LABEL.nid(), candidate.label());
+                vertex.putUncommittedProperty(KometConcept.ANF_PROVISIONAL_TEXT.nid(), candidate.text());
+                vertex.putUncommittedProperty(KometConcept.ANF_PROVISIONAL_DISPOSITION.nid(), candidate.disposition());
                 if (!candidate.nearestMatches().isEmpty()) {
-                    vertex.putUncommittedProperty(IkeConcept.ANF_PROVISIONAL_NEAREST_MATCHES.nid(),
+                    vertex.putUncommittedProperty(KometConcept.ANF_PROVISIONAL_NEAREST_MATCHES.nid(),
                             String.join(";", candidate.nearestMatches()));
                 }
             }
             case AnfProvisional.Clarification clarification -> {
-                vertex.putUncommittedProperty(IkeConcept.ANF_CLARIFICATION_FIELD.nid(), clarification.field());
-                vertex.putUncommittedProperty(IkeConcept.ANF_CLARIFICATION_QUESTION.nid(), clarification.question());
+                vertex.putUncommittedProperty(KometConcept.ANF_CLARIFICATION_FIELD.nid(), clarification.field());
+                vertex.putUncommittedProperty(KometConcept.ANF_CLARIFICATION_QUESTION.nid(), clarification.question());
             }
         }
     }
@@ -1034,17 +1034,17 @@ public final class AnfExpressionBuilder {
      */
     public void keepAsWords(AnfStatement attribute) {
         EntityVertex vertex = own(attribute);
-        if (!vertex.properties().containsKey(IkeConcept.ANF_PROVISIONAL_LABEL.nid())) {
+        if (!vertex.properties().containsKey(KometConcept.ANF_PROVISIONAL_LABEL.nid())) {
             throw new AnfRefusal("The " + attribute.semantic().describe() + " has no words to keep: it carries no candidate");
         }
-        vertex.putUncommittedProperty(IkeConcept.ANF_PROVISIONAL_DISPOSITION.nid(), KEPT_AS_WORDS);
+        vertex.putUncommittedProperty(KometConcept.ANF_PROVISIONAL_DISPOSITION.nid(), KEPT_AS_WORDS);
         vertex.commitProperties();
     }
 
     private static final List<ConceptFacade> PROVISIONAL_KEYS = List.of(
-            IkeConcept.ANF_PROVISIONAL_LABEL, IkeConcept.ANF_PROVISIONAL_TEXT, IkeConcept.ANF_PROVISIONAL_DISPOSITION,
-            IkeConcept.ANF_PROVISIONAL_NEAREST_MATCHES, IkeConcept.ANF_CLARIFICATION_FIELD,
-            IkeConcept.ANF_CLARIFICATION_QUESTION);
+            KometConcept.ANF_PROVISIONAL_LABEL, KometConcept.ANF_PROVISIONAL_TEXT, KometConcept.ANF_PROVISIONAL_DISPOSITION,
+            KometConcept.ANF_PROVISIONAL_NEAREST_MATCHES, KometConcept.ANF_CLARIFICATION_FIELD,
+            KometConcept.ANF_CLARIFICATION_QUESTION);
 
     /** Drops the provisional properties from a vertex, in place: the vertex is being settled. */
     private void clearProvisional(EntityVertex vertex) {

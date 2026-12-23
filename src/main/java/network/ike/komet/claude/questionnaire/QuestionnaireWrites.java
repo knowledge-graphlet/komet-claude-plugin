@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.questionnaire;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
@@ -37,8 +39,6 @@ import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.AnfAdoc;
 import network.ike.komet.claude.anf.AnfProjection;
 import network.ike.komet.claude.anf.AnfStatement;
@@ -219,7 +219,7 @@ public final class QuestionnaireWrites {
      */
     public static String writeNamed(String name, String content, long block, ViewCalculator view, EditCoordinate edit) {
         if (!(EntityHandle.get(block).orNull() instanceof SemanticEntity<?> element)
-                || element.patternNid() != IkePattern.DOCUMENT_BLOCK_PATTERN.nid()
+                || element.patternNid() != KometPattern.DOCUMENT_BLOCK_PATTERN.nid()
                 && !VertexReader.isDocumentPattern(element.patternNid())) {
             return name + " wrote no statement: it is not a block of a document.";
         }
@@ -311,7 +311,7 @@ public final class QuestionnaireWrites {
         // a statement the answers no longer state: a further statement of a choice no longer chosen, or a statement
         // of an entry the form no longer has
         for (SemanticEntity<SemanticEntityVersion> statement : EntityService.get()
-                .semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
+                .semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList()) {
             if (ofEntries.contains(statement.nid())) {
                 continue;
             }
@@ -396,7 +396,7 @@ public final class QuestionnaireWrites {
             throw new IllegalArgumentException("the statement it is a precondition of is not written.");
         }
         AnfExpressionBuilder builder = new AnfExpressionBuilder(prerequisite);
-        builder.associatedStatement(EntityProxy.Semantic.make(focus), IkeConcept.PRECONDITION_ASSOCIATION);
+        builder.associatedStatement(EntityProxy.Semantic.make(focus), KometConcept.PRECONDITION_ASSOCIATION);
         return builder.asDiTree();
     }
 
@@ -565,7 +565,7 @@ public final class QuestionnaireWrites {
 
     /** Writes a statement's semantic with its one version, as {@code Add ANF statement} does, under the given identity. */
     private static void writeNew(Transaction transaction, PublicId statement, long block, StampEntity<?> stamp, DiTreeEntity tree) {
-        long nid = EntityService.get().nidForSemantic(IkePattern.ANF_STATEMENT_PATTERN.publicId(), statement);
+        long nid = EntityService.get().nidForSemantic(KometPattern.ANF_STATEMENT_PATTERN.publicId(), statement);
         PublicIdentifierRecord identifier = PublicIdentifierRecord.make(statement);
         RecordListBuilder<SemanticVersionRecord> versions = RecordListBuilder.make();
         SemanticRecord semantic = SemanticRecordBuilder.builder()
@@ -573,7 +573,7 @@ public final class QuestionnaireWrites {
                 .mostSignificantBits(identifier.mostSignificantBits())
                 .leastSignificantBits(identifier.leastSignificantBits())
                 .additionalUuidLongs(identifier.additionalUuidLongs())
-                .patternNid(IkePattern.ANF_STATEMENT_PATTERN.nid())
+                .patternNid(KometPattern.ANF_STATEMENT_PATTERN.nid())
                 .referencedComponentNid(block)
                 .versions(versions)
                 .build();

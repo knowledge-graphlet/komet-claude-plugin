@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.complexconcept.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.ImmutableList;
@@ -146,7 +146,7 @@ public abstract sealed class ComplexConceptAdaptor implements ComplexConcept
 
         @Override
         public Optional<DiTreeEntity> expressionTree() {
-            return treeProperty(IkeConcept.DEFINITION_EXPRESSION);
+            return treeProperty(KometConcept.DEFINITION_EXPRESSION);
         }
 
         @Override
@@ -164,17 +164,17 @@ public abstract sealed class ComplexConceptAdaptor implements ComplexConcept
 
         @Override
         public Optional<ConceptFacade> conjunction() {
-            return conceptProperty(IkeConcept.EXPANSION_CONJUNCTION);
+            return conceptProperty(KometConcept.EXPANSION_CONJUNCTION);
         }
 
         @Override
         public Optional<ConceptFacade> measurementDomain() {
-            return conceptProperty(IkeConcept.MEASUREMENT_DOMAIN);
+            return conceptProperty(KometConcept.MEASUREMENT_DOMAIN);
         }
 
         @Override
         public Optional<ConceptFacade> unsafeDistributionPolicy() {
-            return conceptProperty(IkeConcept.UNSAFE_DISTRIBUTION_POLICY);
+            return conceptProperty(KometConcept.UNSAFE_DISTRIBUTION_POLICY);
         }
 
         @Override
@@ -192,7 +192,7 @@ public abstract sealed class ComplexConceptAdaptor implements ComplexConcept
 
         @Override
         public Optional<ConceptFacade> focus() {
-            return conceptProperty(IkeConcept.FOCUS_PHENOMENON);
+            return conceptProperty(KometConcept.FOCUS_PHENOMENON);
         }
 
         @Override
@@ -221,7 +221,7 @@ public abstract sealed class ComplexConceptAdaptor implements ComplexConcept
 
         @Override
         public Optional<DiTreeEntity> statementTree() {
-            return treeProperty(IkeConcept.PREREQUISITE_STATEMENT);
+            return treeProperty(KometConcept.PREREQUISITE_STATEMENT);
         }
 
         @Override
@@ -231,7 +231,7 @@ public abstract sealed class ComplexConceptAdaptor implements ComplexConcept
 
         @Override
         public Optional<ConceptFacade> association() {
-            return conceptProperty(IkeConcept.PREREQUISITE_ASSOCIATION);
+            return conceptProperty(KometConcept.PREREQUISITE_ASSOCIATION);
         }
     }
 }

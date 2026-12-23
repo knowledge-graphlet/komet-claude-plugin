@@ -29,6 +29,7 @@ import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
 import dev.ikm.komet.layout_engine.blueprint.SupplementalAreaBlueprint;
 import dev.ikm.komet.preferences.KometPreferences;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.Nid;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.broadcast.Subscriber;
@@ -76,7 +77,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import javafx.util.Subscription;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.AddConceptSet;
 import network.ike.komet.claude.conceptset.AddConceptSetName;
 import network.ike.komet.claude.conceptset.AddConceptSetSpecification;
@@ -463,7 +463,7 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         }
         KLDiTreeControlFactory.configure(editor, view);
         // Titled by the pattern's own name under the view, without the tag a fully qualified name ends in.
-        String title = ComponentText.name(view, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid());
+        String title = ComponentText.name(view, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid());
         editor.setTitle(title.replaceFirst("\\s*\\([^()]*\\)\\s*$", ""));
         editor.setDescriptionResolver(names.resolver(view));
         editor.setEclConcepts(new ViewEclConcepts(view));
@@ -996,7 +996,7 @@ public final class ConceptSetSpecificationArea extends SupplementalAreaBlueprint
         long stored = storedSpecification;
         if (changedNid == named || (stored != 0 ? changedNid == stored
                 : EntityHandle.get(changedNid).orNull() instanceof SemanticEntity<?> semantic
-                        && semantic.patternNid() == IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()
+                        && semantic.patternNid() == KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()
                         && semantic.referencedComponentNid() == named)) {
             Platform.runLater(this::follow);
         }

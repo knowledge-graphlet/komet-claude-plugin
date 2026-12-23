@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.decision;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -28,7 +29,6 @@ import dev.ikm.tinkar.entity.SemanticVersionRecord;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.Transaction;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.document.LocalConcepts;
 import org.junit.jupiter.api.AfterAll;
@@ -124,7 +124,7 @@ class DecisionTreeWritesIT {
         PublicId semantic = first.tree().get();
         assertEquals(DecisionTreeWrites.treeId(PublicIds.of(LocalConcepts.uuid("Treat now?"))), semantic, "the semantic's identity derives from its root concept");
         SemanticRecord written = record(semantic);
-        assertEquals(IkePattern.DECISION_TREE_PATTERN.nid(), written.patternNid());
+        assertEquals(KometPattern.DECISION_TREE_PATTERN.nid(), written.patternNid());
         assertEquals(PrimitiveData.nid(PublicIds.of(LocalConcepts.uuid("Treat now?"))), written.referencedComponentNid(),
                 "the tree is about its root's concept");
         assertTrue(EntityHandle.get(PrimitiveData.nid(PublicIds.of(LocalConcepts.uuid("rupture")))).orNull() != null,

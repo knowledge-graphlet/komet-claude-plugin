@@ -15,10 +15,10 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeRefinement;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.SetOperation;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.ValueFilter;
@@ -354,7 +354,7 @@ class EclReaderWriterTest {
         assertTrue(incomplete.getMessage().contains("still needs the operand of Descendant of"), incomplete.getMessage());
 
         ConceptSetSpecificationBuilder timeOfDay = new ConceptSetSpecificationBuilder();
-        timeOfDay.anyConcept(timeOfDay.timeFilter(timeOfDay.root(), IkeConcept.GREATER_THAN_OR_EQUAL_TO,
+        timeOfDay.anyConcept(timeOfDay.timeFilter(timeOfDay.root(), KometConcept.GREATER_THAN_OR_EQUAL_TO,
                 Instant.parse("2026-01-31T08:30:00Z")));
         EclRefusal time = assertThrows(EclRefusal.class, () -> EclWriter.write(timeOfDay.asDiTree(), concepts));
         assertTrue(time.getMessage().contains("time of day"), time.getMessage());

@@ -15,11 +15,11 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.EntityCodec3;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import io.activej.bytebuf.ByteBuf;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfProvisional;
@@ -71,9 +71,9 @@ class AnfTreeCodecTest {
     }
 
     private static DiTreeEntity statement() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
         builder.participant(context, AnfSemantic.SUBJECT_OF_RECORD, concept("The patient"), concept("Patient role"));
         builder.author(context, concept("Dr Example"), AnfExpressionBuilder.singleConceptExpression(concept("Attending")));
@@ -130,7 +130,7 @@ class AnfTreeCodecTest {
 
     @Test
     void aDecodedTreeIsEditableAndWritesAgain() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.NARRATIVE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.NARRATIVE_CIRCUMSTANCE);
         Narrative narrative = (Narrative) builder.circumstance();
         builder.narrativeText(narrative, "First text.");
         DiTreeEntity decoded = roundTrip(builder.asDiTree(), STORE_FORMAT);

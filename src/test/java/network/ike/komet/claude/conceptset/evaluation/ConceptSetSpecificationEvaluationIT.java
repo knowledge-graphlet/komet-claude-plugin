@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
@@ -38,7 +39,6 @@ import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.evaluation.EvaluationTestSupport.Names;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.SetOperation;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.TimeFilter;
@@ -121,19 +121,19 @@ class ConceptSetSpecificationEvaluationIT {
         edit = Coordinates.Edit.Default();
         view = Calculators.View.Default();
 
-        names.add("Concept set specification model", IkeConcept.CONCEPT_SET_SPECIFICATION_MODEL)
-                .add("Concept set specification", IkeConcept.CONCEPT_SET_SPECIFICATION)
-                .add("Concept set specification root", IkeConcept.CONCEPT_SET_SPECIFICATION_ROOT)
-                .add("Concept set specification property", IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)
-                .add("Least count", IkeConcept.LEAST_COUNT)
-                .add("Greatest count", IkeConcept.GREATEST_COUNT)
-                .add("History profile", IkeConcept.HISTORY_PROFILE)
-                .add("History profile value", IkeConcept.HISTORY_PROFILE_VALUE)
-                .add("Minimum history profile", IkeConcept.MINIMUM_HISTORY_PROFILE)
-                .add("Moderate history profile", IkeConcept.MODERATE_HISTORY_PROFILE)
-                .add("Maximum history profile", IkeConcept.MAXIMUM_HISTORY_PROFILE)
-                .add("Concept set specification structure", IkeConcept.CONCEPT_SET_SPECIFICATION_STRUCTURE)
-                .add("Concept set specification tree", IkeConcept.CONCEPT_SET_SPECIFICATION_TREE)
+        names.add("Concept set specification model", KometConcept.CONCEPT_SET_SPECIFICATION_MODEL)
+                .add("Concept set specification", KometConcept.CONCEPT_SET_SPECIFICATION)
+                .add("Concept set specification root", KometConcept.CONCEPT_SET_SPECIFICATION_ROOT)
+                .add("Concept set specification property", KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY)
+                .add("Least count", KometConcept.LEAST_COUNT)
+                .add("Greatest count", KometConcept.GREATEST_COUNT)
+                .add("History profile", KometConcept.HISTORY_PROFILE)
+                .add("History profile value", KometConcept.HISTORY_PROFILE_VALUE)
+                .add("Minimum history profile", KometConcept.MINIMUM_HISTORY_PROFILE)
+                .add("Moderate history profile", KometConcept.MODERATE_HISTORY_PROFILE)
+                .add("Maximum history profile", KometConcept.MAXIMUM_HISTORY_PROFILE)
+                .add("Concept set specification structure", KometConcept.CONCEPT_SET_SPECIFICATION_STRUCTURE)
+                .add("Concept set specification tree", KometConcept.CONCEPT_SET_SPECIFICATION_TREE)
                 .add("Primordial module", KernelConcept.PRIMORDIAL_MODULE)
                 .add("Module written in", ConceptFacade.make(edit.getDefaultModuleNid()))
                 .add("Development path", KernelConcept.DEVELOPMENT_PATH)
@@ -162,8 +162,8 @@ class ConceptSetSpecificationEvaluationIT {
         PublicId firstPattern = PublicIds.of(UuidT5Generator.get(NAMESPACE, "pattern of the first reference set"));
         PublicId secondPattern = PublicIds.of(UuidT5Generator.get(NAMESPACE, "pattern of the second reference set"));
         StampedWriter members = writer("Two reference sets", State.ACTIVE);
-        members.pattern(firstPattern, first, IkeConcept.SET_MEMBERSHIP);
-        members.pattern(secondPattern, second, IkeConcept.MEMBERSHIP_SEMANTIC);
+        members.pattern(firstPattern, first, KometConcept.SET_MEMBERSHIP);
+        members.pattern(secondPattern, second, KometConcept.MEMBERSHIP_SEMANTIC);
         members.semantic(membership("one in first"), firstPattern, one.publicId());
         members.semantic(membership("two in first"), firstPattern, two.publicId());
         members.semantic(membership("two in second"), secondPattern, two.publicId());
@@ -201,7 +201,7 @@ class ConceptSetSpecificationEvaluationIT {
         ConceptFacade statusSet = written("Status reference set", State.ACTIVE, Long.MAX_VALUE, module, path);
         PublicId statusPattern = PublicIds.of(UuidT5Generator.get(NAMESPACE, "pattern of the status reference set"));
         StampedWriter statusMembers = writer("A reference set with a retired concept in it", State.ACTIVE);
-        statusMembers.pattern(statusPattern, statusSet, IkeConcept.SET_MEMBERSHIP);
+        statusMembers.pattern(statusPattern, statusSet, KometConcept.SET_MEMBERSHIP);
         statusMembers.semantic(membership("active child in status set"), statusPattern, activeChild.publicId());
         statusMembers.semantic(membership("retired child in status set"), statusPattern, retiredChild.publicId());
         statusMembers.commit();
@@ -482,12 +482,12 @@ class ConceptSetSpecificationEvaluationIT {
 
         // A time that is not a date is compared by the instant.
         assertEquals(Set.of(names.nid("Concept of March 2020")),
-                yielded(timed(IkeConcept.EQUAL_TO, "2020-03-15T10:30:00Z")));
-        assertEquals(Set.of(), yielded(timed(IkeConcept.EQUAL_TO, "2020-03-15T10:30:01Z")));
+                yielded(timed(KometConcept.EQUAL_TO, "2020-03-15T10:30:00Z")));
+        assertEquals(Set.of(), yielded(timed(KometConcept.EQUAL_TO, "2020-03-15T10:30:01Z")));
         assertEquals(Set.of(names.nid("Concept of March 2020")),
-                yielded(timed(IkeConcept.LESS_THAN, "2020-03-15T10:30:01Z")));
+                yielded(timed(KometConcept.LESS_THAN, "2020-03-15T10:30:01Z")));
         assertEquals(Set.of(names.nid("Concept of June 2021")),
-                yielded(timed(IkeConcept.GREATER_THAN, "2020-03-15T10:30:00Z")));
+                yielded(timed(KometConcept.GREATER_THAN, "2020-03-15T10:30:00Z")));
     }
 
     /** The two dated concepts, under a time filter built with an instant: ECL text writes a date. */
@@ -701,7 +701,7 @@ class ConceptSetSpecificationEvaluationIT {
                 + " needs "), noOperand.getMessage());
 
         // A definition is a tree too, and is not a concept set specification.
-        DiTreeEntity definition = view.getAxiomTreeForEntity(IkeConcept.CONCEPT_SET_SPECIFICATION_MODEL.nid(),
+        DiTreeEntity definition = view.getAxiomTreeForEntity(KometConcept.CONCEPT_SET_SPECIFICATION_MODEL.nid(),
                 PremiseType.STATED).get();
         ConceptSetSpecificationRefusal notOne = assertThrows(ConceptSetSpecificationRefusal.class,
                 () -> evaluator.evaluate(definition));

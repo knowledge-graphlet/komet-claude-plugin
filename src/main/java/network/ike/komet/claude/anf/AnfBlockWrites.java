@@ -17,11 +17,11 @@ package network.ike.komet.claude.anf;
 
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.tools.GraphTools;
 
 import java.util.List;
@@ -71,7 +71,7 @@ public final class AnfBlockWrites {
         } catch (RuntimeException e) {
             return name + " was not written: " + e.getMessage();
         }
-        List<Long> statements = EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid())
+        List<Long> statements = EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid())
                 .toList().stream().filter(semantic -> AnfStatementWrites.head(semantic, view).isPresent())
                 .map(semantic -> semantic.nid()).toList();
         if (statements.size() > 1) {

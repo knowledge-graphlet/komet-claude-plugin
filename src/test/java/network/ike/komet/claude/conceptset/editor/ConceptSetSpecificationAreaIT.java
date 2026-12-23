@@ -24,6 +24,8 @@ import dev.ikm.komet.framework.view.ViewProperties;
 import dev.ikm.komet.kview.controls.ControlSceneStylesheets;
 import dev.ikm.komet.preferences.KometPreferences;
 import dev.ikm.komet.preferences.KometPreferencesImpl;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.coordinate.Coordinates;
@@ -58,8 +60,6 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.util.Subscription;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.BlockConcepts;
@@ -347,7 +347,7 @@ class ConceptSetSpecificationAreaIT {
 
     @Test
     void theKnowledgeBaseIsSearchedForConceptsAndAConceptDroppedOnTheRowNamesTheSet() throws Exception {
-        long value = IkeConcept.HISTORY_PROFILE_VALUE.nid();
+        long value = KometConcept.HISTORY_PROFILE_VALUE.nid();
         ConceptSetSpecificationArea area = area();
         int before = specifications();
 
@@ -375,13 +375,13 @@ class ConceptSetSpecificationAreaIT {
         assertTrue(said(area).contains("is a concept the knowledge base has already"), said(area));
 
         // A description dropped, as one dragged from a search, is its concept.
-        long assistant = IkeConcept.KOMET_ASSISTANT.nid();
+        long assistant = KometConcept.KOMET_ASSISTANT.nid();
         long description = view.languageCalculator().getDescriptionsForComponent(assistant).getFirst().nid();
         assertTrue(onFx(() -> area.drop(description)));
         assertEquals(ComponentText.name(view, assistant), nameShown(area));
 
         // What is neither a concept nor a semantic of one is not taken, and the set named stays.
-        assertFalse(onFx(() -> area.drop(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())));
+        assertFalse(onFx(() -> area.drop(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())));
         assertTrue(said(area).contains("what was dropped is not one"), said(area));
         assertEquals(ComponentText.name(view, assistant), nameShown(area));
         assertEquals(before, specifications(), "nothing was written");
@@ -462,11 +462,11 @@ class ConceptSetSpecificationAreaIT {
         await("the assistant's proposal is shown", () -> area.editor().getReadOnlyReason() != null);
 
         String reason = readOnlyReason(area);
-        assertTrue(reason.contains(StampNames.name(view, IkeConcept.KOMET_ASSISTANT.nid()))
+        assertTrue(reason.contains(StampNames.name(view, KometConcept.KOMET_ASSISTANT.nid()))
                 && reason.contains("waiting to be published"), reason);
         assertEquals(text(read(properties())), shown(area));
         assertFalse(onFx(() -> area.editor().replace(read(values()))), "nothing is edited while it waits");
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid());
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid());
         assertEquals(1, versions(concept));
 
         // The person publishes it, as the Unpublished Changes tray does, and then edits it.
@@ -593,7 +593,7 @@ class ConceptSetSpecificationAreaIT {
         List<KonceptBadge> rows = onFx(() -> rows(area));
         assertEquals(4, rows.size());
         long first = onFx(() -> members(area).getShown().getFirst().nid());
-        assertEquals(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid(), first, "the rows are by name");
+        assertEquals(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid(), first, "the rows are by name");
         KonceptStatus status = KonceptBadge.computeStatus(first, view, PremiseType.INFERRED);
         assertNotEquals(KonceptStatus.NONE, status);
         assertEquals(status, onFx(() -> rows.getFirst().getStatus()));
@@ -756,7 +756,7 @@ class ConceptSetSpecificationAreaIT {
                 && membership.versions().getLast().stamp().authorNid() == person), "unpublished, and the person's own");
         long[] members = saved.stream().mapToLong(SemanticEntity::referencedComponentNid).sorted().toArray();
         assertTrue(Arrays.stream(members).anyMatch(member ->
-                member == IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()));
+                member == KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY.nid()));
         fx(() -> saveCancel(area).fire());
         assertFalse(onFx(() -> savePanel(area).isVisible()));
 
@@ -1304,7 +1304,7 @@ class ConceptSetSpecificationAreaIT {
                 ConceptFacade.make(view.viewCoordinateRecord().getDefaultModuleNid()),
                 ConceptFacade.make(view.viewCoordinateRecord().getDefaultPathNid()))
                 .concept(LocalConcepts.identity(name, view), name, List.of(),
-                        BlockConcepts.primitiveBelow(IkeConcept.HISTORY_PROFILE_VALUE));
+                        BlockConcepts.primitiveBelow(KometConcept.HISTORY_PROFILE_VALUE));
         long concept = AddConceptSet.named(name, view).orElseThrow();
         Transaction.forVersion(view.latestNoCache(concept).get()).orElseThrow().commit();
         return concept;
@@ -1316,7 +1316,7 @@ class ConceptSetSpecificationAreaIT {
                 ConceptFacade.make(view.viewCoordinateRecord().getDefaultModuleNid()),
                 ConceptFacade.make(view.viewCoordinateRecord().getDefaultPathNid()))
                 .concept(LocalConcepts.identity(name, view), name, List.of(other),
-                        BlockConcepts.primitiveBelow(IkeConcept.HISTORY_PROFILE_VALUE));
+                        BlockConcepts.primitiveBelow(KometConcept.HISTORY_PROFILE_VALUE));
         long concept = AddConceptSet.named(name, view).orElseThrow();
         Transaction.forVersion(view.latestNoCache(concept).get()).orElseThrow().commit();
         return concept;
@@ -1361,7 +1361,7 @@ class ConceptSetSpecificationAreaIT {
     /** How many versions the concept's one specification has. */
     private static int versions(EntityFacade concept) {
         List<SemanticEntity<SemanticEntityVersion>> specifications = EntityService.get()
-                .semanticsForComponentOfPattern(concept.nid(), IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
+                .semanticsForComponentOfPattern(concept.nid(), KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
                 .toList();
         assertEquals(1, specifications.size(), "a concept has one specification");
         return specifications.getFirst().versions().size();
@@ -1370,7 +1370,7 @@ class ConceptSetSpecificationAreaIT {
     /** How many concept set specifications the store has. */
     private static int specifications() {
         AtomicInteger count = new AtomicInteger();
-        EntityService.get().forEachSemanticOfPattern(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(),
+        EntityService.get().forEachSemanticOfPattern(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(),
                 semantic -> count.incrementAndGet());
         return count.get();
     }
@@ -1384,11 +1384,11 @@ class ConceptSetSpecificationAreaIT {
     }
 
     private static String properties() {
-        return "<< " + ecl(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        return "<< " + ecl(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
     }
 
     private static String values() {
-        return "<< " + ecl(IkeConcept.HISTORY_PROFILE_VALUE);
+        return "<< " + ecl(KometConcept.HISTORY_PROFILE_VALUE);
     }
 
     private static String id(EntityFacade component) {

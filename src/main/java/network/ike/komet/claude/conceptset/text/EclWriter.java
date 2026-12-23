@@ -15,10 +15,10 @@
  */
 package network.ike.komet.claude.conceptset.text;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeGroup;
@@ -237,13 +237,13 @@ public final class EclWriter {
     }
 
     private static String profileSuffix(ConceptFacade profile) {
-        if (profile.nid() == IkeConcept.MINIMUM_HISTORY_PROFILE.nid()) {
+        if (profile.nid() == KometConcept.MINIMUM_HISTORY_PROFILE.nid()) {
             return "-MIN";
         }
-        if (profile.nid() == IkeConcept.MODERATE_HISTORY_PROFILE.nid()) {
+        if (profile.nid() == KometConcept.MODERATE_HISTORY_PROFILE.nid()) {
             return "-MOD";
         }
-        if (profile.nid() == IkeConcept.MAXIMUM_HISTORY_PROFILE.nid()) {
+        if (profile.nid() == KometConcept.MAXIMUM_HISTORY_PROFILE.nid()) {
             return "-MAX";
         }
         throw new EclRefusal("A history profile other than the minimum, the moderate and the maximum has no ECL spelling");

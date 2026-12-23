@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.anf.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.entity.graph.EntityVertex;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalAxiom;
@@ -22,7 +23,6 @@ import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.ImmutableList;
 import org.eclipse.collections.api.list.MutableList;
@@ -168,20 +168,20 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
     /** What an attribute vertex carries in place of a concept: a candidate or a clarification. */
     protected Optional<AnfProvisional> provisionalProperties() {
-        Optional<String> label = textProperty(IkeConcept.ANF_PROVISIONAL_LABEL);
+        Optional<String> label = textProperty(KometConcept.ANF_PROVISIONAL_LABEL);
         if (label.isPresent()) {
-            String nearest = textProperty(IkeConcept.ANF_PROVISIONAL_NEAREST_MATCHES).orElse("");
+            String nearest = textProperty(KometConcept.ANF_PROVISIONAL_NEAREST_MATCHES).orElse("");
             List<String> nearestMatches = nearest.isBlank() ? List.of()
                     : Arrays.stream(nearest.split(";")).filter(id -> !id.isBlank()).toList();
             return Optional.of(new AnfProvisional.Candidate(label.get(),
-                    textProperty(IkeConcept.ANF_PROVISIONAL_TEXT).orElse(label.get()),
-                    textProperty(IkeConcept.ANF_PROVISIONAL_DISPOSITION).orElse("PENDING"),
+                    textProperty(KometConcept.ANF_PROVISIONAL_TEXT).orElse(label.get()),
+                    textProperty(KometConcept.ANF_PROVISIONAL_DISPOSITION).orElse("PENDING"),
                     nearestMatches));
         }
-        Optional<String> field = textProperty(IkeConcept.ANF_CLARIFICATION_FIELD);
+        Optional<String> field = textProperty(KometConcept.ANF_CLARIFICATION_FIELD);
         if (field.isPresent()) {
             return Optional.of(new AnfProvisional.Clarification(field.get(),
-                    textProperty(IkeConcept.ANF_CLARIFICATION_QUESTION).orElse("")));
+                    textProperty(KometConcept.ANF_CLARIFICATION_QUESTION).orElse("")));
         }
         return Optional.empty();
     }
@@ -201,7 +201,7 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public ConceptFacade kind() {
-            return conceptProperty(IkeConcept.ANF_STATEMENT_KIND)
+            return conceptProperty(KometConcept.ANF_STATEMENT_KIND)
                     .orElseThrow(() -> new IllegalStateException("The statement root carries no statement kind"));
         }
 
@@ -508,7 +508,7 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public Optional<BigDecimal> resolution() {
-            return decimalProperty(IkeConcept.ANF_MEASURE_RESOLUTION);
+            return decimalProperty(KometConcept.ANF_MEASURE_RESOLUTION);
         }
 
         @Override
@@ -530,7 +530,7 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public Optional<DiTreeEntity> expressionTree() {
-            return treeProperty(IkeConcept.ANF_LOGICAL_EXPRESSION);
+            return treeProperty(KometConcept.ANF_LOGICAL_EXPRESSION);
         }
 
         @Override
@@ -582,7 +582,7 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public Optional<ConceptFacade> role() {
-            return conceptProperty(IkeConcept.ANF_PARTICIPANT_ROLE);
+            return conceptProperty(KometConcept.ANF_PARTICIPANT_ROLE);
         }
 
         @Override
@@ -604,7 +604,7 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public Optional<DiTreeEntity> roleTree() {
-            return treeProperty(IkeConcept.ANF_AUTHOR_ROLE_EXPRESSION);
+            return treeProperty(KometConcept.ANF_AUTHOR_ROLE_EXPRESSION);
         }
 
         @Override
@@ -681,13 +681,13 @@ public abstract sealed class AnfAdaptor implements AnfStatement
 
         @Override
         public Optional<EntityFacade> statement() {
-            Object value = property(IkeConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE);
+            Object value = property(KometConcept.ANF_ASSOCIATED_STATEMENT_REFERENCE);
             return value instanceof EntityFacade facade ? Optional.of(facade) : Optional.empty();
         }
 
         @Override
         public Optional<ConceptFacade> associationType() {
-            return conceptProperty(IkeConcept.ANF_ASSOCIATION_TYPE);
+            return conceptProperty(KometConcept.ANF_ASSOCIATION_TYPE);
         }
 
         @Override

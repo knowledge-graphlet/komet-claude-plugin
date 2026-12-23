@@ -31,6 +31,7 @@ import network.ike.komet.document.DocumentChanges;
 
 import network.ike.komet.claude.documenttools.DocumentGraphTools;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
@@ -38,7 +39,6 @@ import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.decision.DecisionTreeWrites;
@@ -209,7 +209,7 @@ class PairedDocumentIT {
         result = run("propose_block_insert", "after", pathOf(anchor, "A paragraph to write after"), "kind", "open", "text", statement);
         assertTrue(result.contains("Added ANF statement"), result);
         long block = load(anchor).blocks().values().stream().filter(b -> b.parameters().contains("pdi-second")).findFirst().orElseThrow().nid();
-        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList().size());
+        assertEquals(1, EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList().size());
 
         // an open block edited to its lines still takes an insertion after it
         result = run("propose_block_edit", "block", pathOf(anchor, "a second look"), "text", statement.replace("a second look", "another look"));

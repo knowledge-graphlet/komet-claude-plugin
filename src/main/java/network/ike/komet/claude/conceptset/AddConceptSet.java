@@ -19,6 +19,7 @@ import dev.ikm.komet.actions.KometAction;
 import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -30,8 +31,6 @@ import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.document.LocalConcepts;
 import network.ike.komet.document.SemanticVersions;
@@ -83,7 +82,7 @@ public final class AddConceptSet implements KometAction {
      */
     public static KometActionInput input(String name, DiTreeEntity tree) {
         return new KometActionInput(PublicIds.newRandom(), KometConcept.ADD_CONCEPT_SET,
-                IkeConcept.CONCEPT_SET, Lists.immutable.of(name, tree));
+                KometConcept.CONCEPT_SET, Lists.immutable.of(name, tree));
     }
 
     /**
@@ -115,7 +114,7 @@ public final class AddConceptSet implements KometAction {
             return KometActionResult.refused(input, "Making a concept set takes two fields, the set's name and the"
                     + " tree of its specification.");
         }
-        if (!EntityFacade.same(input.subject(), IkeConcept.CONCEPT_SET)) {
+        if (!EntityFacade.same(input.subject(), KometConcept.CONCEPT_SET)) {
             return KometActionResult.refused(input, "The subject is not Concept set, which the concept made is a kind of.");
         }
         Optional<String> broken = ConceptSetSpecificationWrites.notWellFormed(tree);
@@ -152,10 +151,10 @@ public final class AddConceptSet implements KometAction {
         PublicId specification = ConceptSetSpecificationWrites.specificationId(identity);
         try {
             if (lacking) {
-                writer.concept(identity, name, List.of(), BlockConcepts.primitiveBelow(IkeConcept.CONCEPT_SET));
+                writer.concept(identity, name, List.of(), BlockConcepts.primitiveBelow(KometConcept.CONCEPT_SET));
             }
             StampEntity<?> written = writer.semanticIn(ConceptFacade.make(edit.getDefaultModuleNid()), specification,
-                    IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN, named, tree);
+                    KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN, named, tree);
             return KometActionResult.completed(input, written, (lacking ? "Made the concept set " : "Gave the concept set ")
                     + name + ", " + identity.idString() + (lacking ? ", with" : ",") + " its specification "
                     + specification.idString() + ", in one uncommitted change; commit to keep it."

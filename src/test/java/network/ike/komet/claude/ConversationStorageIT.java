@@ -30,7 +30,6 @@ import dev.ikm.tinkar.entity.boundary.ModuleResidence;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.scope.DataInventory;
 import dev.ikm.tinkar.entity.scope.ScopeOperations;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.json.Json;
 import network.ike.komet.document.DocumentScopes;
 import network.ike.komet.document.VertexMaterializer;
@@ -101,7 +100,7 @@ class ConversationStorageIT {
         assertTrue(exported.completed(), exported.message());
         ScopeOperations.Manifest manifest = ScopeOperations.manifest(file.toFile());
         assertEquals(Residence.LOCAL, manifest.residence());
-        assertEquals(List.of(IkeConcept.CONVERSATION_JOURNAL_MODULE.publicId()), manifest.modules());
+        assertEquals(List.of(KometConcept.CONVERSATION_JOURNAL_MODULE.publicId()), manifest.modules());
         assertEquals(said, store.load(anchor).orElseThrow(), "nothing in the knowledge base changed");
 
         KometActionResult here = importFrom(file, false);
@@ -125,7 +124,7 @@ class ConversationStorageIT {
 
     @Test
     void whatIsNotExportedSaysWhy() {
-        KometActionResult ubiquitous = new ExportToFile().perform(ExportToFile.input(IkeConcept.KOMET_ASSISTANT.publicId(),
+        KometActionResult ubiquitous = new ExportToFile().perform(ExportToFile.input(KometConcept.KOMET_ASSISTANT.publicId(),
                 folder.resolve("k.zip")), Calculators.View.Default(), Coordinates.Edit.Default());
         assertEquals(KometConcept.ACTION_REFUSED, ubiquitous.outcome());
         assertTrue(ubiquitous.message().startsWith("It is in every copy of this knowledge base."), ubiquitous.message());
@@ -173,7 +172,7 @@ class ConversationStorageIT {
         long nid = PrimitiveData.nid(anchor);
         assertEquals(1, DataInventory.unlisted(LongSets.immutable.empty()).stream().filter(scope -> scope.contains(nid)).count());
         assertTrue(JournalStore.isJournal(anchor));
-        assertFalse(JournalStore.isJournal(IkeConcept.KOMET_ASSISTANT.publicId()));
+        assertFalse(JournalStore.isJournal(KometConcept.KOMET_ASSISTANT.publicId()));
         assertEquals(0, DataInventory.unlisted(DocumentScopes.of(anchor).members()).stream().filter(scope -> scope.contains(nid)).count());
     }
 

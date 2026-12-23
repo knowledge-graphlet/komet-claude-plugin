@@ -44,7 +44,6 @@ import dev.ikm.tinkar.coordinate.Coordinates;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinateRecord;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.entity.StampEntity;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.anf.AnfValue;
 import network.ike.komet.claude.tools.GraphTools;
@@ -1294,7 +1293,7 @@ public final class DocumentGraphTools {
     /** The assistant's edit coordinate: its own author, the card's module and path. */
     static EditCoordinateRecord assistantCoordinate(StampedDocumentCard card) {
         EditCoordinateRecord base = card != null ? card.editCoordinateForTools() : Coordinates.Edit.Default();
-        return EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(), base.getDefaultModuleNid(), base.getDefaultPathNid());
+        return EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(), base.getDefaultModuleNid(), base.getDefaultPathNid());
     }
 
     private static void reopen(StampedDocumentCard card, PublicId anchor) {

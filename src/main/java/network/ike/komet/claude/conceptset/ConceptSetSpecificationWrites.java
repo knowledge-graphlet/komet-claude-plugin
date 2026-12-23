@@ -16,6 +16,8 @@
 package network.ike.komet.claude.conceptset;
 
 import dev.ikm.komet.actions.KometActionInput;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.logic.PremiseType;
@@ -35,8 +37,6 @@ import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.KernelPattern;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.document.LocalConcepts;
 import network.ike.komet.document.StampNames;
@@ -122,7 +122,7 @@ public final class ConceptSetSpecificationWrites {
      */
     public static Optional<SemanticEntityVersion> specificationOf(long concept, ViewCalculator view) {
         return EntityService.get()
-                .semanticsForComponentOfPattern(concept, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
+                .semanticsForComponentOfPattern(concept, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid())
                 .toList().stream()
                 .map(semantic -> head(semantic, view))
                 .flatMap(Optional::stream)
@@ -174,7 +174,7 @@ public final class ConceptSetSpecificationWrites {
      * @return true when the concept's stated definition gives Concept set as what it is a kind of
      */
     public static boolean isConceptSet(long concept, ViewCalculator view) {
-        if (!PrimitiveData.get().hasPublicId(IkeConcept.CONCEPT_SET.publicId())) {
+        if (!PrimitiveData.get().hasPublicId(KometConcept.CONCEPT_SET.publicId())) {
             // a knowledge base made before the starter set had Concept set
             return false;
         }
@@ -183,7 +183,7 @@ public final class ConceptSetSpecificationWrites {
             return false;
         }
         DiTreeEntity tree = stated.get();
-        long conceptSet = IkeConcept.CONCEPT_SET.nid();
+        long conceptSet = KometConcept.CONCEPT_SET.nid();
         for (EntityVertex set : conjuncts(tree, tree.root())) {
             long meaning = set.getMeaningNid();
             if (meaning != KernelConcept.NECESSARY_SET.nid() && meaning != KernelConcept.SUFFICIENT_SET.nid()) {
@@ -237,11 +237,11 @@ public final class ConceptSetSpecificationWrites {
      */
     public static Set<Long> sets(ViewCalculator view) {
         Set<Long> named = new LinkedHashSet<>();
-        if (!PrimitiveData.get().hasPublicId(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId())) {
+        if (!PrimitiveData.get().hasPublicId(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId())) {
             return named;
         }
         List<SemanticEntity<?>> specifications = new ArrayList<>();
-        EntityService.get().forEachSemanticOfPattern(IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), specifications::add);
+        EntityService.get().forEachSemanticOfPattern(KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid(), specifications::add);
         for (SemanticEntity<?> specification : specifications) {
             long concept = specification.referencedComponentNid();
             if (head(specification, view).filter(version -> version.state() == State.ACTIVE).isPresent()

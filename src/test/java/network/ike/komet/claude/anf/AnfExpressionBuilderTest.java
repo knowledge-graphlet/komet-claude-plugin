@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.anf;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -26,8 +28,6 @@ import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpression;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.LogicalExpressionBuilder;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
 import network.ike.komet.claude.anf.model.AnfIdentityTable;
@@ -71,7 +71,7 @@ class AnfExpressionBuilderTest {
     }
 
     private static AnfExpressionBuilder performance() {
-        return new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        return new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
     }
 
     // ── Construction ──────────────────────────────────────────────────────────
@@ -80,7 +80,7 @@ class AnfExpressionBuilderTest {
     void aPerformanceStatementIsBuiltAndReadBackThroughItsAdaptors() {
         AnfExpressionBuilder builder = performance();
         Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
         builder.participant(context, AnfSemantic.SUBJECT_OF_RECORD, concept("The patient"), concept("Patient role"));
         builder.measure(context, AnfSemantic.STATEMENT_TIME, new BigDecimal("1700000000"), new BigDecimal("1700000000"),
@@ -120,7 +120,7 @@ class AnfExpressionBuilderTest {
 
     @Test
     void aRequestCarriesItsRepetitionAndTriggersAndANarrativeItsText() {
-        AnfExpressionBuilder request = new AnfExpressionBuilder(IkeConcept.REQUEST_CIRCUMSTANCE);
+        AnfExpressionBuilder request = new AnfExpressionBuilder(KometConcept.REQUEST_CIRCUMSTANCE);
         Circumstance.Request circumstance = (Circumstance.Request) request.circumstance();
         Attribute.Repetition repetition = request.repetition(circumstance);
         request.measure(repetition, AnfSemantic.EVENT_FREQUENCY, new BigDecimal("2"), new BigDecimal("2"), true, true,
@@ -131,7 +131,7 @@ class AnfExpressionBuilderTest {
         assertEquals(new BigDecimal("2"), read.repetition().orElseThrow().eventFrequency().orElseThrow().lowerBound().orElseThrow());
         assertEquals(2, read.conditionalTriggers().size());
 
-        AnfExpressionBuilder narrative = new AnfExpressionBuilder(IkeConcept.NARRATIVE_CIRCUMSTANCE);
+        AnfExpressionBuilder narrative = new AnfExpressionBuilder(KometConcept.NARRATIVE_CIRCUMSTANCE);
         Circumstance.Narrative text = (Circumstance.Narrative) narrative.circumstance();
         narrative.narrativeText(text, "Patient reports feeling well.");
         assertEquals("Patient reports feeling well.", ((Circumstance.Narrative) narrative.build().root()
@@ -142,9 +142,9 @@ class AnfExpressionBuilderTest {
     void anAssociatedStatementIsRecordedInItsCanonicalDirection() {
         AnfExpressionBuilder builder = performance();
         EntityProxy.Semantic other = anotherStatement();
-        Attribute.AssociatedStatement association = builder.associatedStatement(other, IkeConcept.STATEMENT_FOLLOWS_IN_TIME);
+        Attribute.AssociatedStatement association = builder.associatedStatement(other, KometConcept.STATEMENT_FOLLOWS_IN_TIME);
         assertEquals(other.nid(), association.statement().orElseThrow().nid());
-        assertEquals(IkeConcept.STATEMENT_FOLLOWS_IN_TIME.nid(), association.associationType().orElseThrow().nid());
+        assertEquals(KometConcept.STATEMENT_FOLLOWS_IN_TIME.nid(), association.associationType().orElseThrow().nid());
         assertEquals(1, builder.build().root().associatedStatements().size());
     }
 
@@ -154,7 +154,7 @@ class AnfExpressionBuilderTest {
      */
     private static EntityProxy.Semantic anotherStatement() {
         UUID uuid = UUID.fromString("7d1b2c3e-4f5a-5b6c-8d7e-9f0a1b2c3d4e");
-        EntityService.get().nidForSemantic(IkePattern.ANF_STATEMENT_PATTERN.publicId(), PublicIds.of(uuid));
+        EntityService.get().nidForSemantic(KometPattern.ANF_STATEMENT_PATTERN.publicId(), PublicIds.of(uuid));
         return EntityProxy.Semantic.make("Another statement", uuid);
     }
 
@@ -175,14 +175,14 @@ class AnfExpressionBuilderTest {
         AnfRefusal same = assertThrows(AnfRefusal.class, builder::circumstance);
         assertTrue(same.getMessage().contains("exactly one circumstance"), same.getMessage());
         AnfRefusal other = assertThrows(AnfRefusal.class,
-                () -> builder.circumstance(IkeConcept.REQUEST_CIRCUMSTANCE));
+                () -> builder.circumstance(KometConcept.REQUEST_CIRCUMSTANCE));
         assertTrue(other.getMessage().contains("exactly one circumstance"), other.getMessage());
     }
 
     @Test
     void aCircumstanceOfAnotherKindThanTheStatementIsRefused() {
         AnfRefusal refusal = assertThrows(AnfRefusal.class,
-                () -> performance().circumstance(IkeConcept.NARRATIVE_CIRCUMSTANCE));
+                () -> performance().circumstance(KometConcept.NARRATIVE_CIRCUMSTANCE));
         assertTrue(refusal.getMessage().contains("statement's kind"), refusal.getMessage());
     }
 
@@ -190,14 +190,14 @@ class AnfExpressionBuilderTest {
     void changingTheKindChangesTheStatementTypeWithIt() {
         AnfExpressionBuilder builder = performance();
         Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.circumstance();
 
-        builder.changeKind(IkeConcept.REQUEST_CIRCUMSTANCE);
+        builder.changeKind(KometConcept.REQUEST_CIRCUMSTANCE);
 
         Root root = builder.expression().root();
         assertEquals(AnfSemantic.REQUEST, root.kindSemantic());
-        assertEquals(IkeConcept.REQUEST_CIRCUMSTANCE.nid(),
+        assertEquals(KometConcept.REQUEST_CIRCUMSTANCE.nid(),
                 root.context().orElseThrow().statementType().orElseThrow().concept().orElseThrow().nid(),
                 "the type restates the kind, so it follows it");
         assertTrue(root.circumstance().orElseThrow() instanceof Circumstance.Request);
@@ -210,7 +210,7 @@ class AnfExpressionBuilderTest {
         AnfExpressionBuilder builder = performance();
         Context context = builder.context();
         AnfRefusal refusal = assertThrows(AnfRefusal.class,
-                () -> builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.REQUEST_CIRCUMSTANCE));
+                () -> builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.REQUEST_CIRCUMSTANCE));
         assertTrue(refusal.getMessage().contains("statement's kind"), refusal.getMessage());
         AnfRefusal notAKind = assertThrows(AnfRefusal.class,
                 () -> builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, concept("Not a kind")));
@@ -240,7 +240,7 @@ class AnfExpressionBuilderTest {
                     parent.admits(AnfSemantic.PLACE_OF_SERVICE), parent.name());
         }
         for (dev.ikm.tinkar.terms.ConceptFacade kind : List.<dev.ikm.tinkar.terms.ConceptFacade>of(
-                IkeConcept.PERFORMANCE_CIRCUMSTANCE, IkeConcept.REQUEST_CIRCUMSTANCE, IkeConcept.NARRATIVE_CIRCUMSTANCE)) {
+                KometConcept.PERFORMANCE_CIRCUMSTANCE, KometConcept.REQUEST_CIRCUMSTANCE, KometConcept.NARRATIVE_CIRCUMSTANCE)) {
             AnfExpressionBuilder builder = new AnfExpressionBuilder(kind);
             Circumstance circumstance = builder.circumstance();
             builder.conceptReference(circumstance, AnfSemantic.PLACE_OF_SERVICE, concept("Clinic"));
@@ -256,7 +256,7 @@ class AnfExpressionBuilderTest {
         assertTrue(inTheContext.getMessage().contains("does not sit under"), inTheContext.getMessage());
         assertTrue(inTheContext.getMessage().contains("ANF place of service"),
                 "a message names the attribute as Komet names it: " + inTheContext.getMessage());
-        assertEquals(IkeConcept.ANF_LOCATION.nid(), AnfSemantic.PLACE_OF_SERVICE.nid,
+        assertEquals(KometConcept.ANF_LOCATION.nid(), AnfSemantic.PLACE_OF_SERVICE.nid,
                 "the meaning is the concept a request's location had, so a stored statement reads unchanged");
     }
 
@@ -267,7 +267,7 @@ class AnfExpressionBuilderTest {
             assertEquals(AnfSemantic.Cardinality.ONE, AnfSemantic.REQUEST.admits(site), site.name());
             assertEquals(AnfSemantic.Cardinality.NONE, AnfSemantic.NARRATIVE.admits(site), site.name());
         }
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.REQUEST_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.REQUEST_CIRCUMSTANCE);
         Circumstance.Request request = (Circumstance.Request) builder.circumstance();
         builder.conceptReference(request, AnfSemantic.BODY_SITE, concept("Brachial artery"));
         builder.conceptReference(request, AnfSemantic.LATERALITY, concept("Left"));
@@ -276,7 +276,7 @@ class AnfExpressionBuilderTest {
         AnfRefusal second = assertThrows(AnfRefusal.class,
                 () -> builder.conceptReference(request, AnfSemantic.BODY_SITE, concept("Radial artery")));
         assertTrue(second.getMessage().contains("at most one"), second.getMessage());
-        AnfExpressionBuilder told = new AnfExpressionBuilder(IkeConcept.NARRATIVE_CIRCUMSTANCE);
+        AnfExpressionBuilder told = new AnfExpressionBuilder(KometConcept.NARRATIVE_CIRCUMSTANCE);
         AnfRefusal narrative = assertThrows(AnfRefusal.class,
                 () -> told.conceptReference(told.circumstance(), AnfSemantic.BODY_SITE, concept("Arm")));
         assertTrue(narrative.getMessage().contains("does not sit under"), narrative.getMessage());
@@ -330,7 +330,7 @@ class AnfExpressionBuilderTest {
 
     @Test
     void aBlankNarrativeTextIsRefused() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.NARRATIVE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.NARRATIVE_CIRCUMSTANCE);
         Circumstance.Narrative narrative = (Circumstance.Narrative) builder.circumstance();
         AnfRefusal refusal = assertThrows(AnfRefusal.class, () -> builder.narrativeText(narrative, "   "));
         assertTrue(refusal.getMessage().contains("not blank"), refusal.getMessage());
@@ -340,11 +340,11 @@ class AnfExpressionBuilderTest {
     void anExpandedPrerequisitesStatementNamesItsFocusStatementAsAPrecondition() {
         AnfExpressionBuilder builder = performance();
         EntityProxy.Semantic focus = anotherStatement();
-        Attribute.AssociatedStatement association = builder.associatedStatement(focus, IkeConcept.PRECONDITION_ASSOCIATION);
+        Attribute.AssociatedStatement association = builder.associatedStatement(focus, KometConcept.PRECONDITION_ASSOCIATION);
         assertEquals(focus.nid(), association.statement().orElseThrow().nid());
-        assertEquals(IkeConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
+        assertEquals(KometConcept.PRECONDITION_ASSOCIATION.nid(), association.associationType().orElseThrow().nid());
         assertEquals(1, builder.build().root().associatedStatements().size());
-        assertThrows(AnfRefusal.class, () -> builder.associatedStatement(focus, IkeConcept.FOCUSED_EXPANSION),
+        assertThrows(AnfRefusal.class, () -> builder.associatedStatement(focus, KometConcept.FOCUSED_EXPANSION),
                 "a concept of the Complex Concept model that is no association is refused");
     }
 
@@ -362,7 +362,7 @@ class AnfExpressionBuilderTest {
         assertEquals(1, new AnfExpressionBuilder(builder.asDiTree()).build().root().associatedStatements().size());
         // the direction of a statement association still applies, and a relation is named
         AnfRefusal inverse = assertThrows(AnfRefusal.class,
-                () -> builder.relatedStatement(cause, IkeConcept.STATEMENT_PRECEDES_IN_TIME));
+                () -> builder.relatedStatement(cause, KometConcept.STATEMENT_PRECEDES_IN_TIME));
         assertTrue(inverse.getMessage().contains("canonical direction"), inverse.getMessage());
         assertThrows(AnfRefusal.class, () -> builder.relatedStatement(cause, null));
         // and the gesture a person makes still offers only the statement associations
@@ -374,12 +374,12 @@ class AnfExpressionBuilderTest {
         AnfExpressionBuilder builder = performance();
         EntityProxy.Semantic other = anotherStatement();
         AnfRefusal precedes = assertThrows(AnfRefusal.class,
-                () -> builder.associatedStatement(other, IkeConcept.STATEMENT_PRECEDES_IN_TIME));
+                () -> builder.associatedStatement(other, KometConcept.STATEMENT_PRECEDES_IN_TIME));
         assertTrue(precedes.getMessage().contains("canonical direction"), precedes.getMessage());
-        assertTrue(precedes.getMessage().contains(IkeConcept.STATEMENT_FOLLOWS_IN_TIME.description()), precedes.getMessage());
+        assertTrue(precedes.getMessage().contains(KometConcept.STATEMENT_FOLLOWS_IN_TIME.description()), precedes.getMessage());
         AnfRefusal composedOf = assertThrows(AnfRefusal.class,
-                () -> builder.associatedStatement(other, IkeConcept.STATEMENT_COMPOSED_OF));
-        assertTrue(composedOf.getMessage().contains(IkeConcept.STATEMENT_COMPOSES.description()), composedOf.getMessage());
+                () -> builder.associatedStatement(other, KometConcept.STATEMENT_COMPOSED_OF));
+        assertTrue(composedOf.getMessage().contains(KometConcept.STATEMENT_COMPOSES.description()), composedOf.getMessage());
         AnfRefusal notAnAssociation = assertThrows(AnfRefusal.class,
                 () -> builder.associatedStatement(other, concept("Not an association")));
         assertTrue(notAnAssociation.getMessage().contains("Not a statement association"), notAnAssociation.getMessage());
@@ -463,7 +463,7 @@ class AnfExpressionBuilderTest {
 
     @Test
     void removingAVertexRemovesWhatIsBeneathIt() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.REQUEST_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.REQUEST_CIRCUMSTANCE);
         Circumstance.Request request = (Circumstance.Request) builder.circumstance();
         Attribute.Repetition repetition = builder.repetition(request);
         builder.measure(repetition, AnfSemantic.PERIOD_DURATION, BigDecimal.ONE, BigDecimal.ONE, true, true, null,
@@ -503,7 +503,7 @@ class AnfExpressionBuilderTest {
     private static DiTreeEntity wellFormedPerformance() {
         AnfExpressionBuilder builder = performance();
         Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
         Circumstance circumstance = builder.circumstance();
         builder.measure(circumstance, AnfSemantic.RESULT, new BigDecimal("120"), new BigDecimal("120"), true, true,
@@ -525,7 +525,7 @@ class AnfExpressionBuilderTest {
     @Test
     void aTreeTheBuilderBuiltBreaksNoRule() {
         assertEquals(List.of(), AnfExpressionBuilder.wellFormedness(wellFormedPerformance()));
-        AnfExpressionBuilder request = new AnfExpressionBuilder(IkeConcept.REQUEST_CIRCUMSTANCE);
+        AnfExpressionBuilder request = new AnfExpressionBuilder(KometConcept.REQUEST_CIRCUMSTANCE);
         request.context();
         request.repetition((Circumstance.Request) request.circumstance());
         assertEquals(List.of(), AnfExpressionBuilder.wellFormedness(request.asDiTree()),
@@ -564,8 +564,8 @@ class AnfExpressionBuilderTest {
         measure.putUncommittedProperty(KernelConcept.INTERVAL_LOWER_BOUND.nid(), new BigDecimal("130"));
         measure.commitProperties();
         EntityVertex rootVertex = raw.vertex(root.vertexIndex());
-        rootVertex.putUncommittedProperty(IkeConcept.ANF_STATEMENT_KIND.nid(),
-                EntityProxy.Concept.make(IkeConcept.REQUEST_CIRCUMSTANCE));
+        rootVertex.putUncommittedProperty(KometConcept.ANF_STATEMENT_KIND.nid(),
+                EntityProxy.Concept.make(KometConcept.REQUEST_CIRCUMSTANCE));
         rootVertex.commitProperties();
         List<String> broken = AnfExpressionBuilder.wellFormedness(raw.build());
         assertBreaks(broken, "lower bound is at most its upper");
@@ -584,7 +584,7 @@ class AnfExpressionBuilderTest {
         assertEquals(IdentityRule.Successors.NONE, AnfIdentityTable.rule(AnfSemantic.RESULT).successors());
         assertTrue(AnfIdentityTable.rule(AnfSemantic.RESULT).identifying().isEmpty(),
                 "a singular attribute is identified by its meaning alone, so a change is an update");
-        assertEquals(IkeConcept.ANF_LOGICAL_EXPRESSION.nid(),
+        assertEquals(KometConcept.ANF_LOGICAL_EXPRESSION.nid(),
                 AnfIdentityTable.rule(AnfSemantic.PURPOSE).identifying().getOnly().nid());
 
         AnfExpressionBuilder builder = performance();

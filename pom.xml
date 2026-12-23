@@ -250,14 +250,13 @@
             <artifactId>stamp-adoc-core</artifactId>
             <version>${stamp-adoc-core.version}</version>
         </dependency>
-        <!-- The IKE starter set's generated bindings (IkeConcept, IkePattern): the document,
-             journal and annotation vocabulary the plugin writes, by the set's own identities
-             rather than hand-authored copies of them. A named module; komet-desktop stages
-             it into plugins/ beside this jar. -->
+        <!-- Komet's bindings of the IKE starter set's terms (KometConcept, KometPattern): the
+             document, journal and annotation vocabulary the plugin writes, by the set's own
+             identities. Generated from the set and committed in komet-terms, which is in the
+             Komet runtime already. Version managed by komet-bom. -->
         <dependency>
-            <groupId>network.ike.foundation</groupId>
-            <artifactId>ike-bindings</artifactId>
-            <version>${ike-starter-set.version}</version>
+            <groupId>dev.ikm.komet</groupId>
+            <artifactId>komet-terms</artifactId>
         </dependency>
         <!-- The stamped document, its block surface and the structured block kinds the assistant's
              profiles provide; Komet stages it into plugins/ beside this jar. -->

@@ -18,6 +18,8 @@ package network.ike.komet.claude.rules;
 import dev.ikm.komet.framework.rulebase.ListedRuleSet;
 import dev.ikm.komet.framework.rulebase.RuleService;
 import dev.ikm.komet.framework.rulebase.RuleSource;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.LongIdCollection;
 import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.common.id.PublicId;
@@ -43,8 +45,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.document.ComponentText;
 import network.ike.komet.document.LocalConcepts;
@@ -156,12 +156,12 @@ public final class StoredRules {
      * @return whether the knowledge base has the concepts and the pattern rule sets are kept with
      */
     public static boolean modelPresent(ViewCalculator view) {
-        return has(IkePattern.RULE_SOURCE_PATTERN.publicId(), view)
-                && has(IkeConcept.KOMET_RULE_SET.publicId(), view)
-                && has(IkeConcept.KOMET_RULE.publicId(), view)
-                && has(IkeConcept.RULE_SET_TEXT.publicId(), view)
-                && has(IkeConcept.DECLARED_RULES.publicId(), view)
-                && has(IkeConcept.RULES_API_VERSION.publicId(), view);
+        return has(KometPattern.RULE_SOURCE_PATTERN.publicId(), view)
+                && has(KometConcept.KOMET_RULE_SET.publicId(), view)
+                && has(KometConcept.KOMET_RULE.publicId(), view)
+                && has(KometConcept.RULE_SET_TEXT.publicId(), view)
+                && has(KometConcept.DECLARED_RULES.publicId(), view)
+                && has(KometConcept.RULES_API_VERSION.publicId(), view);
     }
 
     /**
@@ -171,7 +171,7 @@ public final class StoredRules {
      * @return whether the open knowledge base has the pattern
      */
     public static boolean patternPresent() {
-        return PrimitiveData.get().hasPublicId(IkePattern.RULE_SOURCE_PATTERN.publicId());
+        return PrimitiveData.get().hasPublicId(KometPattern.RULE_SOURCE_PATTERN.publicId());
     }
 
     /**
@@ -198,9 +198,9 @@ public final class StoredRules {
         if (!modelPresent(view)) {
             return found;
         }
-        int textField = fieldOf(IkeConcept.RULE_SET_TEXT, view);
+        int textField = fieldOf(KometConcept.RULE_SET_TEXT, view);
         Set<Long> seen = new LinkedHashSet<>();
-        EntityService.get().forEachSemanticOfPattern(IkePattern.RULE_SOURCE_PATTERN.nid(), semantic -> {
+        EntityService.get().forEachSemanticOfPattern(KometPattern.RULE_SOURCE_PATTERN.nid(), semantic -> {
             Optional<SemanticEntityVersion> inUse = versionInUse(semantic.nid(), view);
             long ruleSet = semantic.referencedComponentNid();
             if (inUse.isPresent() && SemanticVersions.visible(ruleSet, view)
@@ -269,7 +269,7 @@ public final class StoredRules {
         if (!modelPresent(view) || !has(PublicIds.of(id), view)) {
             return Optional.empty();
         }
-        int textField = fieldOf(IkeConcept.RULE_SET_TEXT, view);
+        int textField = fieldOf(KometConcept.RULE_SET_TEXT, view);
         return textOf(PrimitiveData.nid(PublicIds.of(id)), view)
                 .flatMap(text -> versionInUse(text.nid(), view))
                 .map(version -> version.fieldValues().get(textField))
@@ -293,14 +293,14 @@ public final class StoredRules {
         }
         PublicId ruleSet = PublicIds.of(source.id());
         boolean lacking = !has(ruleSet, view);
-        if (!lacking && !isKindOf(PrimitiveData.nid(ruleSet), IkeConcept.KOMET_RULE_SET, view)) {
+        if (!lacking && !isKindOf(PrimitiveData.nid(ruleSet), KometConcept.KOMET_RULE_SET, view)) {
             return Outcome.refusedBecause("“" + source.name() + "” is already the name of a concept that is"
                     + " not a rule set. Give this rule set a name of its own.");
         }
         Map<String, PublicId> rules = new LinkedHashMap<>();
         for (String ruleName : ruleNames) {
             PublicId rule = LocalConcepts.identity(ruleName, view);
-            if (has(rule, view) && !isKindOf(PrimitiveData.nid(rule), IkeConcept.KOMET_RULE, view)) {
+            if (has(rule, view) && !isKindOf(PrimitiveData.nid(rule), KometConcept.KOMET_RULE, view)) {
                 return Outcome.refusedBecause("The rule “" + ruleName + "” has the name of a concept that is"
                         + " not a rule. Give the rule a name of its own in its @Rule annotation.");
             }
@@ -337,19 +337,19 @@ public final class StoredRules {
         ConceptFacade ruleSetConcept = EntityProxy.Concept.make(source.name(), ruleSet);
         try {
             if (lacking) {
-                writer.concept(ruleSet, source.name(), List.of(), BlockConcepts.primitiveBelow(IkeConcept.KOMET_RULE_SET));
+                writer.concept(ruleSet, source.name(), List.of(), BlockConcepts.primitiveBelow(KometConcept.KOMET_RULE_SET));
             }
             rules.forEach((ruleName, rule) -> {
                 if (!has(rule, view)) {
-                    writer.concept(rule, ruleName, List.of(), BlockConcepts.primitiveBelow(IkeConcept.KOMET_RULE));
+                    writer.concept(rule, ruleName, List.of(), BlockConcepts.primitiveBelow(KometConcept.KOMET_RULE));
                 }
             });
             long[] declared = rules.values().stream().mapToLong(PrimitiveData::nid).toArray();
             PatternEntityVersion pattern = patternVersion(view);
-            writer.semantic(textId, IkePattern.RULE_SOURCE_PATTERN, ruleSetConcept, fields -> {
-                fields.get(index(pattern, IkeConcept.RULE_SET_TEXT)).setObjectValue(source.java());
-                fields.get(index(pattern, IkeConcept.DECLARED_RULES)).setObjectValue(LongIds.set.of(declared));
-                fields.get(index(pattern, IkeConcept.RULES_API_VERSION)).setObjectValue(RuleService.RULES_API_VERSION);
+            writer.semantic(textId, KometPattern.RULE_SOURCE_PATTERN, ruleSetConcept, fields -> {
+                fields.get(index(pattern, KometConcept.RULE_SET_TEXT)).setObjectValue(source.java());
+                fields.get(index(pattern, KometConcept.DECLARED_RULES)).setObjectValue(LongIds.set.of(declared));
+                fields.get(index(pattern, KometConcept.RULES_API_VERSION)).setObjectValue(RuleService.RULES_API_VERSION);
             });
             return Outcome.of(Result.WRITTEN);
         } catch (RuntimeException e) {
@@ -432,7 +432,7 @@ public final class StoredRules {
                             : Outcome.of(Result.TEXT_TAKEN_BACK);
                 }
             }
-            writer.retire(text.get().publicId(), IkePattern.RULE_SOURCE_PATTERN, EntityProxy.make(ruleSetNid));
+            writer.retire(text.get().publicId(), KometPattern.RULE_SOURCE_PATTERN, EntityProxy.make(ruleSetNid));
             return Outcome.of(Result.WRITTEN);
         } catch (RuntimeException e) {
             return Outcome.refusedBecause("The knowledge base did not take it: " + e.getMessage());
@@ -473,7 +473,7 @@ public final class StoredRules {
             boolean itsOwn = switch (EntityHandle.get(nid).orNull()) {
                 case StampEntity<?> _ -> true;
                 case ConceptEntity<?> other -> !published(other)
-                        && (nid == ruleSet || isKindOf(nid, IkeConcept.KOMET_RULE, view));
+                        && (nid == ruleSet || isKindOf(nid, KometConcept.KOMET_RULE, view));
                 case SemanticEntity<?> semantic -> !published(semantic)
                         && components.contains(semantic.referencedComponentNid());
                 case null, default -> false;
@@ -500,7 +500,7 @@ public final class StoredRules {
     /** The semantic of the rule source pattern on a rule set, in use or not. */
     private static Optional<SemanticEntity<SemanticEntityVersion>> textOf(long ruleSet, ViewCalculator view) {
         List<SemanticEntity<SemanticEntityVersion>> found = new ArrayList<>();
-        EntityService.get().forEachSemanticForComponentOfPattern(ruleSet, IkePattern.RULE_SOURCE_PATTERN.nid(), semantic -> {
+        EntityService.get().forEachSemanticForComponentOfPattern(ruleSet, KometPattern.RULE_SOURCE_PATTERN.nid(), semantic -> {
             if (SemanticVersions.visible(semantic.nid(), view)) {
                 found.add(semantic);
             }
@@ -536,18 +536,18 @@ public final class StoredRules {
         PatternEntityVersion pattern = patternVersion(view);
         List<Object> values = inUse.get().fieldValues().castToList();
         Set<Long> declared = new LinkedHashSet<>();
-        if (values.get(index(pattern, IkeConcept.DECLARED_RULES)) instanceof LongIdCollection kept) {
+        if (values.get(index(pattern, KometConcept.DECLARED_RULES)) instanceof LongIdCollection kept) {
             kept.forEach(declared::add);
         }
         Set<Long> wanted = new LinkedHashSet<>();
         rules.forEach(rule -> wanted.add(PrimitiveData.nid(rule)));
-        return java.equals(values.get(index(pattern, IkeConcept.RULE_SET_TEXT)))
-                && RuleService.RULES_API_VERSION.equals(values.get(index(pattern, IkeConcept.RULES_API_VERSION)))
+        return java.equals(values.get(index(pattern, KometConcept.RULE_SET_TEXT)))
+                && RuleService.RULES_API_VERSION.equals(values.get(index(pattern, KometConcept.RULES_API_VERSION)))
                 && declared.equals(wanted);
     }
 
     private static PatternEntityVersion patternVersion(ViewCalculator view) {
-        return view.latestPatternEntityVersion(IkePattern.RULE_SOURCE_PATTERN.nid()).orElseThrow(() ->
+        return view.latestPatternEntityVersion(KometPattern.RULE_SOURCE_PATTERN.nid()).orElseThrow(() ->
                 new IllegalStateException("The rule source pattern has no version on this view."));
     }
 

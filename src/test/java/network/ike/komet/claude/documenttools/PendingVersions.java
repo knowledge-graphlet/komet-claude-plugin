@@ -15,11 +15,11 @@
  */
 package network.ike.komet.claude.documenttools;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.EntityService;
 import dev.ikm.tinkar.entity.SemanticEntity;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.document.VertexReader;
 
 /**
@@ -36,7 +36,7 @@ final class PendingVersions {
     static int perElement(PublicId anchor) {
         long anchorNid = EntityService.get().nidForPublicId(anchor);
         if (!VertexReader.isVertexDocument(anchor)) {
-            long manifest = EntityService.get().semanticsForComponentOfPattern(anchorNid, IkePattern.JOURNAL_MANIFEST_PATTERN.nid())
+            long manifest = EntityService.get().semanticsForComponentOfPattern(anchorNid, KometPattern.JOURNAL_MANIFEST_PATTERN.nid())
                     .findFirst().orElseThrow().nid();
             return uncommitted(manifest);
         }

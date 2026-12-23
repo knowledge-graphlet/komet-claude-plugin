@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.conceptset.editor;
 
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.coordinate.language.LanguageCoordinateRecord;
 import dev.ikm.tinkar.coordinate.view.ViewCoordinateRecord;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculator;
 import dev.ikm.tinkar.coordinate.view.calculator.ViewCalculatorWithCache;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.evaluation.ViewNames;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.MutableList;
@@ -66,7 +66,7 @@ public enum OperatorNames {
         if (this == VIEW) {
             return view;
         }
-        long eclDialect = IkePattern.ECL_DIALECT_PATTERN.nid();
+        long eclDialect = KometPattern.ECL_DIALECT_PATTERN.nid();
         ViewCoordinateRecord record = view.viewCoordinateRecord();
         MutableList<LanguageCoordinateRecord> languages = Lists.mutable.empty();
         for (LanguageCoordinateRecord language : record.languageCoordinateList()) {

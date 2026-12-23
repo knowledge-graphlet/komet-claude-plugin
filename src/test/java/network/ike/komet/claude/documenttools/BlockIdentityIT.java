@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.documenttools;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -29,8 +31,6 @@ import dev.ikm.tinkar.entity.SemanticRecord;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import dev.ikm.tinkar.terms.KernelPattern;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.document.LocalConcepts;
 import network.ike.komet.claude.complexconcept.ComplexConceptWrites;
@@ -152,9 +152,9 @@ class BlockIdentityIT {
 
     @Test
     void aConceptTheStoreHoldsUnderThatNameIsThatConcept() {
-        String held = view.getFullyQualifiedDescriptionTextWithFallbackOrNid(IkeConcept.PERFORMANCE_CIRCUMSTANCE.nid());
+        String held = view.getFullyQualifiedDescriptionTextWithFallbackOrNid(KometConcept.PERFORMANCE_CIRCUMSTANCE.nid());
         PublicId found = LocalConcepts.identity(held.toUpperCase(java.util.Locale.ROOT), view);
-        assertEquals(IkeConcept.PERFORMANCE_CIRCUMSTANCE.nid(), PrimitiveData.nid(found), "the name finds the starter set's own concept");
+        assertEquals(KometConcept.PERFORMANCE_CIRCUMSTANCE.nid(), PrimitiveData.nid(found), "the name finds the starter set's own concept");
         assertFalse(PrimitiveData.get().hasPublicId(concept(held)) && !found.equals(concept(held)) && EntityHandle.get(PrimitiveData.nid(concept(held))).orNull() != null,
                 "nothing new is minted for it");
     }
@@ -194,7 +194,7 @@ class BlockIdentityIT {
         ComplexConceptWrites.Written proposed = ComplexConceptWrites.write(spec, view, edit, LocalConcepts.Context.ALONE);
         assertTrue(proposed.wrote(), proposed.message());
         long specification = EntityService.get().semanticsForComponentOfPattern(PrimitiveData.nid(proposed.concept().orElseThrow()),
-                IkePattern.COMPLEX_CONCEPT_PATTERN.nid()).toList().getFirst().nid();
+                KometPattern.COMPLEX_CONCEPT_PATTERN.nid()).toList().getFirst().nid();
         commit(PrimitiveData.publicId(specification));
         assertTrue(ComplexConceptWrites.write(spec, view, edit, LocalConcepts.Context.ALONE).message().contains("already in the knowledge base"));
         String different = ComplexConceptWrites.write(SPEC.formatted("Which of two specifications?", "0"), view, edit, LocalConcepts.Context.ALONE).message();

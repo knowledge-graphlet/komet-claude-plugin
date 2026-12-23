@@ -21,6 +21,8 @@ import dev.ikm.komet.framework.rulebase.RuleSource;
 import dev.ikm.komet.preferences.KometPreferences;
 import dev.ikm.komet.preferences.KometPreferencesImpl;
 import dev.ikm.komet.rules.evrete.EvreteRulesService;
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.LongIdCollection;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -38,8 +40,6 @@ import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.entity.transaction.Transaction;
 import javafx.application.Platform;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.rules.StoredRules.Result;
 import network.ike.komet.document.LocalConcepts;
@@ -121,13 +121,13 @@ class StoredRulesIT {
         assertTrue(StoredRules.modelPresent(view));
         assertTrue(stored.modelPresent());
 
-        PatternEntityVersion pattern = view.latestPatternEntityVersion(IkePattern.RULE_SOURCE_PATTERN.nid()).get();
+        PatternEntityVersion pattern = view.latestPatternEntityVersion(KometPattern.RULE_SOURCE_PATTERN.nid()).get();
         assertEquals(3, pattern.fieldDefinitions().size());
-        assertEquals(IkeConcept.RULE_SOURCE.nid(), pattern.semanticMeaningNid());
-        assertEquals(IkeConcept.RULE_EXECUTION.nid(), pattern.semanticPurposeNid());
-        assertTrue(pattern.indexForMeaning(IkeConcept.RULE_SET_TEXT.nid()) >= 0);
-        assertTrue(pattern.indexForMeaning(IkeConcept.DECLARED_RULES.nid()) >= 0);
-        assertTrue(pattern.indexForMeaning(IkeConcept.RULES_API_VERSION.nid()) >= 0);
+        assertEquals(KometConcept.RULE_SOURCE.nid(), pattern.semanticMeaningNid());
+        assertEquals(KometConcept.RULE_EXECUTION.nid(), pattern.semanticPurposeNid());
+        assertTrue(pattern.indexForMeaning(KometConcept.RULE_SET_TEXT.nid()) >= 0);
+        assertTrue(pattern.indexForMeaning(KometConcept.DECLARED_RULES.nid()) >= 0);
+        assertTrue(pattern.indexForMeaning(KometConcept.RULES_API_VERSION.nid()) >= 0);
         assertEquals(List.of(), StoredRules.read(Calculators.View.Default()).stream()
                 .filter(source -> source.name().startsWith("No such")).toList(), "reading an untouched store gives no error");
     }
@@ -153,11 +153,11 @@ class StoredRulesIT {
 
         SemanticEntity<SemanticEntityVersion> text = textOf(ruleSet);
         SemanticEntityVersion version = view.<SemanticEntityVersion>latest(text.nid()).get();
-        PatternEntityVersion pattern = view.latestPatternEntityVersion(IkePattern.RULE_SOURCE_PATTERN.nid()).get();
-        assertEquals(java, version.fieldValues().get(pattern.indexForMeaning(IkeConcept.RULE_SET_TEXT.nid())));
+        PatternEntityVersion pattern = view.latestPatternEntityVersion(KometPattern.RULE_SOURCE_PATTERN.nid()).get();
+        assertEquals(java, version.fieldValues().get(pattern.indexForMeaning(KometConcept.RULE_SET_TEXT.nid())));
         assertEquals(Set.of(rule), declared(version, pattern), "the text declares its one rule");
         assertEquals(RuleService.RULES_API_VERSION,
-                version.fieldValues().get(pattern.indexForMeaning(IkeConcept.RULES_API_VERSION.nid())));
+                version.fieldValues().get(pattern.indexForMeaning(KometConcept.RULES_API_VERSION.nid())));
         assertTrue(version.active() && version.uncommitted(), "the text is in use and unpublished");
 
         Transaction change = Transaction.forVersion(version).orElseThrow();
@@ -311,14 +311,14 @@ class StoredRulesIT {
     void aNameThatBelongsToAConceptThatIsNotARuleSetOrNotARuleIsRefused() {
         String ruleName = "Rule of a rule set with a taken name";
         String java = sourceNamed(ruleName);
-        UUID notARuleSet = IkeConcept.KOMET_RULE.publicId().asUuidArray()[0];
+        UUID notARuleSet = KometConcept.KOMET_RULE.publicId().asUuidArray()[0];
 
         StoredRules.Outcome asRuleSet = stored.keep(new RuleSource(notARuleSet, "Komet rule", java), List.of(ruleName));
 
         assertTrue(asRuleSet.refused());
         assertEquals("“Komet rule” is already the name of a concept that is not a rule set. Give this rule set a"
                 + " name of its own.", asRuleSet.why());
-        assertEquals(0, countTextsOn(IkeConcept.KOMET_RULE.nid()), "nothing was written on that concept");
+        assertEquals(0, countTextsOn(KometConcept.KOMET_RULE.nid()), "nothing was written on that concept");
 
         String ruleSetName = "Kept rules, whose name a rule then takes";
         UUID ruleSet = stored.identity(ruleSetName);
@@ -417,14 +417,14 @@ class StoredRulesIT {
 
     private SemanticEntity<SemanticEntityVersion> textOf(long ruleSet) {
         List<SemanticEntity<SemanticEntityVersion>> texts = new ArrayList<>();
-        EntityService.get().forEachSemanticForComponentOfPattern(ruleSet, IkePattern.RULE_SOURCE_PATTERN.nid(), texts::add);
+        EntityService.get().forEachSemanticForComponentOfPattern(ruleSet, KometPattern.RULE_SOURCE_PATTERN.nid(), texts::add);
         assertEquals(1, texts.size(), "a rule set has one text semantic");
         return texts.getFirst();
     }
 
     private int countTextsOn(long concept) {
         List<SemanticEntity<SemanticEntityVersion>> texts = new ArrayList<>();
-        EntityService.get().forEachSemanticForComponentOfPattern(concept, IkePattern.RULE_SOURCE_PATTERN.nid(), texts::add);
+        EntityService.get().forEachSemanticForComponentOfPattern(concept, KometPattern.RULE_SOURCE_PATTERN.nid(), texts::add);
         return texts.size();
     }
 
@@ -438,7 +438,7 @@ class StoredRulesIT {
 
     private static Set<Long> declared(SemanticEntityVersion version, PatternEntityVersion pattern) {
         Set<Long> declared = new LinkedHashSet<>();
-        ((LongIdCollection) version.fieldValues().get(pattern.indexForMeaning(IkeConcept.DECLARED_RULES.nid())))
+        ((LongIdCollection) version.fieldValues().get(pattern.indexForMeaning(KometConcept.DECLARED_RULES.nid())))
                 .forEach(declared::add);
         return declared;
     }

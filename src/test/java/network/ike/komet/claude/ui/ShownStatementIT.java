@@ -21,6 +21,7 @@ import dev.ikm.komet.kview.events.MakeConceptWindowEvent;
 import dev.ikm.komet.kview.events.ShowNavigationalPanelEvent;
 import dev.ikm.komet.kview.mvvm.viewmodel.ViewModelKey;
 import dev.ikm.komet.markdown.richtext.BlockPiece;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
@@ -53,7 +54,6 @@ import javafx.scene.robot.Robot;
 import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.editor.AnfStatementControl;
 import org.junit.jupiter.api.AfterAll;
@@ -106,9 +106,9 @@ class ShownStatementIT {
 
     private static final File PB_STARTER_DATA = new File("target/data/ike-starter-set-reasoned-pb.zip");
     private static final double BASE = 13;
-    private static final ConceptFacade TOPIC = IkeConcept.STATEMENT_SUPPORTS;
-    private static final ConceptFacade SUBJECT = IkeConcept.STATEMENT_AMENDS;
-    private static final ConceptFacade UNIT = IkeConcept.ANF_MEASURE_RESOLUTION;
+    private static final ConceptFacade TOPIC = KometConcept.STATEMENT_SUPPORTS;
+    private static final ConceptFacade SUBJECT = KometConcept.STATEMENT_AMENDS;
+    private static final ConceptFacade UNIT = KometConcept.ANF_MEASURE_RESOLUTION;
     private static final String INFO = "anf type=performance id=shown-answer";
 
     private ViewCalculator view;

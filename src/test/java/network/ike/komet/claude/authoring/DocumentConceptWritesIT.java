@@ -126,7 +126,7 @@ class DocumentConceptWritesIT {
         assertTrue(SemanticVersions.exists(concept, view), "the view sees it, not yet published");
         assertEquals(sentence, names(concept).getFirst(), "the sentence is its fully qualified name");
         var latest = view.latest(PrimitiveData.nid(concept)).get();
-        assertEquals(network.ike.foundation.ike.bindings.IkeConcept.COMPLEX_CONCEPTS_MODULE.nid(), latest.stamp().moduleNid(),
+        assertEquals(dev.ikm.komet.terms.KometConcept.COMPLEX_CONCEPTS_MODULE.nid(), latest.stamp().moduleNid(),
                 "written where complex concepts are written");
         assertEquals(Long.MAX_VALUE, latest.stamp().time(), "uncommitted: the person publishes it or discards it");
     }

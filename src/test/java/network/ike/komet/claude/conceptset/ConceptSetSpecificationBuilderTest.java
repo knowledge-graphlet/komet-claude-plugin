@@ -15,6 +15,7 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -24,7 +25,6 @@ import dev.ikm.tinkar.entity.graph.VertexIdentityWrite;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeGroup;
@@ -178,9 +178,9 @@ class ConceptSetSpecificationBuilderTest {
         Hierarchy parents = (Hierarchy) bottom.operand().orElseThrow();
         assertTrue(parents.upward() && parents.oneLevel() && parents.orSelf());
 
-        AttributeRefinement strength = builder.attribute(or, IkeConcept.GREATER_THAN_OR_EQUAL_TO, new BigDecimal("2.5"));
+        AttributeRefinement strength = builder.attribute(or, KometConcept.GREATER_THAN_OR_EQUAL_TO, new BigDecimal("2.5"));
         builder.concept(strength, concept("Strength"));
-        assertEquals(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid(), strength.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid(), strength.comparison().orElseThrow().nid());
         assertEquals(new BigDecimal("2.5"), strength.literal().orElseThrow());
         assertTrue(strength.value().isEmpty());
 
@@ -196,9 +196,9 @@ class ConceptSetSpecificationBuilderTest {
         assertInstanceOf(Hierarchy.class, projection.source().orElseThrow());
         assertInstanceOf(ConceptReference.class, projection.attribute().orElseThrow());
 
-        HistoryExtension history = builder.history(or, IkeConcept.MINIMUM_HISTORY_PROFILE);
+        HistoryExtension history = builder.history(or, KometConcept.MINIMUM_HISTORY_PROFILE);
         builder.concept(history, concept("Asthma"));
-        assertEquals(IkeConcept.MINIMUM_HISTORY_PROFILE.nid(), history.profile().orElseThrow().nid());
+        assertEquals(KometConcept.MINIMUM_HISTORY_PROFILE.nid(), history.profile().orElseThrow().nid());
 
         ValueFilter path = builder.filter(or, ConceptSetSpecificationSemantic.PATH_FILTER);
         builder.concept(builder.hierarchy(path, ConceptSetSpecificationSemantic.DESCENDANT_OF), concept("Clinical finding"));
@@ -208,9 +208,9 @@ class ConceptSetSpecificationBuilderTest {
                 ((ConceptReference) path.allowed().orElseThrow()).concept().orElseThrow().nid());
 
         Instant time = Instant.parse("2026-01-31T00:00:00Z");
-        TimeFilter after = builder.timeFilter(or, IkeConcept.GREATER_THAN, time);
+        TimeFilter after = builder.timeFilter(or, KometConcept.GREATER_THAN, time);
         builder.anyConcept(after);
-        assertEquals(IkeConcept.GREATER_THAN.nid(), after.comparison().orElseThrow().nid());
+        assertEquals(KometConcept.GREATER_THAN.nid(), after.comparison().orElseThrow().nid());
         assertEquals(time, after.time().orElseThrow());
 
         assertEquals(List.of(), builder.completeness());
@@ -249,7 +249,7 @@ class ConceptSetSpecificationBuilderTest {
                 "the value of an attribute refinement"), builder.completeness());
 
         builder.concept(refinement, concept("Finding site"));
-        builder.setComparison(refinement, IkeConcept.EQUAL_TO, 3);
+        builder.setComparison(refinement, KometConcept.EQUAL_TO, 3);
         assertEquals(List.of("the operand of Descendant of"), builder.completeness(),
                 "a compared literal stands where the value set would");
 
@@ -361,9 +361,9 @@ class ConceptSetSpecificationBuilderTest {
 
         AttributeRefinement withValue = refinement(builder, and, "Finding site", "Lung structure");
         refused("a value set or a compared literal, not both",
-                () -> builder.setComparison(withValue, IkeConcept.EQUAL_TO, 1));
+                () -> builder.setComparison(withValue, KometConcept.EQUAL_TO, 1));
 
-        AttributeRefinement withLiteral = builder.attribute(and, IkeConcept.EQUAL_TO, "PANADOL");
+        AttributeRefinement withLiteral = builder.attribute(and, KometConcept.EQUAL_TO, "PANADOL");
         builder.concept(withLiteral, concept("Trade name"));
         refused("a value set or a compared literal, not both", () -> builder.anyConcept(withLiteral));
         builder.clearComparison(withLiteral);
@@ -372,17 +372,17 @@ class ConceptSetSpecificationBuilderTest {
         builder.anyConcept(withLiteral);
         assertTrue(withLiteral.value().isPresent(), "with the comparison gone it takes a value set");
 
-        refused("A comparison is equal to", () -> builder.attribute(and, IkeConcept.SET_AND, 1));
+        refused("A comparison is equal to", () -> builder.attribute(and, KometConcept.SET_AND, 1));
         refused("A comparison is equal to", () -> builder.attribute(and, null, 1));
         refused("A literal is an integer, a decimal, text, or true or false",
-                () -> builder.attribute(and, IkeConcept.EQUAL_TO, 2.5d));
-        refused("A literal is an integer", () -> builder.attribute(and, IkeConcept.EQUAL_TO, null));
+                () -> builder.attribute(and, KometConcept.EQUAL_TO, 2.5d));
+        refused("A literal is an integer", () -> builder.attribute(and, KometConcept.EQUAL_TO, null));
         refused("Text and true or false compare by equal to only",
-                () -> builder.attribute(and, IkeConcept.LESS_THAN, "PANADOL"));
+                () -> builder.attribute(and, KometConcept.LESS_THAN, "PANADOL"));
         refused("Text and true or false compare by equal to only",
-                () -> builder.attribute(and, IkeConcept.GREATER_THAN, Boolean.TRUE));
-        builder.attribute(and, IkeConcept.EQUAL_TO, Boolean.FALSE);
-        builder.attribute(and, IkeConcept.LESS_THAN, 250);
+                () -> builder.attribute(and, KometConcept.GREATER_THAN, Boolean.TRUE));
+        builder.attribute(and, KometConcept.EQUAL_TO, Boolean.FALSE);
+        builder.attribute(and, KometConcept.LESS_THAN, 250);
     }
 
     @Test
@@ -390,20 +390,20 @@ class ConceptSetSpecificationBuilderTest {
         ConceptSetSpecificationBuilder builder = new ConceptSetSpecificationBuilder();
         SetOperation and = builder.and(builder.root());
 
-        refused("A history profile is the minimum", () -> builder.history(and, IkeConcept.EQUAL_TO));
+        refused("A history profile is the minimum", () -> builder.history(and, KometConcept.EQUAL_TO));
         HistoryExtension history = builder.history(and, null);
         assertTrue(history.profile().isEmpty());
         refused("A history profile is the minimum", () -> builder.setProfile(history, concept("Asthma")));
-        builder.setProfile(history, IkeConcept.MAXIMUM_HISTORY_PROFILE);
-        assertEquals(IkeConcept.MAXIMUM_HISTORY_PROFILE.nid(), history.profile().orElseThrow().nid());
+        builder.setProfile(history, KometConcept.MAXIMUM_HISTORY_PROFILE);
+        assertEquals(KometConcept.MAXIMUM_HISTORY_PROFILE.nid(), history.profile().orElseThrow().nid());
         builder.setProfile(history, null);
         assertTrue(history.profile().isEmpty());
 
-        refused("A filter on time compares with a time", () -> builder.timeFilter(and, IkeConcept.EQUAL_TO, null));
-        refused("A comparison is equal to", () -> builder.timeFilter(and, IkeConcept.SET_OR, Instant.EPOCH));
-        TimeFilter filter = builder.timeFilter(and, IkeConcept.LESS_THAN, Instant.EPOCH);
-        builder.setTime(filter, IkeConcept.GREATER_THAN_OR_EQUAL_TO, Instant.parse("2021-01-31T00:00:00Z"));
-        assertEquals(IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid(), filter.comparison().orElseThrow().nid());
+        refused("A filter on time compares with a time", () -> builder.timeFilter(and, KometConcept.EQUAL_TO, null));
+        refused("A comparison is equal to", () -> builder.timeFilter(and, KometConcept.SET_OR, Instant.EPOCH));
+        TimeFilter filter = builder.timeFilter(and, KometConcept.LESS_THAN, Instant.EPOCH);
+        builder.setTime(filter, KometConcept.GREATER_THAN_OR_EQUAL_TO, Instant.parse("2021-01-31T00:00:00Z"));
+        assertEquals(KometConcept.GREATER_THAN_OR_EQUAL_TO.nid(), filter.comparison().orElseThrow().nid());
 
         Hierarchy hierarchy = builder.hierarchy(and, ConceptSetSpecificationSemantic.DESCENDANT_OF);
         refused("Descendant of cannot become Set OR", () -> builder.changeMeaning(hierarchy, ConceptSetSpecificationSemantic.SET_OR));
@@ -536,13 +536,13 @@ class ConceptSetSpecificationBuilderTest {
         EntityVertex group = vertex(broken, ConceptSetSpecificationSemantic.ATTRIBUTE_GROUP, root.vertexIndex());
         vertex(broken, ConceptSetSpecificationSemantic.CONCEPT_REFERENCE, group.vertexIndex());
         EntityVertex count = vertex(broken, ConceptSetSpecificationSemantic.ATTRIBUTE_COUNT, root.vertexIndex());
-        count.putUncommittedProperty(IkeConcept.LEAST_COUNT.nid(), 3);
-        count.putUncommittedProperty(IkeConcept.GREATEST_COUNT.nid(), 2);
+        count.putUncommittedProperty(KometConcept.LEAST_COUNT.nid(), 3);
+        count.putUncommittedProperty(KometConcept.GREATEST_COUNT.nid(), 2);
         count.commitProperties();
         vertex(broken, ConceptSetSpecificationSemantic.ATTRIBUTE_GROUP, count.vertexIndex());
         EntityVertex refinement = vertex(broken, ConceptSetSpecificationSemantic.ATTRIBUTE_REFINEMENT, root.vertexIndex());
         refinement.putUncommittedProperty(KernelConcept.CONCRETE_DOMAIN_OPERATOR.nid(),
-                EntityProxy.Concept.make(IkeConcept.EQUAL_TO));
+                EntityProxy.Concept.make(KometConcept.EQUAL_TO));
         refinement.commitProperties();
 
         List<String> rules = ConceptSetSpecificationBuilder.wellFormedness(broken.build());

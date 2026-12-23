@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset.text;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
@@ -33,8 +35,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeRefinement;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.ConceptReference;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.SetOperation;
@@ -116,9 +116,9 @@ class EclOnStarterSetIT {
     void theSymbolsReadAndWrittenAreTheOnesTheStarterSetBindsToEachConstruct() {
         // Keyword of ECL -> what the starter set says it names. A symbol may name two things:
         // the less than sign is a comparison and the descendant of operator.
-        long ecl = IkeConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE.nid();
+        long ecl = KometConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE.nid();
         Map<String, Set<Long>> bound = new HashMap<>();
-        EntityService.get().forEachSemanticOfPattern(IkePattern.EXPRESSION_LANGUAGE_KEYWORD_PATTERN.nid(), semantic -> {
+        EntityService.get().forEachSemanticOfPattern(KometPattern.EXPRESSION_LANGUAGE_KEYWORD_PATTERN.nid(), semantic -> {
             Latest<SemanticEntityVersion> latest = view.latest(semantic.nid());
             if (latest.isPresent()) {
                 List<Object> fields = latest.get().fieldValues().toList();
@@ -165,9 +165,9 @@ class EclOnStarterSetIT {
 
     @Test
     void aConceptIsWrittenByAPublicIdentifierWithItsNameAndFoundAgainByIt() {
-        ConceptFacade focus = IkeConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE;
-        ConceptFacade attribute = IkeConcept.HISTORY_PROFILE;
-        ConceptFacade value = IkeConcept.MODERATE_HISTORY_PROFILE;
+        ConceptFacade focus = KometConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE;
+        ConceptFacade attribute = KometConcept.HISTORY_PROFILE;
+        ConceptFacade value = KometConcept.MODERATE_HISTORY_PROFILE;
         DiTreeEntity tree = refined(focus, attribute, value).asDiTree();
 
         String text = EclWriter.write(tree, concepts);
@@ -194,7 +194,7 @@ class EclOnStarterSetIT {
                 "uuid#" + UuidT5Generator.get(NAMESPACE, "no such concept"),
                 "uuid#not-a-uuid",
                 "LOINC#54486-6",
-                "uuid#" + IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId().asUuidArray()[0])) {
+                "uuid#" + KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId().asUuidArray()[0])) {
             EclRefusal refusal = assertThrows(EclRefusal.class, () -> EclReader.read("<< " + identifier, concepts),
                     identifier);
             assertEquals("No concept here has the identifier " + identifier, refusal.reason());
@@ -205,8 +205,8 @@ class EclOnStarterSetIT {
 
     @Test
     void aSpecificationReadFromTextIsStoredAndWrittenTheSameAgain() {
-        String text = EclWriter.write(refined(IkeConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE,
-                IkeConcept.HISTORY_PROFILE, IkeConcept.MAXIMUM_HISTORY_PROFILE).asDiTree(), concepts);
+        String text = EclWriter.write(refined(KometConcept.SNOMED_CT_EXPRESSION_CONSTRAINT_LANGUAGE,
+                KometConcept.HISTORY_PROFILE, KometConcept.MAXIMUM_HISTORY_PROFILE).asDiTree(), concepts);
         DiTreeEntity read = EclReader.read(text, concepts);
 
         PublicId namedSet = EntityProxy.Concept.make("Constructs with the maximum profile",
@@ -215,7 +215,7 @@ class EclOnStarterSetIT {
         conceptWriter.concept(namedSet);
         conceptWriter.commit();
         StampedWriter specificationWriter = writer("A concept set specification read from ECL");
-        long nid = specificationWriter.semantic(PublicIds.newRandom(), IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(),
+        long nid = specificationWriter.semantic(PublicIds.newRandom(), KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(),
                 namedSet, read);
         specificationWriter.commit();
 

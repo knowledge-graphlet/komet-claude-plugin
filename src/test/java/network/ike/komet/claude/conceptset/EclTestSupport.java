@@ -15,13 +15,13 @@
  */
 package network.ike.komet.claude.conceptset;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.common.util.uuid.UuidUtil;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeCount;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecification.AttributeRefinement;
@@ -169,19 +169,19 @@ final class EclTestSupport {
 
     private static String comparison(ConceptFacade comparison) {
         long nid = comparison.nid();
-        if (nid == IkeConcept.EQUAL_TO.nid()) {
+        if (nid == KometConcept.EQUAL_TO.nid()) {
             return "=";
         }
-        if (nid == IkeConcept.LESS_THAN.nid()) {
+        if (nid == KometConcept.LESS_THAN.nid()) {
             return "<";
         }
-        if (nid == IkeConcept.LESS_THAN_OR_EQUAL_TO.nid()) {
+        if (nid == KometConcept.LESS_THAN_OR_EQUAL_TO.nid()) {
             return "<=";
         }
-        if (nid == IkeConcept.GREATER_THAN.nid()) {
+        if (nid == KometConcept.GREATER_THAN.nid()) {
             return ">";
         }
-        if (nid == IkeConcept.GREATER_THAN_OR_EQUAL_TO.nid()) {
+        if (nid == KometConcept.GREATER_THAN_OR_EQUAL_TO.nid()) {
             return ">=";
         }
         return "not a comparison";
@@ -198,13 +198,13 @@ final class EclTestSupport {
 
     private static String profile(ConceptFacade profile) {
         long nid = profile.nid();
-        if (nid == IkeConcept.MINIMUM_HISTORY_PROFILE.nid()) {
+        if (nid == KometConcept.MINIMUM_HISTORY_PROFILE.nid()) {
             return "MIN";
         }
-        if (nid == IkeConcept.MODERATE_HISTORY_PROFILE.nid()) {
+        if (nid == KometConcept.MODERATE_HISTORY_PROFILE.nid()) {
             return "MOD";
         }
-        if (nid == IkeConcept.MAXIMUM_HISTORY_PROFILE.nid()) {
+        if (nid == KometConcept.MAXIMUM_HISTORY_PROFILE.nid()) {
             return "MAX";
         }
         return "not a profile";

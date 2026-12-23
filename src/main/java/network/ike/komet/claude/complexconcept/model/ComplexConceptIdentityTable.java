@@ -15,12 +15,12 @@
  */
 package network.ike.komet.claude.complexconcept.model;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.entity.graph.VertexIdentityTable;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule;
 import dev.ikm.tinkar.entity.graph.adaptor.axiom.IdentityRule.Successors;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import org.eclipse.collections.api.factory.Lists;
 
 /**
@@ -52,7 +52,7 @@ public final class ComplexConceptIdentityTable implements VertexIdentityTable {
             case SPECIFICATION, UNIFORM_EXPANSION, FOCUSED_EXPANSION -> rule(Successors.OPERANDS);
             case DEFINITION -> rule(Successors.NONE);
             case MEMBER -> rule(Successors.NONE, KernelConcept.CONCEPT_REFERENCE);
-            case PREREQUISITE -> rule(Successors.NONE, IkeConcept.PREREQUISITE_STATEMENT);
+            case PREREQUISITE -> rule(Successors.NONE, KometConcept.PREREQUISITE_STATEMENT);
         };
     }
 

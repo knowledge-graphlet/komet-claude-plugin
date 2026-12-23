@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.ui;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.Calculators;
@@ -27,8 +29,6 @@ import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.questionnaire.QuestionnaireAnswers;
 import network.ike.komet.claude.questionnaire.QuestionnaireWrites;
@@ -104,7 +104,7 @@ class QuestionnaireAnswersIT {
 
     /** A document that contains a questionnaire of two entries, with an answer of its own to the first. */
     private static String questionnaireDocument(Optional<UUID> identity) {
-        String scale = "k:Scale[scale] @id=" + id(IkeConcept.ANF_MEASURE_RESOLUTION);
+        String scale = "k:Scale[scale] @id=" + id(KometConcept.ANF_MEASURE_RESOLUTION);
         return identity.map(named -> ":document-id: " + named + "\n").orElse("")
                 + "= A questionnaire\n\n"
                 + "[questionnaire,id=trial]\n"
@@ -117,10 +117,10 @@ class QuestionnaireAnswersIT {
                 + "      result = [0,0] " + scale + "\n"
                 + "    choice: \"Not reported\"\n"
                 + "  entry: \"First\" id=first answers=yes-no\n"
-                + "    topic = k:First[first] @id=" + id(IkeConcept.STATEMENT_SUPPORTS) + "\n"
+                + "    topic = k:First[first] @id=" + id(KometConcept.STATEMENT_SUPPORTS) + "\n"
                 + "    answer = No\n"
                 + "  entry: \"Second\" id=second answers=yes-no\n"
-                + "    topic = k:Second[second] @id=" + id(IkeConcept.STATEMENT_AMENDS) + "\n"
+                + "    topic = k:Second[second] @id=" + id(KometConcept.STATEMENT_AMENDS) + "\n"
                 + "----\n";
     }
 
@@ -149,7 +149,7 @@ class QuestionnaireAnswersIT {
     }
 
     private static List<SemanticEntity<SemanticEntityVersion>> statements(long block) {
-        return EntityService.get().semanticsForComponentOfPattern(block, IkePattern.ANF_STATEMENT_PATTERN.nid()).toList();
+        return EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid()).toList();
     }
 
     /** The versions of the statement of an entry that count: those not cancelled. */

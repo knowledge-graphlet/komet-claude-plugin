@@ -46,7 +46,6 @@ import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.load.LoadEntitiesFromProtobufFile;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.document.GitDocumentMaterializer.StoredDocument;
 import network.ike.komet.document.GitDocumentMaterializer.StoredLine;
@@ -229,7 +228,7 @@ class DocumentBlockDeletionIT {
         assertEquals(State.INACTIVE, dev.ikm.tinkar.entity.EntityService.get().getStampFast(result.writtenVersion().orElseThrow().nid()).state(),
                 "the version written is the block's inactive one");
 
-        EditCoordinateRecord assistant = EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(), edit.getDefaultPathNid());
+        EditCoordinateRecord assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(), edit.getDefaultPathNid());
         long other = DocumentBlockInsertionIT.blockStartingWith(anchor, Block.Kind.PARAGRAPH, "The first line.");
         KometActionResult refused = action.perform(DeleteDocumentBlock.input(other), Calculators.View.Default(), assistant);
         assertEquals(KometConcept.ACTION_REFUSED.nid(), refused.outcome().nid(), refused.message());
@@ -247,7 +246,7 @@ class DocumentBlockDeletionIT {
 
         assertTrue(proposed.startsWith("Proposed for §" + path), proposed);
         assertTrue(proposed.contains("Discard… brings the block back"), proposed);
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the deletion is the assistant's");
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), DocumentEditor.pendingAuthor(anchor).orElseThrow(), "the deletion is the assistant's");
         assertEquals(original(dir).replace("\nAnother paragraph.\n", ""), export(anchor, true));
         String shown = tools.get("read_document").execute(Map.of("document", name));
         assertFalse(shown.contains("Another paragraph."), shown);

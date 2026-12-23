@@ -27,7 +27,6 @@ import dev.ikm.tinkar.entity.EntityHandle;
 import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.ProposedDefinition;
 import network.ike.komet.claude.conceptset.evaluation.ConceptSetSpecificationEvaluator;
@@ -318,7 +317,7 @@ public final class ConceptSetSpecificationTools {
 
     /** The assistant's edit coordinate: its own author, the module and the path the view edits in. */
     static EditCoordinateRecord assistantCoordinate(ViewCalculator calc) {
-        return EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(),
+        return EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(),
                 calc.viewCoordinateRecord().getDefaultModuleNid(),
                 calc.viewCoordinateRecord().getDefaultPathNid());
     }

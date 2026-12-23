@@ -15,11 +15,11 @@
  */
 package network.ike.komet.claude.decision;
 
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.terms.KernelConcept;
-import network.ike.foundation.ike.bindings.IkeConcept;
 
 import java.util.Locale;
 import java.util.OptionalInt;
@@ -60,18 +60,18 @@ public record DecisionTerms(
     /** The terms as the running store numbers them. */
     public static DecisionTerms fromBindings() {
         return new DecisionTerms(
-                IkeConcept.DECISION_NODE.nid(), IkeConcept.ALTERNATIVE_NODE.nid(), IkeConcept.CHANCE_NODE.nid(),
-                IkeConcept.EVENT_NODE.nid(), IkeConcept.OUTCOME_NODE.nid(),
-                IkeConcept.PROBABILITY_MEASURE.nid(), IkeConcept.MONEY_COST_MEASURE.nid(),
-                IkeConcept.HEALTH_COST_MEASURE.nid(), IkeConcept.COUNT_COST_MEASURE.nid(), IkeConcept.PARAMETER_MEASURE.nid(),
-                IkeConcept.STATEMENT.nid(), IkeConcept.DERIVED_FROM.nid(), IkeConcept.DERIVATION_OPERANDS.nid(),
-                IkeConcept.MEASURE_BASIS.nid(), IkeConcept.BASIS_SOURCE.nid(), IkeConcept.TREE_REFERENCE.nid(),
-                IkeConcept.INPUT_KIND.nid(), IkeConcept.RESIDUAL.nid(),
-                IkeConcept.SHARE_AT_NODE.nid(), IkeConcept.MONEY_SEMANTIC.nid(), IkeConcept.HEALTH_SEMANTIC.nid(),
-                IkeConcept.ESTIMATED_BASIS.nid(), IkeConcept.CITED_BASIS.nid(), IkeConcept.DERIVED_BASIS.nid(),
-                IkeConcept.COMPLEMENT_DERIVATION.nid(), IkeConcept.PRODUCT_DERIVATION.nid(),
-                IkeConcept.CUMULATIVE_HAZARD_DERIVATION.nid(), IkeConcept.BAYES_POSTERIOR_DERIVATION.nid(),
-                IkeConcept.BAYES_MARGINAL_DERIVATION.nid(),
+                KometConcept.DECISION_NODE.nid(), KometConcept.ALTERNATIVE_NODE.nid(), KometConcept.CHANCE_NODE.nid(),
+                KometConcept.EVENT_NODE.nid(), KometConcept.OUTCOME_NODE.nid(),
+                KometConcept.PROBABILITY_MEASURE.nid(), KometConcept.MONEY_COST_MEASURE.nid(),
+                KometConcept.HEALTH_COST_MEASURE.nid(), KometConcept.COUNT_COST_MEASURE.nid(), KometConcept.PARAMETER_MEASURE.nid(),
+                KometConcept.STATEMENT.nid(), KometConcept.DERIVED_FROM.nid(), KometConcept.DERIVATION_OPERANDS.nid(),
+                KometConcept.MEASURE_BASIS.nid(), KometConcept.BASIS_SOURCE.nid(), KometConcept.TREE_REFERENCE.nid(),
+                KometConcept.INPUT_KIND.nid(), KometConcept.RESIDUAL.nid(),
+                KometConcept.SHARE_AT_NODE.nid(), KometConcept.MONEY_SEMANTIC.nid(), KometConcept.HEALTH_SEMANTIC.nid(),
+                KometConcept.ESTIMATED_BASIS.nid(), KometConcept.CITED_BASIS.nid(), KometConcept.DERIVED_BASIS.nid(),
+                KometConcept.COMPLEMENT_DERIVATION.nid(), KometConcept.PRODUCT_DERIVATION.nid(),
+                KometConcept.CUMULATIVE_HAZARD_DERIVATION.nid(), KometConcept.BAYES_POSTERIOR_DERIVATION.nid(),
+                KometConcept.BAYES_MARGINAL_DERIVATION.nid(),
                 KernelConcept.CONCEPT_REFERENCE.nid(), KernelConcept.INTERVAL_LOWER_BOUND.nid(),
                 KernelConcept.INTERVAL_UPPER_BOUND.nid(), KernelConcept.LOWER_BOUND_OPEN.nid(),
                 KernelConcept.UPPER_BOUND_OPEN.nid(), KernelConcept.UNIT_OF_MEASURE.nid(),

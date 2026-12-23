@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.conceptset.evaluation;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.LongIds;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.id.PublicIds;
@@ -33,8 +35,6 @@ import dev.ikm.tinkar.entity.transaction.StampedWriter;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationSemantic;
 import org.junit.jupiter.api.AfterAll;
@@ -172,10 +172,10 @@ class LaterChangesIT {
         long before = now();
         ConceptSetSpecificationBuilder builder = new ConceptSetSpecificationBuilder();
         builder.concept(builder.hierarchy(builder.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF),
-                IkeConcept.CONCEPT_SET);
+                KometConcept.CONCEPT_SET);
         StampedWriter writer = writer("The specification of a set");
         writer.semantic(id("the specification of a set"),
-                IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), builder.asDiTree());
+                KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.publicId(), PrimitiveData.publicId(set), builder.asDiTree());
         writer.commit();
 
         assertEquals(OptionalLong.empty(), LaterChanges.newestSeenAfter(view, before, false),
@@ -227,11 +227,11 @@ class LaterChangesIT {
     void aSpecificationReadsSetsWhenItHasAMemberOf() {
         ConceptSetSpecificationBuilder hierarchy = new ConceptSetSpecificationBuilder();
         hierarchy.concept(hierarchy.hierarchy(hierarchy.root(), ConceptSetSpecificationSemantic.DESCENDANT_OR_SELF_OF),
-                IkeConcept.CONCEPT_SET);
+                KometConcept.CONCEPT_SET);
         assertFalse(ConceptSetSpecificationEvaluator.readsSets(hierarchy.asDiTree()));
 
         ConceptSetSpecificationBuilder member = new ConceptSetSpecificationBuilder();
-        member.concept(member.memberOf(member.root()), IkeConcept.CONCEPT_SET);
+        member.concept(member.memberOf(member.root()), KometConcept.CONCEPT_SET);
         assertTrue(ConceptSetSpecificationEvaluator.readsSets(member.asDiTree()));
     }
 }

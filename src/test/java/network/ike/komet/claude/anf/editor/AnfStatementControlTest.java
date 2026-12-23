@@ -20,6 +20,7 @@ import dev.ikm.komet.kview.controls.ComponentItem;
 import dev.ikm.komet.kview.controls.ComponentItemNode;
 import dev.ikm.komet.kview.controls.KLComponentControl;
 import dev.ikm.komet.kview.controls.KLDiTreeControl;
+import dev.ikm.komet.terms.KometConcept;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
@@ -38,7 +39,6 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
-import network.ike.foundation.ike.bindings.IkeConcept;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anf.model.AnfExpression;
 import network.ike.komet.claude.anf.model.AnfExpressionBuilder;
@@ -141,7 +141,7 @@ class AnfStatementControlTest {
      * circumstance with a result, a method and a purpose.
      */
     private static DiTreeEntity performance() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         AnfStatement.Context context = builder.context();
         builder.participant(context, AnfSemantic.SUBJECT_OF_RECORD, concept("The patient"), concept("Patient role"));
         builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
@@ -258,7 +258,7 @@ class AnfStatementControlTest {
 
     /** A performance whose method is words, with no concept yet. */
     private static DiTreeEntity methodInWords() {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(builder.context(), AnfSemantic.TOPIC, concept("Removal of the implant"));
         builder.provisionalConceptReference(builder.circumstance(), AnfSemantic.METHOD,
                 new AnfProvisional.Candidate("Clinical report", "Clinical report", "PENDING", List.of()));
@@ -611,7 +611,7 @@ class AnfStatementControlTest {
     @Test
     @DisplayName("A result on the Presence scale is its interval and its unit, with no word such as Present beside them")
     void aResultOnThePresenceScaleHasNoWordBesideItsInterval() throws Exception {
-        AnfExpressionBuilder present = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder present = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         present.measure(present.circumstance(), AnfSemantic.RESULT, BigDecimal.ONE, BigDecimal.ONE,
                 true, true, null, concept("Presence"));
         render(present.asDiTree());
@@ -622,7 +622,7 @@ class AnfStatementControlTest {
         assertNull(onFx(() -> control.lookup(".anf-presence")));
         assertEquals(1, (int) onFx(() -> chips(row(AnfSemantic.RESULT))), "the unit, drawn as its concept");
 
-        AnfExpressionBuilder absent = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder absent = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         absent.measure(absent.circumstance(), AnfSemantic.RESULT, BigDecimal.ZERO, BigDecimal.ZERO,
                 true, true, null, concept("Presence"));
         render(absent.asDiTree());
@@ -634,7 +634,7 @@ class AnfStatementControlTest {
     @Test
     @DisplayName("Changing the kind of an empty circumstance replaces it")
     void kindChangeReplacesAnEmptyCircumstance() throws Exception {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.context();
         builder.circumstance();
         render(builder.asDiTree());
@@ -648,9 +648,9 @@ class AnfStatementControlTest {
     @Test
     @DisplayName("The kind is stated once: the statement type has no row, and the circumstance is headed Circumstance")
     void theKindIsStatedOnceByItsControl() throws Exception {
-        AnfExpressionBuilder builder = new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        AnfExpressionBuilder builder = new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE);
         AnfStatement.Context context = builder.context();
-        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, IkeConcept.PERFORMANCE_CIRCUMSTANCE);
+        builder.conceptReference(context, AnfSemantic.STATEMENT_TYPE, KometConcept.PERFORMANCE_CIRCUMSTANCE);
         builder.expression(context, AnfSemantic.TOPIC, concept("Systolic blood pressure"));
         builder.circumstance();
         render(builder.asDiTree());
@@ -671,7 +671,7 @@ class AnfStatementControlTest {
         fx(() -> kindSegment("Request").fire());
         assertNull(onFx(control::getLastRefusal), "the type does not stand in the way of the kind");
         assertEquals(AnfSemantic.REQUEST, value().root().kindSemantic());
-        assertEquals(IkeConcept.REQUEST_CIRCUMSTANCE.nid(),
+        assertEquals(KometConcept.REQUEST_CIRCUMSTANCE.nid(),
                 value().root().context().orElseThrow().statementType().orElseThrow().concept().orElseThrow().nid(),
                 "the stored type follows the kind");
         assertTrue(value().root().circumstance().orElseThrow() instanceof Circumstance.Request);
@@ -746,7 +746,7 @@ class AnfStatementControlTest {
     @Test
     @DisplayName("What a statement still lacks is listed")
     void missingPartsAreListed() throws Exception {
-        render(new AnfExpressionBuilder(IkeConcept.PERFORMANCE_CIRCUMSTANCE).asDiTree());
+        render(new AnfExpressionBuilder(KometConcept.PERFORMANCE_CIRCUMSTANCE).asDiTree());
         List<String> missing = onFx(() -> List.copyOf(control.getMissing()));
         assertTrue(missing.contains("a context"), missing.toString());
     }

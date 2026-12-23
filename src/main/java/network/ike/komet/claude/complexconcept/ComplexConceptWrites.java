@@ -15,6 +15,8 @@
  */
 package network.ike.komet.claude.complexconcept;
 
+import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicId;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.coordinate.edit.EditCoordinate;
@@ -24,8 +26,6 @@ import dev.ikm.tinkar.entity.SemanticEntityVersion;
 import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.authoring.BlockConcepts;
 import network.ike.komet.claude.block.BlockIdentities;
 import network.ike.komet.document.LocalConcepts;
@@ -165,20 +165,20 @@ public final class ComplexConceptWrites {
         }
         ConceptFacade author = ConceptFacade.make(edit.getAuthorNidForChanges());
         ConceptFacade path = ConceptFacade.make(edit.getDefaultPathNid());
-        BlockConcepts writer = new BlockConcepts("Complex concept block: " + name, view, author, IkeConcept.COMPLEX_CONCEPTS_MODULE, path);
+        BlockConcepts writer = new BlockConcepts("Complex concept block: " + name, view, author, KometConcept.COMPLEX_CONCEPTS_MODULE, path);
         try {
             lacking.forEach((concept, fqn) -> writer.concept(concept, fqn, others.get(concept)));
             int created = lacking.size() - (lacking.containsKey(complexConcept) ? 1 : 0);
             String concepts = created == 0 ? "" : ", with " + created + (created == 1 ? " concept" : " concepts")
                     + " the knowledge base lacked";
             if (existing.isEmpty()) {
-                writer.semantic(specificationId(complexConcept), IkePattern.COMPLEX_CONCEPT_PATTERN,
+                writer.semantic(specificationId(complexConcept), KometPattern.COMPLEX_CONCEPT_PATTERN,
                         EntityProxy.Concept.make(name, complexConcept), specification);
                 return new Written(Optional.of(complexConcept), "Proposed the complex concept " + name + ", "
                         + complexConcept.idString() + ", with its specification" + concepts + "; uncommitted, commit to keep it.");
             }
             SemanticVersions.Versioned versioned = SemanticVersions.version(existing.getAsLong(),
-                    IkePattern.COMPLEX_CONCEPT_PATTERN.nid(), Lists.immutable.of(specification), view, edit, "specification", context.shared());
+                    KometPattern.COMPLEX_CONCEPT_PATTERN.nid(), Lists.immutable.of(specification), view, edit, "specification", context.shared());
             if (versioned.refusal().isPresent()) {
                 writer.rollback();
                 return Written.refused(versioned.refusal().get());
@@ -223,7 +223,7 @@ public final class ComplexConceptWrites {
             return OptionalLong.empty();
         }
         for (var semantic : EntityService.get().semanticsForComponentOfPattern(PrimitiveData.nid(concept),
-                IkePattern.COMPLEX_CONCEPT_PATTERN.nid()).toList()) {
+                KometPattern.COMPLEX_CONCEPT_PATTERN.nid()).toList()) {
             if (SemanticVersions.visible(semantic.nid(), view)) {
                 return OptionalLong.of(semantic.nid());
             }

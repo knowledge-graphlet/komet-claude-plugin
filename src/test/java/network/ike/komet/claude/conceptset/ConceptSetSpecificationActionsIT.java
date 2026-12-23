@@ -20,6 +20,7 @@ import dev.ikm.komet.actions.KometActionInput;
 import dev.ikm.komet.actions.KometActionResult;
 import dev.ikm.komet.actions.KometActions;
 import dev.ikm.komet.terms.KometConcept;
+import dev.ikm.komet.terms.KometPattern;
 import dev.ikm.tinkar.common.id.PublicIds;
 import dev.ikm.tinkar.common.service.PrimitiveData;
 import dev.ikm.tinkar.common.util.uuid.UuidT5Generator;
@@ -39,8 +40,6 @@ import dev.ikm.tinkar.terms.ConceptFacade;
 import dev.ikm.tinkar.terms.EntityProxy;
 import dev.ikm.tinkar.terms.KernelConcept;
 import dev.ikm.tinkar.terms.State;
-import network.ike.foundation.ike.bindings.IkeConcept;
-import network.ike.foundation.ike.bindings.IkePattern;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationBuilder;
 import network.ike.komet.claude.conceptset.model.ConceptSetSpecificationSemantic;
 import org.eclipse.collections.api.factory.Lists;
@@ -82,7 +81,7 @@ class ConceptSetSpecificationActionsIT {
         PrimitiveData.start();
         new LoadEntitiesFromProtobufFile(PB_STARTER_DATA).compute();
         edit = Coordinates.Edit.Default();
-        assistant = EditCoordinateRecord.make(IkeConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(),
+        assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(), edit.getDefaultModuleNid(),
                 edit.getDefaultPathNid());
         view = Calculators.View.Default();
     }
@@ -114,7 +113,7 @@ class ConceptSetSpecificationActionsIT {
     /** The specifications of the Concept set specification pattern that reference a concept. */
     private static List<SemanticEntity<SemanticEntityVersion>> specificationsOf(long concept) {
         return EntityService.get()
-                .semanticsForComponentOfPattern(concept, IkePattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).toList();
+                .semanticsForComponentOfPattern(concept, KometPattern.CONCEPT_SET_SPECIFICATION_PATTERN.nid()).toList();
     }
 
     private SemanticEntityVersion head(long concept) {
@@ -140,7 +139,7 @@ class ConceptSetSpecificationActionsIT {
     @Test
     void aSpecificationIsAddedToAConceptAndEditedAsOneUncommittedChange() {
         long concept = namedSet("added and edited");
-        DiTreeEntity first = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity first = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
 
         KometActionInput input = AddConceptSetSpecification.input(concept, first);
         KometActionResult added = KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION).perform(input, view, edit);
@@ -157,7 +156,7 @@ class ConceptSetSpecificationActionsIT {
         assertEquals(edit.getAuthorNidForChanges(), head(concept).stamp().authorNid());
 
         KometAction editAction = KometActions.expect(KometConcept.EDIT_CONCEPT_SET_SPECIFICATION);
-        DiTreeEntity second = descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE);
+        DiTreeEntity second = descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE);
         KometActionResult edited = editAction.perform(EditConceptSetSpecification.input(specification.nid(), second), view, edit);
 
         assertTrue(edited.completed(), edited.message());
@@ -179,17 +178,17 @@ class ConceptSetSpecificationActionsIT {
     void aConceptHasOneSpecification() {
         long concept = namedSet("one specification");
         KometAction add = KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION);
-        DiTreeEntity tree = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity tree = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertTrue(add.perform(AddConceptSetSpecification.input(concept, tree), view, edit).completed());
 
         KometActionResult whilePending = add.perform(AddConceptSetSpecification.input(concept,
-                descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE)), view, edit);
+                descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE)), view, edit);
         assertRefused(whilePending);
         assertTrue(whilePending.message().contains("already has a concept set specification"), whilePending.message());
 
         Transaction.forVersion(head(concept)).orElseThrow().commit();
         assertRefused(add.perform(AddConceptSetSpecification.input(concept,
-                descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE)), view, edit));
+                descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE)), view, edit));
         assertEquals(1, specificationsOf(concept).size(), "no refused run added a second specification");
         assertEquals(tree, ConceptSetSpecificationWrites.treeOf(head(concept)));
     }
@@ -198,7 +197,7 @@ class ConceptSetSpecificationActionsIT {
     void aSpecificationThatWasDiscardedIsAddedAgain() {
         long concept = namedSet("discarded and added again");
         KometAction add = KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION);
-        DiTreeEntity first = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity first = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertTrue(add.perform(AddConceptSetSpecification.input(concept, first), view, assistant).completed());
         long specification = head(concept).nid();
 
@@ -210,7 +209,7 @@ class ConceptSetSpecificationActionsIT {
         assertRefused(KometActions.expect(KometConcept.EDIT_CONCEPT_SET_SPECIFICATION)
                 .perform(EditConceptSetSpecification.input(specification, first), view, edit));
 
-        DiTreeEntity second = descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE);
+        DiTreeEntity second = descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE);
         KometActionResult again = add.perform(AddConceptSetSpecification.input(concept, second), view, edit);
         assertTrue(again.completed(), again.message());
         assertEquals(specification, head(concept).nid(), "the same specification, with a new first version");
@@ -235,14 +234,14 @@ class ConceptSetSpecificationActionsIT {
     @Test
     void whatTheAssistantWroteIsPublishedBeforeAPersonEditsIt() {
         long concept = namedSet("the assistant then a person");
-        DiTreeEntity proposed = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity proposed = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         assertTrue(KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION)
                 .perform(AddConceptSetSpecification.input(concept, proposed), view, assistant).completed());
         long specification = head(concept).nid();
         assertTrue(head(concept).uncommitted());
-        assertEquals(IkeConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid(),
+        assertEquals(KometConcept.KOMET_ASSISTANT.nid(), head(concept).stamp().authorNid(),
                 "the assistant's version is under its own author");
-        DiTreeEntity changed = descendantsOrSelfOf(IkeConcept.HISTORY_PROFILE_VALUE);
+        DiTreeEntity changed = descendantsOrSelfOf(KometConcept.HISTORY_PROFILE_VALUE);
         KometAction editAction = KometActions.expect(KometConcept.EDIT_CONCEPT_SET_SPECIFICATION);
 
         KometActionResult refused = editAction.perform(EditConceptSetSpecification.input(specification, changed), view, edit);
@@ -265,7 +264,7 @@ class ConceptSetSpecificationActionsIT {
         assertEquals(changed, ConceptSetSpecificationWrites.treeOf(head));
         assertEquals(1, specificationsOf(concept).getFirst().versions().stream()
                 .filter(version -> !version.uncommitted()
-                        && version.stamp().authorNid() == IkeConcept.KOMET_ASSISTANT.nid()).count(),
+                        && version.stamp().authorNid() == KometConcept.KOMET_ASSISTANT.nid()).count(),
                 "the published version stays the assistant's");
     }
 
@@ -273,7 +272,7 @@ class ConceptSetSpecificationActionsIT {
     void whatTheActionsDoNotTakeIsRefusedWithNothingWritten() {
         long concept = namedSet("refusals");
         long other = namedSet("refusals, with a specification");
-        DiTreeEntity tree = descendantsOrSelfOf(IkeConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
+        DiTreeEntity tree = descendantsOrSelfOf(KometConcept.CONCEPT_SET_SPECIFICATION_PROPERTY);
         KometAction add = KometActions.expect(KometConcept.ADD_CONCEPT_SET_SPECIFICATION);
         KometAction editAction = KometActions.expect(KometConcept.EDIT_CONCEPT_SET_SPECIFICATION);
         assertTrue(add.perform(AddConceptSetSpecification.input(other, tree), view, edit).completed());
