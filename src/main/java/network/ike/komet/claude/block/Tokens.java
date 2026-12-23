@@ -205,16 +205,45 @@ public final class Tokens {
         return k.isEmpty() ? "Concept" : k.toString();
     }
 
+    /**
+     * Writes a text between quotation marks, on one line: a backslash is written as two, a
+     * quotation mark with a backslash before it, and a line break as a backslash and the letter n.
+     * {@link #unquote(String)} reads it back as it was.
+     */
     public static String quote(String s) {
         String escaped = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
         return "\"" + escaped + "\"";
     }
 
+    /**
+     * Reads a text without its quotation marks, when it has them, and with what
+     * {@link #quote(String)} wrote put back: two backslashes are one, a backslash and a quotation
+     * mark are a quotation mark, and a backslash and the letter n are a line break. The text is
+     * read once from left to right, so the two backslashes of {@code C:\\new} are a backslash and
+     * the n after them stays a letter. A backslash before any other character, and a backslash at
+     * the end, stay as they are.
+     */
     public static String unquote(String s) {
         String t = s.trim();
         if (t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"")) {
             t = t.substring(1, t.length() - 1);
         }
-        return t.replace("\\n", "\n").replace("\\\"", "\"").replace("\\\\", "\\");
+        StringBuilder plain = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            char next = c == '\\' && i + 1 < t.length() ? t.charAt(i + 1) : 0;
+            switch (next) {
+                case 'n' -> {
+                    plain.append('\n');
+                    i++;
+                }
+                case '"', '\\' -> {
+                    plain.append(next);
+                    i++;
+                }
+                default -> plain.append(c);
+            }
+        }
+        return plain.toString();
     }
 }
