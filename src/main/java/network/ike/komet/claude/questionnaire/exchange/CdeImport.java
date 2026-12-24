@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -59,7 +60,7 @@ public final class CdeImport {
      * @param document      the IKE Document's text, which does not yet name the document that keeps the record
      * @param blockId       the id of the questionnaire block in the IKE Document
      * @param receivedTitle the title of the document that keeps the record as received
-     * @param received      that document's text
+     * @param received      that document's text, with the report as its last section
      * @param report        the report
      * @param writtenFrom   the public id of the IKE Document that the record was written from, where the record keeps
      *                      that document's block and names it
@@ -104,6 +105,24 @@ public final class CdeImport {
      *                 not to be rendered, or when its text cannot be kept
      */
     public static Imported of(Source record, Function<String, Optional<Source>> elements, Instant when) {
+        return of(record, elements, when, report -> { });
+    }
+
+    /**
+     * Makes the two documents of an import, with rows in the report that only the caller can give.
+     *
+     * <p>The report is kept whole as the last section of the document that keeps the record, so every row has to
+     * be in it before that document is written. What the caller knows only once the elements' records were asked
+     * for, as where each came from, it adds in {@code more}.
+     *
+     * @param record   the record's text and where it came from
+     * @param elements the text of the record of a data element by its identifier
+     * @param when     when the record was received
+     * @param more     adds the caller's rows to the report, after every record was read and before the documents are written
+     * @return the documents and the report
+     * @throws Refused as {@link #of(Source, Function, Instant)}
+     */
+    static Imported of(Source record, Function<String, Optional<Source>> elements, Instant when, Consumer<CdeExchangeReport> more) {
         CdeRecord read;
         try {
             read = CdeRecordReader.read(record.text());
@@ -141,8 +160,15 @@ public final class CdeImport {
         notRead.forEach((id, why) -> report.note("not-read", "the record of an element that could not be read",
                 CdeToQuestionnaire.REGISTRY + id + ": " + why));
         report.count("records kept as received", kept.size());
+        more.accept(report);
+        String received;
+        try {
+            received = ReceivedRecords.document(read, record.from(), when, kept, report);
+        } catch (ReceivedRecords.NotKept notKept) {
+            throw refused(name, notKept.getMessage(), "a record whose report cannot be kept");
+        }
         return new Imported(CdeToQuestionnaire.oneLine(read.name()), CdeToQuestionnaire.REGISTRY + read.tinyId(), result.document(),
-                result.blockId(), ReceivedRecords.title(read.name()), ReceivedRecords.document(read, record.from(), when, kept), report,
+                result.blockId(), ReceivedRecords.title(read.name()), received, report,
                 result.kept() ? CdeToQuestionnaire.keptDocumentId(read.root()) : Optional.empty());
     }
 

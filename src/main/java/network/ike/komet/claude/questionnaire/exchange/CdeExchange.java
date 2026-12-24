@@ -220,21 +220,23 @@ public final class CdeExchange {
                     };
                 }
             }
-            imported = CdeImport.of(source, elements, Instant.now());
+            // where each element's record came from is known once the import has asked for them all, and is in the
+            // report before the report is kept in the document
+            imported = CdeImport.of(source, elements, Instant.now(), report -> {
+                if (beside[0] > 0) {
+                    report.count("element records read from files beside the form", beside[0]);
+                }
+                if (fetched[0] > 0) {
+                    report.count("element records fetched from the NIH CDE Repository", fetched[0]);
+                }
+                notFetched.forEach((id, why) -> report.note("not-read", "the record of an element that could not be fetched",
+                        CdeToQuestionnaire.REGISTRY + id + ": " + why));
+            });
         } catch (CdeFetch.NotFetched failure) {
             throw new NotDone(failure.getMessage());
         } catch (CdeImport.Refused refused) {
             throw new NotDone(refused.getMessage(), refused.report());
         }
-        CdeExchangeReport report = imported.report();
-        if (beside[0] > 0) {
-            report.count("element records read from files beside the form", beside[0]);
-        }
-        if (fetched[0] > 0) {
-            report.count("element records fetched from the NIH CDE Repository", fetched[0]);
-        }
-        notFetched.forEach((id, why) -> report.note("not-read", "the record of an element that could not be fetched",
-                CdeToQuestionnaire.REGISTRY + id + ": " + why));
         return keep(imported, edit);
     }
 
@@ -275,8 +277,8 @@ public final class CdeExchange {
 
     /**
      * Makes the two documents of an import in the knowledge base: first the document that keeps the
-     * record as received, which is read back and compared with what was received, then the IKE
-     * Document, which names the first by its public id.
+     * record as received and the report of the import, which is read back and compared with what
+     * was received and reported, then the IKE Document, which names the first by its public id.
      */
     private static Brought keep(CdeImport.Imported imported, EditCoordinate edit) {
         KeptHereDocuments.Made received;
@@ -288,6 +290,10 @@ public final class CdeExchange {
             String kept = KeptHereDocuments.lines(received.anchor()).map(read -> String.join("\n", read)).orElse("");
             if (!ReceivedRecords.read(kept).equals(ReceivedRecords.read(imported.received()))) {
                 throw new NotDone(imported.receivedTitle() + " was written, and what the knowledge base gives back is not the record as received."
+                        + " No IKE Document was made.");
+            }
+            if (!ReceivedRecords.report(kept).equals(ReceivedRecords.report(imported.received()))) {
+                throw new NotDone(imported.receivedTitle() + " was written, and what the knowledge base gives back is not the report of the import."
                         + " No IKE Document was made.");
             }
             document = KeptHereDocuments.newDocument(imported.title(), lines(imported.documentNaming(receivedId)), edit);

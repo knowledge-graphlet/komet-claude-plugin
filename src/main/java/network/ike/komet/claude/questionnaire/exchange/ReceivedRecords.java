@@ -22,7 +22,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,6 +52,11 @@ import java.util.regex.Pattern;
  * a value is written {@code &#10;} and a carriage return {@code &#13;}, which say the same to a
  * reader of XML. The reader that made the record reads the kept text again, and a text that does
  * not give the same record is not kept.
+ *
+ * <p>The last section of the document is the report of the import, whole: every row of
+ * {@link CdeExchangeReport}, so that what the import did with the record stays with the record
+ * (ruled by KEC on 2026-12-23). An export does not read it. A document made before the report was
+ * kept has no such section, and is read and exported as before.
  */
 final class ReceivedRecords {
 
@@ -189,9 +196,11 @@ final class ReceivedRecords {
      * @param from    where it was received from, an address or a file's name
      * @param when    when it was received
      * @param records the record and the records of the elements it asks, each as it is kept, the record first
+     * @param report  the report of the import, with every row it is to have
      * @return the document's text
+     * @throws NotKept when a row of the report cannot be kept as a line of the document
      */
-    static String document(CdeRecord record, String from, Instant when, List<Received> records) {
+    static String document(CdeRecord record, String from, Instant when, List<Received> records, CdeExchangeReport report) {
         StringBuilder document = new StringBuilder();
         document.append("= ").append(title(record.name())).append('\n');
         document.append(':').append(CdeToQuestionnaire.RECORD_ATTRIBUTE).append(": ").append(CdeToQuestionnaire.REGISTRY).append(record.tinyId()).append('\n');
@@ -209,7 +218,126 @@ final class ReceivedRecords {
                     .append(",sha256=").append(sha256(each.text())).append("]\n");
             document.append("----\n").append(each.text()).append("\n----\n");
         }
+        document.append('\n').append(reportSection(report));
         return document.toString();
+    }
+
+    // ---- the report of the import ---------------------------------------------------------------
+
+    /** The heading of the document's last section, which keeps the report of the import. */
+    static final String REPORT_HEADING = "== Report of the import";
+
+    private static final String REPORT_LISTING = "[source,tsv,id=import-report]";
+    private static final Pattern RECORD_NAME = Pattern.compile("(?:form|de)-[A-Za-z0-9_-]{1,64}");
+
+    /** The kinds of row a report can have, in the order the section explains them, each with what it says. */
+    private static final Map<String, String> KINDS = kinds();
+
+    private static Map<String, String> kinds() {
+        Map<String, String> kinds = new LinkedHashMap<>();
+        kinds.put("count", "how many of a thing the import met or wrote.");
+        kinds.put("not-read", "the record of an element that could not be read or fetched.");
+        kinds.put("no-line", "a part of the record that the questionnaire has no line for.");
+        kinds.put("changed", "a text that the import did not write exactly as the record has it.");
+        kinds.put("differs", "a place where the form's copy of an element is not the element's own record.");
+        kinds.put("reworded", "a text of the registry that the questionnaire kept in the record has in other words.");
+        kinds.put("author", "a part of the questionnaire kept in the record that the record's fields have no place for.");
+        kinds.put("not-in-document", "a part of the record that the questionnaire kept in the record does not have.");
+        kinds.put("field", "a field of the record, how many values it has, and where they stand in the IKE Document.");
+        return kinds;
+    }
+
+    /**
+     * The report of an import as the last section of the document: what the section is, the kinds
+     * of row it has, and every row of the report as a line of a listing, its five parts separated
+     * by tabs.
+     *
+     * <p>A report has texts of the record in it, and a record is text from outside. Every line of
+     * the listing begins with the record's name here and a tab, so no line of it can be read as
+     * anything but a line of the listing, and a character that would end a line is written as its
+     * number ({@link #reportLine(String)}).
+     */
+    private static String reportSection(CdeExchangeReport report) {
+        if (!RECORD_NAME.matcher(report.record()).matches()) {
+            throw new NotKept("The report of the import names no record of the NIH CDE Repository, so it cannot be kept.");
+        }
+        List<CdeExchangeReport.Row> rows = report.entries();
+        StringBuilder section = new StringBuilder();
+        section.append(REPORT_HEADING).append("\n\n");
+        section.append("What the import did with the record: what it counted, what it left out or wrote in another way,");
+        section.append(" and where the values of each field of the record stand in the IKE Document.\n");
+        section.append("An export does not read this section.\n");
+        section.append("Each row has five parts, separated by tabs: the record, the kind of row, what the row names, how many,");
+        section.append(" and the particular text, place or reason.\n");
+        section.append("\nThe kinds of row:\n\n");
+        KINDS.forEach((kind, says) -> {
+            if (rows.stream().anyMatch(row -> row.kind().equals(kind))) {
+                section.append("* `").append(kind).append("`: ").append(says).append('\n');
+            }
+        });
+        section.append('\n').append(REPORT_LISTING).append("\n----\n");
+        section.append(CdeExchangeReport.HEADER).append('\n');
+        for (CdeExchangeReport.Row row : rows) {
+            String line = reportLine(row.line());
+            if (!line.startsWith(report.record() + "\t")) {
+                throw new NotKept("A row of the report of the import does not begin with the record's name, so the report cannot be kept.");
+            }
+            section.append(line).append('\n');
+        }
+        section.append("----\n");
+        return section.toString();
+    }
+
+    /**
+     * A row of the report as one line of a document: a character that ends a line, or any other
+     * control character but the tab between two parts, is written as its number: a backslash, the
+     * letter u and four hexadecimal digits.
+     *
+     * @param row a row, as {@link CdeExchangeReport.Row#line()} gives it
+     * @return the line
+     */
+    static String reportLine(String row) {
+        StringBuilder line = new StringBuilder(row.length());
+        for (int i = 0; i < row.length(); i++) {
+            char c = row.charAt(i);
+            if (c != '\t' && (Character.isISOControl(c) || c == '\u2028' || c == '\u2029')) {
+                line.append(String.format("\\u%04x", (int) c));
+            } else {
+                line.append(c);
+            }
+        }
+        return line.toString();
+    }
+
+    /**
+     * Reads the report a document keeps.
+     *
+     * @param document the document's text
+     * @return the rows of the report as the document keeps them, the names of the five parts first; empty when the
+     *         document has no report, as a document made before the report was kept has none
+     */
+    static Optional<List<String>> report(String document) {
+        String[] lines = document.split("\n", -1);
+        for (int i = 0; i + 1 < lines.length; i++) {
+            if (!lines[i + 1].equals("----")) {
+                continue;
+            }
+            boolean report = lines[i].equals(REPORT_LISTING);
+            if (!report && !LISTING.matcher(lines[i].strip()).matches()) {
+                continue;
+            }
+            List<String> rows = new ArrayList<>();
+            int close = i + 2;
+            while (close < lines.length && !lines[close].equals("----")) {
+                rows.add(lines[close]);
+                close++;
+            }
+            if (report) {
+                return Optional.of(rows);
+            }
+            i = close; // a record's text: no line of it is looked at
+        }
+        return Optional.empty();
     }
 
     private static final Pattern LISTING = Pattern.compile("^\\[source,(xml|json),id=((?:form|de)-[A-Za-z0-9_-]{1,64}),sha256=([0-9a-f]{64})]$");

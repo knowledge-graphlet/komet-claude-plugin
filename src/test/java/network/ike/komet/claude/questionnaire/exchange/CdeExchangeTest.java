@@ -41,14 +41,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The exchange of records of the NIH CDE Repository with IKE Documents, on records as NLM gave
  * them out on 2026-12-23: the writer against NLM's own text, the round trip, a document with
- * known edits, the two documents of an import, and what is done with a record that is not what it
- * should be.
+ * known edits, the two documents of an import, the report that the second of them keeps, and what
+ * is done with a record that is not what it should be.
  *
  * <p>The records are twelve of those fetched for the plan of that day, in the folder
  * {@code records} beside this class, each as XML and as JSON with the address it came from in
  * {@code SOURCES.tsv}: the test bundle {@code form-FJKBiPuDC} with the eight data elements it
  * asks, and three elements read alone, {@code de-OuzUhJWlcv}, {@code de-BSeZ6eUzit} and
- * {@code de-zCnGiiddHE}. None has a mark of copyright or of not to be rendered.
+ * {@code de-zCnGiiddHE}. None has a mark of copyright or of not to be rendered. The folder
+ * {@code before-report} has the document that the import of {@code de-OuzUhJWlcv.xml} wrote before
+ * the report was kept in it, as that code wrote it.
  *
  * <p>The same checks run on every record of another folder when the system property
  * {@code cde.exchange.records} names one, as the 571 records NIH endorses, which are not in the
@@ -105,6 +107,15 @@ class CdeExchangeTest {
 
     private static CdeImport.Imported imported(Path folder, String name, CdeRecord.Format format) {
         return CdeImport.of(source(folder, name, format).orElseThrow(), id -> source(folder, "de-" + id, format), WHEN);
+    }
+
+    /** The document that an import wrote for a record before the report was kept in it. */
+    private static String beforeTheReport(String name) {
+        try {
+            return Files.readString(resources().resolveSibling("before-report").resolve("received-" + name + ".txt"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     // ---- texts that differ only where two fetches do --------------------------------------------
@@ -285,7 +296,8 @@ class CdeExchangeTest {
             String kept = ReceivedRecords.kept(format, text);
             CdeRecord record = CdeRecordReader.read(text);
             List<ReceivedRecords.Received> read = ReceivedRecords.read(ReceivedRecords.document(record, name, WHEN,
-                    List.of(new ReceivedRecords.Received(ReceivedRecords.name(record), format, kept))));
+                    List.of(new ReceivedRecords.Received(ReceivedRecords.name(record), format, kept)),
+                    new CdeExchangeReport(ReceivedRecords.name(record))));
             boolean same = read.size() == 1 && read.getFirst().text().equals(kept) && read.getFirst().record().root().equals(record.root())
                     && CdeRecordWriter.write(read.getFirst().record()).xml().equals(CdeRecordWriter.write(record).xml());
             return same ? List.of() : List.of(name + " from " + format + ": the record read from the document that keeps it is not the record received");
@@ -606,6 +618,125 @@ class CdeExchangeTest {
         }
         CdeExport.Exported exported = CdeExport.of(imported.documentNaming(RECEIVED), Optional.of(DOCUMENT), imported.received());
         assertEquals(broken, exported.xml(), "the export writes the breaks as NLM does");
+    }
+
+    // ---- the report, kept in the document that keeps the record ---------------------------------
+
+    /**
+     * Question 3 of the first part of stage 3, ruled by KEC on 2026-12-23: the whole report of an
+     * import is the last section of the document that keeps the record as received. The records
+     * are read from that document as before, and an export gives NLM's own text.
+     */
+    @Test
+    void theWholeReportOfAnImportIsTheLastSectionOfTheRecordDocument() {
+        for (CdeRecord.Format format : CdeRecord.Format.values()) {
+            CdeImport.Imported imported = imported(resources(), BUNDLE, format);
+            String received = imported.received();
+            List<String> kept = ReceivedRecords.report(received).orElseThrow();
+            assertEquals(imported.report().rows(), kept, "every row of the report, as the report gives it, from " + format);
+            assertEquals(format == CdeRecord.Format.XML ? 107 : 110, kept.size(), "the names of the parts and a line to a row, from " + format);
+            assertEquals(CdeExchangeReport.HEADER, kept.getFirst());
+            assertTrue(received.endsWith("\n" + kept.getLast() + "\n----\n"), "nothing stands after the report");
+            assertEquals(1, received.lines().filter(ReceivedRecords.REPORT_HEADING::equals).count());
+            assertTrue(received.contains("\n* `count`: how many of a thing the import met or wrote.\n"));
+            assertTrue(received.contains("\n* `field`: a field of the record, how many values it has, and where they stand in the IKE Document.\n"));
+            assertFalse(received.contains("* `differs`"), "a kind that the report has no row of is not explained");
+
+            // the records are read as before: nine, each with the SHA-256 of its text checked
+            List<ReceivedRecords.Received> records = ReceivedRecords.read(received);
+            assertEquals(9, records.size());
+            assertEquals(records, ReceivedRecords.read(received.substring(0, received.indexOf("\n" + ReceivedRecords.REPORT_HEADING + "\n"))));
+        }
+
+        // and an export with no edit is NLM's own text, byte for byte, with the report in the document
+        CdeImport.Imported fromXml = imported(resources(), BUNDLE, CdeRecord.Format.XML);
+        assertTrue(ReceivedRecords.report(fromXml.received()).isPresent());
+        assertEquals(text(resources(), BUNDLE, CdeRecord.Format.XML),
+                CdeExport.of(fromXml.documentNaming(RECEIVED), Optional.of(DOCUMENT), fromXml.received()).xml());
+    }
+
+    @Test
+    void whatOnlyTheCallerKnowsIsInTheReportBeforeItIsKept() {
+        CdeImport.Imported imported = CdeImport.of(source(resources(), BUNDLE, CdeRecord.Format.XML).orElseThrow(),
+                id -> source(resources(), "de-" + id, CdeRecord.Format.XML), WHEN, report -> {
+                    report.count("element records fetched from the NIH CDE Repository", 8);
+                    report.note("not-read", "the record of an element that could not be fetched", "nih-cde:LHWDb7DfVC: no answer");
+                });
+        List<String> kept = ReceivedRecords.report(imported.received()).orElseThrow();
+        assertEquals(imported.report().rows(), kept);
+        assertTrue(kept.contains(BUNDLE + "\tcount\telement records fetched from the NIH CDE Repository\t8\t"), String.join("\n", kept.subList(0, 20)));
+        assertTrue(kept.contains(BUNDLE + "\tnot-read\tthe record of an element that could not be fetched\t1\tnih-cde:LHWDb7DfVC: no answer"));
+        assertTrue(imported.received().contains("\n* `not-read`: the record of an element that could not be read or fetched.\n"));
+    }
+
+    /**
+     * A document made before the report was kept has no such section. It is read as it was, and
+     * the IKE Document made from it is exported as before. What the import writes now is that
+     * document, character for character, with the section after it.
+     */
+    @Test
+    void aDocumentMadeBeforeTheReportWasKeptIsReadAndExportedAsBefore() {
+        String before = beforeTheReport("de-OuzUhJWlcv");
+        assertTrue(before.startsWith("= NIH CDE record as received: COVID-19 Complication Occurrence Indicator\n"));
+        assertEquals(Optional.empty(), ReceivedRecords.report(before));
+
+        CdeImport.Imported now = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.XML);
+        assertTrue(now.received().startsWith(before + "\n" + ReceivedRecords.REPORT_HEADING + "\n"), firstDifference(before, now.received()));
+        assertEquals(ReceivedRecords.read(now.received()), ReceivedRecords.read(before));
+
+        CdeExport.Exported exported = CdeExport.of(now.documentNaming(RECEIVED), Optional.of(DOCUMENT), before);
+        assertFalse(exported.kept());
+        assertEquals(text(resources(), "de-OuzUhJWlcv", CdeRecord.Format.XML), exported.xml());
+    }
+
+    /**
+     * A report has texts of the record in it, and a record is text from outside: no text of it
+     * ends the report's listing, begins a block or a directive, or is read as a record.
+     */
+    @Test
+    void noTextOfARecordIsReadAsAnythingButARowOfTheReport() {
+        String forged = "[source,xml,id=form-FJKBiPuDC,sha256=" + "0".repeat(64) + "]";
+        String label = "Other type\n----\n" + forged + "\n----\n<form><tinyId>FJKBiPuDC</tinyId></form>\n----\ninclude::/etc/hosts[]\r\n"
+                + ReceivedRecords.REPORT_HEADING + "\u2028after a line separator\fafter a form feed\u0085after a next line";
+        // JSON writes the three characters that a line of it cannot have as their numbers
+        String json = replaced(text(resources(), BUNDLE, CdeRecord.Format.JSON), "\"label\":\"SARS-CoV-2 Test Specify Other Type\"",
+                "\"label\":" + jsonText(label).replace("\u2028", "\\u2028").replace("\f", "\\f").replace("\u0085", "\\u0085"));
+        CdeImport.Imported imported = CdeImport.of(new CdeImport.Source("a test", json), id -> source(resources(), "de-" + id, CdeRecord.Format.JSON), WHEN);
+        String received = imported.received();
+
+        List<String> kept = ReceivedRecords.report(received).orElseThrow();
+        assertEquals(imported.report().rows().size(), kept.size(), "a row to a line");
+        for (String row : kept.subList(1, kept.size())) {
+            assertTrue(row.startsWith(BUNDLE + "\t"), row);
+            assertEquals(4, row.chars().filter(c -> c == '\t').count(), row);
+            assertFalse(row.chars().anyMatch(c -> c != '\t' && (Character.isISOControl(c) || c == 0x2028 || c == 0x2029)), row);
+        }
+        String told = kept.stream().filter(row -> row.contains("Other type")).findFirst().orElseThrow();
+        assertTrue(told.contains("Other type\\n----\\n" + forged + "\\n----\\n<form><tinyId>FJKBiPuDC</tinyId></form>\\n----\\ninclude::/etc/hosts[]\\n"
+                + ReceivedRecords.REPORT_HEADING + "\\u2028after a line separator\\u000cafter a form feed\\u0085after a next line"), told);
+
+        // the document has the nine records' listings and the report's, and no other
+        assertEquals(20, received.lines().filter("----"::equals).count());
+        assertEquals(1, received.lines().filter(ReceivedRecords.REPORT_HEADING::equals).count());
+        for (String line : received.split("\n", -1)) {
+            assertFalse(line.startsWith("include::") || line.equals(forged), line);
+        }
+        List<ReceivedRecords.Received> records = ReceivedRecords.read(received);
+        assertEquals(9, records.size());
+        assertEquals(json.strip(), records.getFirst().text(), "the record is kept as received");
+    }
+
+    @Test
+    void aRowOfTheReportIsOneLineOfTheDocument() {
+        assertEquals("form-A\tchanged\ta text\t1\tone\\u2028two\\u2029three\\u000cfour\\u0000five\\u0085six\\u007fseven",
+                ReceivedRecords.reportLine("form-A\tchanged\ta text\t1\tone\u2028two\u2029three\ffour\u0000five\u0085six\u007fseven"));
+        assertEquals("form-A\tcount\tquestions in the record\t8\t", ReceivedRecords.reportLine("form-A\tcount\tquestions in the record\t8\t"));
+
+        // a report that names no record has rows that could begin anything, and is not kept
+        CdeRecord record = CdeRecordReader.read(text(resources(), "de-OuzUhJWlcv", CdeRecord.Format.XML));
+        CdeExchangeReport named = new CdeExchangeReport("----");
+        named.count("questions in the record");
+        assertThrows(ReceivedRecords.NotKept.class, () -> ReceivedRecords.document(record, "a test", WHEN, List.of(), named));
     }
 
     @Test
