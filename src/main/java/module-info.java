@@ -233,6 +233,12 @@ module komet.claude {
     provides network.ike.komet.document.DocumentConceptWriter
             with network.ike.komet.claude.authoring.DocumentConceptWrites;
 
+    // A concept set and a questionnaire block, as the document plugin's export of an HL7 guide reads them.
+    provides network.ike.komet.document.guide.GuideSetReader
+            with network.ike.komet.claude.conceptset.GuideSetReads;
+    provides network.ike.komet.document.guide.GuideFormReader
+            with network.ike.komet.claude.questionnaire.GuideFormReads;
+
     // The decision blocks as structured kinds of a stored document: a [decision-tree],
     // [complex-concept], [anf], [calculator] or [calculate] listing block draws on the stamped
     // surface through the transcript's renderers (ike-lab-documents dev-decision-document).
