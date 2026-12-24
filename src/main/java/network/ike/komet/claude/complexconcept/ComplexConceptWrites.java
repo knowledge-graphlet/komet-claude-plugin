@@ -67,10 +67,16 @@ public final class ComplexConceptWrites {
     private ComplexConceptWrites() {
     }
 
-    /** What a write did: the complex concept's public id when it was written, and a sentence for the person. */
-    public record Written(Optional<PublicId> concept, String message) {
+    /**
+     * What a write did.
+     *
+     * @param concept the complex concept's public id when the knowledge base has it as the block states it
+     * @param changed whether this write changed the knowledge base; false when it had the concept so already
+     * @param message a sentence for the person
+     */
+    public record Written(Optional<PublicId> concept, boolean changed, String message) {
         static Written refused(String message) {
-            return new Written(Optional.empty(), message);
+            return new Written(Optional.empty(), false, message);
         }
 
         /** @return whether anything was written */
@@ -153,7 +159,7 @@ public final class ComplexConceptWrites {
         if (existing.isPresent()) {
             SemanticEntityVersion head = view.<SemanticEntityVersion>latest(existing.getAsLong()).get();
             if (specification.equals(head.fieldValues().get(0))) {
-                return new Written(Optional.of(complexConcept), "The complex concept " + name
+                return new Written(Optional.of(complexConcept), false, "The complex concept " + name
                         + " is already in the knowledge base as this block states it; nothing was written.");
             }
             if (!revises(context, head, facades, view)) {
@@ -174,7 +180,7 @@ public final class ComplexConceptWrites {
             if (existing.isEmpty()) {
                 writer.semantic(specificationId(complexConcept), KometPattern.COMPLEX_CONCEPT_PATTERN,
                         EntityProxy.Concept.make(name, complexConcept), specification);
-                return new Written(Optional.of(complexConcept), "Proposed the complex concept " + name + ", "
+                return new Written(Optional.of(complexConcept), true, "Proposed the complex concept " + name + ", "
                         + complexConcept.idString() + ", with its specification" + concepts + "; uncommitted, commit to keep it.");
             }
             SemanticVersions.Versioned versioned = SemanticVersions.version(existing.getAsLong(),
@@ -183,7 +189,7 @@ public final class ComplexConceptWrites {
                 writer.rollback();
                 return Written.refused(versioned.refusal().get());
             }
-            return new Written(Optional.of(complexConcept), (versioned.replacedPending()
+            return new Written(Optional.of(complexConcept), true, (versioned.replacedPending()
                     ? "Rewrote the specification of " + name + " in its uncommitted version"
                     : "Wrote a new version of the specification of " + name) + concepts + "; uncommitted, commit to keep it.");
         } catch (RuntimeException e) {

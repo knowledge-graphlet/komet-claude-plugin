@@ -369,6 +369,19 @@ public final class DocumentBlockKinds {
             return Optional.of(network.ike.komet.claude.complexconcept.ComplexConceptWrites
                     .write(source.content(), view, edit, StructuredBlocks.context(block, content(previous))).message());
         }
+
+        /**
+         * An import of the document writes the complex concept as saving the block does, unpublished, so nobody
+         * has to press Propose in each block (decision 8 of {@code plan-2026-12-23-documents-as-an-artifact},
+         * settled by KEC on 2026-12-23).
+         */
+        @Override
+        public Optional<Stated> writeOnImport(Source source, long block, Optional<String> previous, ViewCalculator view,
+                                              dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+            network.ike.komet.claude.complexconcept.ComplexConceptWrites.Written written = network.ike.komet.claude.complexconcept.ComplexConceptWrites
+                    .write(source.content(), view, edit, StructuredBlocks.context(block, content(previous)));
+            return Optional.of(new Stated(written.wrote(), written.changed(), written.message()));
+        }
     }
 
     /** {@code [anf]}: the statement, folded, which a tree's node may name. */
