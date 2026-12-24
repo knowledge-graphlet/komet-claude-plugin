@@ -105,11 +105,12 @@ public final class CdeImport {
      *                 not to be rendered, or when its text cannot be kept
      */
     public static Imported of(Source record, Function<String, Optional<Source>> elements, Instant when) {
-        return of(record, elements, when, report -> { });
+        return of(record, elements, CodeConcepts.NONE, when, report -> { });
     }
 
     /**
-     * Makes the two documents of an import, with rows in the report that only the caller can give.
+     * Makes the two documents of an import, with the concepts of a knowledge base and with rows in the report that
+     * only the caller can give.
      *
      * <p>The report is kept whole as the last section of the document that keeps the record, so every row has to
      * be in it before that document is written. What the caller knows only once the elements' records were asked
@@ -117,12 +118,15 @@ public final class CdeImport {
      *
      * @param record   the record's text and where it came from
      * @param elements the text of the record of a data element by its identifier
+     * @param concepts finds the concept of a code: an answer whose name the repository hides is written with the
+     *                 concept's name, and the report says which codes have a concept and which have none
      * @param when     when the record was received
      * @param more     adds the caller's rows to the report, after every record was read and before the documents are written
      * @return the documents and the report
      * @throws Refused as {@link #of(Source, Function, Instant)}
      */
-    static Imported of(Source record, Function<String, Optional<Source>> elements, Instant when, Consumer<CdeExchangeReport> more) {
+    static Imported of(Source record, Function<String, Optional<Source>> elements, CodeConcepts concepts, Instant when,
+                       Consumer<CdeExchangeReport> more) {
         CdeRecord read;
         try {
             read = CdeRecordReader.read(record.text());
@@ -149,9 +153,9 @@ public final class CdeImport {
         try {
             kept.add(new ReceivedRecords.Received(name, read.format(), ReceivedRecords.kept(read.format(), record.text())));
             if (read.kind() == CdeRecord.Kind.FORM) {
-                result = CdeToQuestionnaire.form(read, id -> element(id, elements, kept, notRead));
+                result = CdeToQuestionnaire.form(read, id -> element(id, elements, kept, notRead), concepts);
             } else {
-                result = CdeToQuestionnaire.element(read);
+                result = CdeToQuestionnaire.element(read, concepts);
             }
         } catch (ReceivedRecords.NotKept notKept) {
             throw refused(name, notKept.getMessage(), "a record whose text cannot be kept");
@@ -160,10 +164,13 @@ public final class CdeImport {
         notRead.forEach((id, why) -> report.note("not-read", "the record of an element that could not be read",
                 CdeToQuestionnaire.REGISTRY + id + ": " + why));
         report.count("records kept as received", kept.size());
+        if (concepts != CodeConcepts.NONE) {
+            concepts.report(kept.stream().map(ReceivedRecords.Received::record).toList(), report);
+        }
         more.accept(report);
         String received;
         try {
-            received = ReceivedRecords.document(read, record.from(), when, kept, report);
+            received = ReceivedRecords.document(read, record.from(), when, kept, result.ofFields(), report);
         } catch (ReceivedRecords.NotKept notKept) {
             throw refused(name, notKept.getMessage(), "a record whose report cannot be kept");
         }

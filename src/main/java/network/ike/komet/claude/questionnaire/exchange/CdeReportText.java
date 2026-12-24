@@ -15,14 +15,21 @@
  */
 package network.ike.komet.claude.questionnaire.exchange;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
- * The report of an import and of an export in words for the author: one sentence for the status
- * line, and the list of what the author should know, which Komet shows in Warnings and Errors.
+ * The report of an import and of an export, and what a comparison found, in words for the author:
+ * one sentence for the status line, and the list of what the author should know, which Komet
+ * shows in Warnings and Errors.
  *
  * <p>The list has the rows of the report that say something was left out, written in another
  * way, or found to differ. The counts, and the row of each field of the record, are not in it.
@@ -31,6 +38,9 @@ final class CdeReportText {
 
     /** The most rows a list has; beyond them it says how many more there are. */
     static final int ROWS = 40;
+
+    /** The most lines the list of a comparison has: no document keeps them all, as it does the report of an import. */
+    static final int DIFFERENCES = 200;
 
     /** Where the list is, at the end of a sentence that has one. */
     static final String SEE_LIST = " The list is in Warnings and Errors.";
@@ -67,17 +77,42 @@ final class CdeReportText {
      * @return the list, a line to a row; empty when no row is one an author should know of
      */
     static Optional<String> list(String first, CdeExchangeReport report) {
-        List<CdeExchangeReport.Row> rows = notable(report);
-        if (rows.isEmpty()) {
+        List<String> lines = new ArrayList<>(notable(report).stream().map(row -> KINDS.get(row.kind()) + ": " + row.item()
+                + (row.count() > 1 ? " (" + row.count() + ")" : "") + (row.detail().isBlank() ? "" : " — " + row.detail())).toList());
+        codes(report).ifPresent(lines::add);
+        if (lines.isEmpty()) {
             return Optional.empty();
         }
-        StringBuilder list = new StringBuilder(first);
-        rows.stream().limit(ROWS).forEach(row -> list.append("\n- ").append(KINDS.get(row.kind())).append(": ").append(row.item())
-                .append(row.count() > 1 ? " (" + row.count() + ")" : "").append(row.detail().isBlank() ? "" : " — " + row.detail()));
-        if (rows.size() > ROWS) {
-            list.append("\n- and ").append(rows.size() - ROWS).append(" more");
+        return Optional.of(list(first, lines, ROWS));
+    }
+
+    /** The longest name of a terminology that a sentence says: a record can have a whole description where the name belongs. */
+    private static final int TERMINOLOGY = 24;
+
+    /** The terminology of a code of a report, as {@code NCIt} of {@code NCIt:C16210}. */
+    private static String terminology(String code) {
+        String named = code.substring(0, code.indexOf(':'));
+        return named.length() > TERMINOLOGY ? "others" : named;
+    }
+
+    /**
+     * One line for the codes that the knowledge base has no concept for: how many of how many, by
+     * terminology. Each code is a row of the report that the document with the record keeps.
+     */
+    private static Optional<String> codes(CdeExchangeReport report) {
+        Map<String, Integer> without = new TreeMap<>();
+        report.entries().stream().filter(row -> row.kind().equals("no-concept"))
+                .forEach(row -> without.merge(terminology(row.item()), 1, Integer::sum));
+        if (without.isEmpty()) {
+            return Optional.empty();
         }
-        return Optional.of(list.toString());
+        int missing = report.of("no-concept");
+        int all = missing + report.of("concept");
+        String many = missing == all ? all == 1 ? "the record's one code has" : "none of the record's " + all + " codes has"
+                : missing + " of the record's " + all + " codes " + (missing == 1 ? "has" : "have");
+        return Optional.of("Codes: " + many + (missing == all && all > 1 ? " a" : " no") + " concept in this knowledge base ("
+                + without.entrySet().stream().map(each -> each.getKey() + " " + each.getValue()).collect(Collectors.joining(", "))
+                + "). The report of the import names " + (missing == 1 ? "it" : "each") + ".");
     }
 
     /**
@@ -142,7 +177,7 @@ final class CdeReportText {
         CdeExchangeReport report = exported.report();
         StringBuilder sentence = new StringBuilder("Wrote ").append(file).append(": ");
         if (!exported.kept()) {
-            sentence.append("the record as received. Its fields give the questionnaire back, so nothing is added.");
+            sentence.append("the record as received. The questionnaire is as the import wrote it, so nothing is added.");
             return sentence.toString();
         }
         sentence.append("the record as received, with the questionnaire kept in its properties and named in its ids.");
@@ -167,6 +202,96 @@ final class CdeReportText {
             sentence.append(SEE_LIST);
         }
         return sentence.toString();
+    }
+
+    // ---- the comparison with the record as it is now --------------------------------------------
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
+
+    private static String day(Instant at) {
+        return DAY.format(at.atZone(ZoneId.systemDefault()));
+    }
+
+    /**
+     * The sentence of a comparison. That nothing differs is said only when every record was
+     * fetched and compared.
+     *
+     * @param changes what the comparison found
+     * @return the sentence
+     */
+    static String compared(CdeChanges changes) {
+        String named = changes.title() + " (" + changes.record() + ")";
+        String received = "received" + changes.received().map(at -> " on " + day(at)).orElse("");
+        int records = changes.records().size();
+        int elements = records - 1;
+        int differing = changes.in(CdeChanges.State.DIFFERS).size();
+        int notFetched = changes.in(CdeChanges.State.NOT_FETCHED).size();
+        boolean ownGone = changes.records().getFirst().state() == CdeChanges.State.GONE;
+        int elementsGone = changes.in(CdeChanges.State.GONE).size() - (ownGone ? 1 : 0);
+        int compared = records - notFetched - elementsGone - (ownGone ? 1 : 0);
+
+        List<String> said = new ArrayList<>();
+        if (ownGone) {
+            said.add("The NIH CDE Repository no longer has " + named + ", which was " + received + ".");
+        }
+        if (differing > 0) {
+            String differences = many(changes.differences(), "difference") + (records == 1 ? "." : ", in " + differing + " of the " + many(compared, "record") + " compared.");
+            said.add(ownGone ? "Its elements have " + differences : named + " differs at the NIH CDE Repository from the record " + received + ": " + differences);
+            changes.sameBlock().ifPresent(same -> said.add(same ? "An import now would write the same questionnaire." : "An import now would write another questionnaire."));
+        } else if (!ownGone && compared == records) {
+            said.add("Nothing differs: " + named + " at the NIH CDE Repository is as it was " + received + (records == 1 ? "."
+                    : elements == 1 ? ", and so is the record of its data element." : ", and so are the records of its " + elements + " data elements."));
+        } else if (compared > 0) {
+            said.add((ownGone ? "" : named + ": ") + (ownGone ? "No" : "no") + " difference in the " + many(compared, "record") + " that could be compared.");
+        }
+        if (elementsGone > 0) {
+            said.add("The repository no longer has " + many(elementsGone, "element's record", "elements' records") + ".");
+        }
+        if (notFetched > 0) {
+            said.add(many(notFetched, "element's record", "elements' records") + " could not be fetched, so whether "
+                    + (notFetched == 1 ? "it has" : "they have") + " changed is not known.");
+        }
+        if (changes.hidden() > 0) {
+            boolean one = changes.hidden() == 1;
+            said.add(many(changes.hidden(), "text") + (one ? " is" : " are") + " not compared: the repository shows "
+                    + (one ? "it" : "them") + " only to a reader who is signed in.");
+        }
+        return String.join(" ", said) + (differences(changes).isPresent() ? SEE_LIST : "");
+    }
+
+    /**
+     * The list of a comparison: each difference, each record that is gone, and each that was not fetched.
+     *
+     * @param changes what the comparison found
+     * @return the list, a line to a part; empty when there is nothing to list
+     */
+    static Optional<String> differences(CdeChanges changes) {
+        List<String> lines = new ArrayList<>();
+        for (CdeChanges.One one : changes.records()) {
+            boolean form = one.name().startsWith("form-");
+            String named = (form ? "Form " : "Data element ") + one.name().substring(form ? 5 : 3) + ": ";
+            switch (one.state()) {
+                case GONE -> lines.add(named + "the repository no longer has it");
+                case NOT_FETCHED -> lines.add(named + "not fetched, so whether it has changed is not known. " + one.reason());
+                case SAME -> one.changed().ifPresent(at -> lines.add(named + "last changed on " + day(at) + ", as the repository says, and nothing that is compared differs"));
+                case DIFFERS -> {
+                    one.differences().forEach(difference -> lines.add(named + difference.what() + " \u2014 " + difference.detail()));
+                    one.changed().ifPresent(at -> lines.add(named + "last changed on " + day(at) + ", as the repository says"));
+                }
+            }
+        }
+        return lines.isEmpty() ? Optional.empty() : Optional.of(list(changes.title() + " (" + changes.record() + "), as received"
+                + changes.received().map(at -> " on " + day(at)).orElse("") + " and as the NIH CDE Repository has it now. Neither document was changed.", lines, DIFFERENCES));
+    }
+
+    /** A first sentence and the lines beneath it, at most so many of them. */
+    private static String list(String first, List<String> lines, int most) {
+        StringBuilder list = new StringBuilder(first);
+        lines.stream().limit(most).forEach(line -> list.append("\n- ").append(line));
+        if (lines.size() > most) {
+            list.append("\n- and ").append(lines.size() - most).append(" more");
+        }
+        return list.toString();
     }
 
     private static String many(int count, String one) {

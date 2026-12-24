@@ -31,6 +31,8 @@ import java.util.Map;
  *   <li>{@code no-line}: a part of the record that the block has no line for, one row for each;</li>
  *   <li>{@code changed}: a text the import did not write exactly as the record has it;</li>
  *   <li>{@code differs}: a place where the form's copy of an element is not the element's own record;</li>
+ *   <li>{@code concept}: a code whose concept the knowledge base has, with the concept's name and its UUID;</li>
+ *   <li>{@code no-concept}: a code that the knowledge base has no concept for;</li>
  *   <li>{@code field}: a field of the record, how many values it has, and where they stand in the document.</li>
  * </ul>
  * An export adds three kinds:
@@ -112,8 +114,13 @@ public final class CdeExchangeReport {
 
     /** A row of another kind: what the writer of stage 2 did, or found, for one line or one part. */
     void note(String kind, String item, String detail) {
+        note(kind, item, 1, detail);
+    }
+
+    /** A row of another kind that says how many. */
+    void note(String kind, String item, int count, String detail) {
         notes.merge(kind, 1, Integer::sum);
-        rows.add(row(kind, item, 1, detail));
+        rows.add(row(kind, item, count, detail));
     }
 
     /** How many rows of a kind were noted. */

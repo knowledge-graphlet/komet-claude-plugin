@@ -271,10 +271,11 @@ module komet.claude {
                  network.ike.komet.claude.conceptset.model.ConceptSetSpecificationIdentityTable;
 
     // The exchange of an IKE Document with a record of the NIH CDE Repository: New Document from NIH CDE Record…
-    // in the Documents tray, and Export NIH CDE XML… in the document card's More menu.
+    // in the Documents tray, and Export NIH CDE XML… and Compare with NIH CDE Record in the document card's More menu.
     provides network.ike.komet.document.DocumentCommand
             with network.ike.komet.claude.questionnaire.exchange.CdeImportCommand,
-                 network.ike.komet.claude.questionnaire.exchange.CdeExportCommand;
+                 network.ike.komet.claude.questionnaire.exchange.CdeExportCommand,
+                 network.ike.komet.claude.questionnaire.exchange.CdeCompareCommand;
 
     // Evrete accesses the rule class via MethodHandles. Like komet/rules (an
     // `open module`), the rule package must be opened UNQUALIFIED — a qualified

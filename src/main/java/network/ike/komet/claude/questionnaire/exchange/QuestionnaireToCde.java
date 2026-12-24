@@ -35,7 +35,7 @@ import java.util.function.Function;
  *       the code of an answer. The author's words stay in the block.</li>
  *   <li>Everything else the author did has no place in a record: the topic of a question, the
  *       result an answer states, a further statement, an entry or a choice of the author's own.
- *       When the fields of the record do not give the document's block back, the block's
+ *       When the document's block is not the one the import wrote, the block's
  *       text is kept whole in one entry of the record's {@code properties}, with the key
  *       {@value CdeToQuestionnaire#PROPERTY_KEY} and the source
  *       {@value CdeToQuestionnaire#PROPERTY_SOURCE}. The block's id is one entry of the record's
@@ -70,11 +70,13 @@ final class QuestionnaireToCde {
      * @param documentId the public id of the document; empty for a document that has none
      * @param received   the record the block was made from, a form or an element
      * @param elements   the record of an element by its identifier, as received
+     * @param written    the block that the import wrote from the fields of the record, and its id, where it was kept;
+     *                   without it the document is compared with what those fields give now
      * @return the record as it is written, and the report
      * @throws IllegalArgumentException when the block cannot be read, or names another record as its source
      */
     static Result export(String block, String blockId, Optional<UUID> documentId, CdeRecord received,
-                         Function<String, Optional<CdeRecord>> elements) {
+                         Function<String, Optional<CdeRecord>> elements, Optional<CdeToQuestionnaire.Block> written) {
         boolean form = received.kind() == CdeRecord.Kind.FORM;
         CdeExchangeReport report = new CdeExchangeReport((form ? "form-" : "de-") + received.tinyId());
         ExchangeBlock.Block document = ExchangeBlock.read(block);
@@ -89,18 +91,19 @@ final class QuestionnaireToCde {
 
         // every change is made in a copy; the record as received is not touched
         CdeRecord copy = copy(received);
-        CdeToQuestionnaire.Result read = form ? CdeToQuestionnaire.fields(copy, elements) : CdeToQuestionnaire.fieldsOfElement(copy);
+        CdeToQuestionnaire.Block imported = written.orElseGet(
+                () -> (form ? CdeToQuestionnaire.fields(copy, elements) : CdeToQuestionnaire.fieldsOfElement(copy)).ofFields());
 
-        BlockDifference difference = BlockDifference.between(ExchangeBlock.read(read.block()), document);
+        BlockDifference difference = BlockDifference.between(ExchangeBlock.read(imported.text()), document);
         report.count("lines of the document's block", lines(block));
         report.count("lines that are the author's", difference.authorLines());
         report.count("texts of the registry that the document has as received", difference.same());
         difference.notes().forEach(note -> report.note(note.kind(), note.item(), note.detail()));
         difference.changes().forEach(change -> reworded(change, report));
 
-        // the block is kept in the record only when the record's fields do not give it back, text and id
-        boolean property = !read.block().equals(block) || !read.blockId().equals(blockId);
-        if (read.block().equals(block) && property) {
+        // the block is kept in the record only when it is not the one the import wrote, text and id
+        boolean property = !imported.text().equals(block) || !imported.id().equals(blockId);
+        if (imported.text().equals(block) && property) {
             report.count("the block kept for its id alone, which is not the one an import gives");
         }
         boolean had = CdeToQuestionnaire.keptBlock(copy.root()).isPresent();
@@ -110,9 +113,9 @@ final class QuestionnaireToCde {
         } else {
             if (had) {
                 drop(copy.root());
-                report.count("the kept block taken out of the record's properties, the fields giving the same block");
+                report.count("the kept block taken out of the record's properties, an import writing the same block without it");
             }
-            report.count("the record's fields give the document's block back, so no property is written");
+            report.count("the document's block is the one the import wrote, so no property is written");
         }
         return new Result(copy, property, report);
     }

@@ -26,7 +26,7 @@ import java.util.UUID;
  *
  * <p>The export starts from the record as received, which the second document of the import keeps
  * (decision 3 of {@code plan-2026-12-23-cde-xml-exchange}). The registry's fields are written as
- * received (decision 10). When those fields do not give the document's block back, the block's
+ * received (decision 10). When the document's block is not the one the import wrote, the block's
  * text is one entry of the record's {@code properties}, and the block's id and the document's
  * public id are two entries of its {@code ids}, all with the source IKE (decision 4). The export
  * of a form writes the form's record, and changes no element's record.
@@ -95,12 +95,14 @@ public final class CdeExport {
                 "This document does not say which NIH CDE record it was made from: its header has no cde-record attribute."));
         String id = named.substring(CdeToQuestionnaire.REGISTRY.length());
         List<ReceivedRecords.Received> records;
+        Optional<CdeToQuestionnaire.Block> written;
         try {
             records = ReceivedRecords.read(received);
+            written = ReceivedRecords.written(received);
         } catch (ReceivedRecords.NotKept changed) {
             throw new Refused(changed.getMessage() + " Bring the record in again to export it.");
         }
-        ReceivedRecords.Received own = ReceivedRecords.find(records, "form-" + id).or(() -> ReceivedRecords.find(records, "de-" + id))
+        ReceivedRecords.Received own = ReceivedRecords.own(records, id)
                 .orElseThrow(() -> new Refused("The record " + named + " as received is not in the document that should keep it."));
         CdeRecord record;
         try {
@@ -119,16 +121,16 @@ public final class CdeExport {
         QuestionnaireToCde.Result result;
         try {
             result = QuestionnaireToCde.export(block.get().text(), block.get().id(), documentId, record,
-                    element -> ReceivedRecords.find(records, "de-" + element).map(ReceivedRecords.Received::record));
+                    element -> ReceivedRecords.find(records, "de-" + element).map(ReceivedRecords.Received::record), written);
         } catch (IllegalArgumentException notExported) {
             throw new Refused("The questionnaire block cannot be exported: " + notExported.getMessage() + ".");
         }
-        CdeRecordWriter.Written written = CdeRecordWriter.write(result.record());
+        CdeRecordWriter.Written xml = CdeRecordWriter.write(result.record());
         CdeExchangeReport report = result.report();
-        written.leftOut().forEach((what, many) -> report.count("not written, as NLM's XML does not have it: " + what, many));
-        if (written.dates() > 0) {
-            report.count("dates written in the clock form of NLM's XML", written.dates());
+        xml.leftOut().forEach((what, many) -> report.count("not written, as NLM's XML does not have it: " + what, many));
+        if (xml.dates() > 0) {
+            report.count("dates written in the clock form of NLM's XML", xml.dates());
         }
-        return new Exported(own.name() + ".xml", written.xml(), result.property(), report);
+        return new Exported(own.name() + ".xml", xml.xml(), result.property(), report);
     }
 }

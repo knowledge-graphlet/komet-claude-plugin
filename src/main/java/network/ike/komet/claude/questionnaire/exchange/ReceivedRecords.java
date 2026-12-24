@@ -53,6 +53,10 @@ import java.util.regex.Pattern;
  * reader of XML. The reader that made the record reads the kept text again, and a text that does
  * not give the same record is not kept.
  *
+ * <p>After the records stands the questionnaire that the import wrote from them, with its id, which
+ * an export compares the IKE Document with. A document made before it was kept has no such section;
+ * an export of it compares with what the fields of the record give.
+ *
  * <p>The last section of the document is the report of the import, whole: every row of
  * {@link CdeExchangeReport}, so that what the import did with the record stays with the record
  * (ruled by KEC on 2026-12-23). An export does not read it. A document made before the report was
@@ -65,6 +69,9 @@ final class ReceivedRecords {
 
     /** The attribute of an IKE Document's header that names this document, by its public id. */
     static final String ATTRIBUTE = "cde-record-as-received";
+
+    /** The attribute of this document's own header that says when the records were received. */
+    private static final String RECEIVED_ATTRIBUTE = "cde-received";
 
     /**
      * One record as it is kept.
@@ -196,15 +203,17 @@ final class ReceivedRecords {
      * @param from    where it was received from, an address or a file's name
      * @param when    when it was received
      * @param records the record and the records of the elements it asks, each as it is kept, the record first
+     * @param written the questionnaire that the import wrote from the fields of the record, and its id
      * @param report  the report of the import, with every row it is to have
      * @return the document's text
-     * @throws NotKept when a row of the report cannot be kept as a line of the document
+     * @throws NotKept when a line of the questionnaire or a row of the report cannot be kept as a line of the document
      */
-    static String document(CdeRecord record, String from, Instant when, List<Received> records, CdeExchangeReport report) {
+    static String document(CdeRecord record, String from, Instant when, List<Received> records, CdeToQuestionnaire.Block written,
+                           CdeExchangeReport report) {
         StringBuilder document = new StringBuilder();
         document.append("= ").append(title(record.name())).append('\n');
         document.append(':').append(CdeToQuestionnaire.RECORD_ATTRIBUTE).append(": ").append(CdeToQuestionnaire.REGISTRY).append(record.tinyId()).append('\n');
-        document.append(":cde-received: ").append(when.truncatedTo(ChronoUnit.SECONDS)).append('\n');
+        document.append(':').append(RECEIVED_ATTRIBUTE).append(": ").append(when.truncatedTo(ChronoUnit.SECONDS)).append('\n');
         document.append(":cde-received-from: ").append(CdeToQuestionnaire.oneLine(from)).append('\n');
         document.append('\n');
         document.append("This document keeps a record of the NIH CDE Repository as it was received");
@@ -218,6 +227,7 @@ final class ReceivedRecords {
                     .append(",sha256=").append(sha256(each.text())).append("]\n");
             document.append("----\n").append(each.text()).append("\n----\n");
         }
+        document.append('\n').append(writtenSection(written));
         document.append('\n').append(reportSection(report));
         return document.toString();
     }
@@ -226,6 +236,66 @@ final class ReceivedRecords {
 
     /** The heading of the document's last section, which keeps the report of the import. */
     static final String REPORT_HEADING = "== Report of the import";
+
+    /** The heading of the section that keeps the questionnaire the import wrote. */
+    static final String WRITTEN_HEADING = "== Questionnaire as the import wrote it";
+
+    private static final Pattern WRITTEN_LISTING =
+            Pattern.compile("^\\[source,text,id=import-questionnaire,block=([A-Za-z0-9_.-]*),sha256=([0-9a-f]{64})]$");
+
+    /**
+     * The questionnaire that the import wrote from the fields of the record, as a section of its
+     * own. An import may write what the record's fields alone do not give again: the name that a
+     * knowledge base has for a code. An export compares the document with this text, so that a
+     * document nobody edited gives the record back as it was received.
+     */
+    private static String writtenSection(CdeToQuestionnaire.Block written) {
+        String text = written.text().endsWith("\n") ? written.text().substring(0, written.text().length() - 1) : written.text();
+        for (String line : text.split("\n", -1)) {
+            if (HYPHENS.matcher(line).matches() || line.indexOf('\r') >= 0) {
+                throw new NotKept("A line of the questionnaire cannot be kept as text, so the record is not brought in.");
+            }
+        }
+        return WRITTEN_HEADING + "\n\n"
+                + "The questionnaire that the import wrote from the fields of the record. An export compares the IKE Document with it,\n"
+                + "so a document that nobody edited gives the record back as it was received.\n\n"
+                + "[source,text,id=import-questionnaire,block=" + written.id() + ",sha256=" + sha256(text) + "]\n----\n" + text + "\n----\n";
+    }
+
+    /**
+     * Reads the questionnaire that the import wrote.
+     *
+     * @param document the document's text
+     * @return the questionnaire and its id; empty when the document keeps none, as a document made before 2026-12-24 keeps none
+     * @throws NotKept when the text is not the text that was kept
+     */
+    static Optional<CdeToQuestionnaire.Block> written(String document) {
+        String[] lines = document.split("\n", -1);
+        for (int i = 0; i + 1 < lines.length; i++) {
+            if (!lines[i + 1].equals("----")) {
+                continue;
+            }
+            Matcher written = WRITTEN_LISTING.matcher(lines[i]);
+            boolean found = written.matches();
+            if (!found && !LISTING.matcher(lines[i].strip()).matches()) {
+                continue;
+            }
+            StringBuilder text = new StringBuilder();
+            int close = i + 2;
+            while (close < lines.length && !lines[close].equals("----")) {
+                text.append(text.isEmpty() ? "" : "\n").append(lines[close]);
+                close++;
+            }
+            if (found) {
+                if (!sha256(text.toString()).equals(written.group(2))) {
+                    throw new NotKept("The questionnaire that the import wrote is no longer the text that was kept: its text was changed in this knowledge base.");
+                }
+                return Optional.of(new CdeToQuestionnaire.Block(text + "\n", written.group(1)));
+            }
+            i = close; // a record's text: no line of it is looked at
+        }
+        return Optional.empty();
+    }
 
     private static final String REPORT_LISTING = "[source,tsv,id=import-report]";
     private static final Pattern RECORD_NAME = Pattern.compile("(?:form|de)-[A-Za-z0-9_-]{1,64}");
@@ -243,6 +313,8 @@ final class ReceivedRecords {
         kinds.put("reworded", "a text of the registry that the questionnaire kept in the record has in other words.");
         kinds.put("author", "a part of the questionnaire kept in the record that the record's fields have no place for.");
         kinds.put("not-in-document", "a part of the record that the questionnaire kept in the record does not have.");
+        kinds.put("concept", "a code that this knowledge base has a concept for, how many places of the records have the code, and the name and UUID of the concept, or of each where several have the code.");
+        kinds.put("no-concept", "a code that this knowledge base has no concept for, and how many places of the records have the code.");
         kinds.put("field", "a field of the record, how many values it has, and where they stand in the IKE Document.");
         return kinds;
     }
@@ -379,5 +451,22 @@ final class ReceivedRecords {
      */
     static Optional<Received> find(List<Received> records, String name) {
         return records.stream().filter(each -> each.name().equals(name)).findFirst();
+    }
+
+    /**
+     * @param records    the records a document keeps
+     * @param identifier the identifier of the record the IKE Document was made from
+     * @return that record: the form of that identifier, or else the data element
+     */
+    static Optional<Received> own(List<Received> records, String identifier) {
+        return find(records, "form-" + identifier).or(() -> find(records, "de-" + identifier));
+    }
+
+    /**
+     * @param document the document's text
+     * @return when the records were received; empty when the document does not say
+     */
+    static Optional<Instant> when(String document) {
+        return DocumentBlocks.attribute(document, RECEIVED_ATTRIBUTE).flatMap(CdeRecord::instant);
     }
 }

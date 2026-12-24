@@ -47,7 +47,7 @@ public final class CdeImportCommand implements DocumentCommand {
     public static final String ID = "cdeNewDocumentFromRecord";
 
     /** The title of what the command says in Warnings and Errors. */
-    static final String TITLE = "NIH CDE record brought in";
+    public static final String TITLE = "NIH CDE record brought in";
 
     /** The title of what it says there when a record is not brought in. */
     static final String NOT_DONE = "NIH CDE record not brought in";

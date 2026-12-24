@@ -105,7 +105,7 @@ final class CdeFetch {
     }
 
     /** One request; empty when the repository answers that it has no such record. */
-    private static Optional<CdeImport.Source> fetch(HttpClient http, CdeRecord.Kind kind, String id) {
+    static Optional<CdeImport.Source> fetch(HttpClient http, CdeRecord.Kind kind, String id) {
         String address = address(kind, id);
         HttpRequest request = HttpRequest.newBuilder(URI.create(address)).timeout(ANSWER).header("Accept", "application/json").GET().build();
         try {

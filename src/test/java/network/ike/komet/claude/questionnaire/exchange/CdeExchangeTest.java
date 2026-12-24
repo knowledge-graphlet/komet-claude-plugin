@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -220,7 +221,13 @@ class CdeExchangeTest {
             }
             CdeToQuestionnaire.Result document = read(received, elements);
 
-            QuestionnaireToCde.Result plain = QuestionnaireToCde.export(document.block(), document.blockId(), Optional.of(DOCUMENT), received, elements);
+            // compared with the block the import wrote, and, as for a document made before that was kept, with what the fields give
+            QuestionnaireToCde.Result plain = QuestionnaireToCde.export(document.block(), document.blockId(), Optional.of(DOCUMENT), received, elements,
+                    Optional.of(document.ofFields()));
+            if (!CdeRecordWriter.write(QuestionnaireToCde.export(document.block(), document.blockId(), Optional.of(DOCUMENT), received, elements,
+                    Optional.empty()).record()).xml().equals(asReceived)) {
+                faults.add(of + "written with no edit from a document that does not keep the import's block, the record is not the record as received");
+            }
             if (!CdeRecordWriter.write(plain.record()).xml().equals(asReceived)) {
                 faults.add(of + "written with no edit, the record is not the record as received");
             }
@@ -232,7 +239,8 @@ class CdeExchangeTest {
             String editedId = document.blockId() + "-edited";
             String editedDocument = DocumentBlocks.withBlock(document.document(), 0, edited)
                     .replace("[questionnaire, id=" + document.blockId() + "]\n", "[questionnaire, id=" + editedId + "]\n");
-            QuestionnaireToCde.Result kept = QuestionnaireToCde.export(edited, editedId, Optional.of(DOCUMENT), received, elements);
+            QuestionnaireToCde.Result kept = QuestionnaireToCde.export(edited, editedId, Optional.of(DOCUMENT), received, elements,
+                    Optional.of(document.ofFields()));
             String written = CdeRecordWriter.write(kept.record()).xml();
             CdeRecord without = new CdeRecord(received.kind(), received.format(), kept.record().root().copy(), List.of());
             QuestionnaireToCde.drop(without.root());
@@ -251,7 +259,8 @@ class CdeExchangeTest {
                 faults.add(of + "read again from what was written, the record does not name the document's public id");
             }
 
-            QuestionnaireToCde.Result second = QuestionnaireToCde.export(readAgain.block(), readAgain.blockId(), Optional.of(DOCUMENT), again, elements);
+            QuestionnaireToCde.Result second = QuestionnaireToCde.export(readAgain.block(), readAgain.blockId(), Optional.of(DOCUMENT), again, elements,
+                    Optional.of(readAgain.ofFields()));
             if (!CdeRecordWriter.write(second.record()).xml().equals(written)) {
                 faults.add(of + "written a second time from what was read, the text is not the same");
             }
@@ -295,9 +304,14 @@ class CdeExchangeTest {
             String text = text(folder, name, format);
             String kept = ReceivedRecords.kept(format, text);
             CdeRecord record = CdeRecordReader.read(text);
-            List<ReceivedRecords.Received> read = ReceivedRecords.read(ReceivedRecords.document(record, name, WHEN,
-                    List.of(new ReceivedRecords.Received(ReceivedRecords.name(record), format, kept)),
-                    new CdeExchangeReport(ReceivedRecords.name(record))));
+            CdeToQuestionnaire.Block block = read(record, id -> Optional.empty()).ofFields();
+            String document = ReceivedRecords.document(record, name, WHEN,
+                    List.of(new ReceivedRecords.Received(ReceivedRecords.name(record), format, kept)), block,
+                    new CdeExchangeReport(ReceivedRecords.name(record)));
+            if (!ReceivedRecords.written(document).equals(Optional.of(block))) {
+                return List.of(name + " from " + format + ": the questionnaire read from the document that keeps it is not the one the import wrote");
+            }
+            List<ReceivedRecords.Received> read = ReceivedRecords.read(document);
             boolean same = read.size() == 1 && read.getFirst().text().equals(kept) && read.getFirst().record().root().equals(record.root())
                     && CdeRecordWriter.write(read.getFirst().record()).xml().equals(CdeRecordWriter.write(record).xml());
             return same ? List.of() : List.of(name + " from " + format + ": the record read from the document that keeps it is not the record received");
@@ -394,7 +408,7 @@ class CdeExchangeTest {
                 + "        disposition = k:Performed[Performed] @id=398166005\n");
 
         String editedId = "sars-cov-2-test-edited";
-        QuestionnaireToCde.Result kept = QuestionnaireToCde.export(full, editedId, Optional.of(DOCUMENT), received, elements);
+        QuestionnaireToCde.Result kept = QuestionnaireToCde.export(full, editedId, Optional.of(DOCUMENT), received, elements, Optional.of(document.ofFields()));
         String keptXml = CdeRecordWriter.write(kept.record()).xml();
         CdeRecord without = new CdeRecord(received.kind(), received.format(), kept.record().root().copy(), List.of());
         QuestionnaireToCde.drop(without.root());
@@ -564,7 +578,7 @@ class CdeExchangeTest {
         assertFalse(CdeExchange.exportable(List.of("= A document of another kind", "", "A paragraph.")));
 
         CdeExport.Exported asReceived = CdeExport.of(named, Optional.of(DOCUMENT), imported.received());
-        assertEquals("Wrote /a/folder/form-FJKBiPuDC.xml: the record as received. Its fields give the questionnaire back, so nothing is added.",
+        assertEquals("Wrote /a/folder/form-FJKBiPuDC.xml: the record as received. The questionnaire is as the import wrote it, so nothing is added.",
                 CdeReportText.exported(asReceived, "/a/folder/form-FJKBiPuDC.xml"));
 
         String edited = withAuthorLine(DocumentBlocks.blocks(named).getFirst().text());
@@ -658,7 +672,7 @@ class CdeExchangeTest {
     @Test
     void whatOnlyTheCallerKnowsIsInTheReportBeforeItIsKept() {
         CdeImport.Imported imported = CdeImport.of(source(resources(), BUNDLE, CdeRecord.Format.XML).orElseThrow(),
-                id -> source(resources(), "de-" + id, CdeRecord.Format.XML), WHEN, report -> {
+                id -> source(resources(), "de-" + id, CdeRecord.Format.XML), CodeConcepts.NONE, WHEN, report -> {
                     report.count("element records fetched from the NIH CDE Repository", 8);
                     report.note("not-read", "the record of an element that could not be fetched", "nih-cde:LHWDb7DfVC: no answer");
                 });
@@ -672,7 +686,7 @@ class CdeExchangeTest {
     /**
      * A document made before the report was kept has no such section. It is read as it was, and
      * the IKE Document made from it is exported as before. What the import writes now is that
-     * document, character for character, with the section after it.
+     * document, character for character, with two sections after it.
      */
     @Test
     void aDocumentMadeBeforeTheReportWasKeptIsReadAndExportedAsBefore() {
@@ -681,7 +695,8 @@ class CdeExchangeTest {
         assertEquals(Optional.empty(), ReceivedRecords.report(before));
 
         CdeImport.Imported now = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.XML);
-        assertTrue(now.received().startsWith(before + "\n" + ReceivedRecords.REPORT_HEADING + "\n"), firstDifference(before, now.received()));
+        assertTrue(now.received().startsWith(before + "\n" + ReceivedRecords.WRITTEN_HEADING + "\n"), firstDifference(before, now.received()));
+        assertEquals(Optional.empty(), ReceivedRecords.written(before));
         assertEquals(ReceivedRecords.read(now.received()), ReceivedRecords.read(before));
 
         CdeExport.Exported exported = CdeExport.of(now.documentNaming(RECEIVED), Optional.of(DOCUMENT), before);
@@ -715,8 +730,8 @@ class CdeExchangeTest {
         assertTrue(told.contains("Other type\\n----\\n" + forged + "\\n----\\n<form><tinyId>FJKBiPuDC</tinyId></form>\\n----\\ninclude::/etc/hosts[]\\n"
                 + ReceivedRecords.REPORT_HEADING + "\\u2028after a line separator\\u000cafter a form feed\\u0085after a next line"), told);
 
-        // the document has the nine records' listings and the report's, and no other
-        assertEquals(20, received.lines().filter("----"::equals).count());
+        // the document has the nine records' listings, the questionnaire's and the report's, and no other
+        assertEquals(22, received.lines().filter("----"::equals).count());
         assertEquals(1, received.lines().filter(ReceivedRecords.REPORT_HEADING::equals).count());
         for (String line : received.split("\n", -1)) {
             assertFalse(line.startsWith("include::") || line.equals(forged), line);
@@ -736,7 +751,8 @@ class CdeExchangeTest {
         CdeRecord record = CdeRecordReader.read(text(resources(), "de-OuzUhJWlcv", CdeRecord.Format.XML));
         CdeExchangeReport named = new CdeExchangeReport("----");
         named.count("questions in the record");
-        assertThrows(ReceivedRecords.NotKept.class, () -> ReceivedRecords.document(record, "a test", WHEN, List.of(), named));
+        assertThrows(ReceivedRecords.NotKept.class, () -> ReceivedRecords.document(record, "a test", WHEN, List.of(),
+                new CdeToQuestionnaire.Block("form: \"a\"\n", "a"), named));
     }
 
     @Test
@@ -808,5 +824,183 @@ class CdeExchangeTest {
             System.out.println(names.size() + " records of " + folder + " checked, each from its XML and from its JSON: " + faults.size() + " faults");
         }
         assertEquals(List.of(), faults);
+    }
+
+    // ---- codes whose concept a knowledge base has -----------------------------------------------
+
+    /** A knowledge base that has a concept for every code, by whatever terminology: each is named for its code. */
+    private static final CodeConcepts EVERY_CODE = (system, code) -> List.of(
+            new CodeConcepts.Concept("The \"concept\" of " + system + " " + code, UUID.nameUUIDFromBytes((system + code).getBytes(StandardCharsets.UTF_8)), true));
+
+    private static CdeImport.Imported imported(Path folder, String name, CdeRecord.Format format, CodeConcepts concepts) {
+        return CdeImport.of(source(folder, name, format).orElseThrow(), id -> source(folder, "de-" + id, format), concepts, WHEN, report -> { });
+    }
+
+    /**
+     * Names read from a knowledge base stand in the document, and a document nobody edited still
+     * gives the record back as it was received: the export compares it with the questionnaire
+     * that the import wrote, and asks no knowledge base.
+     */
+    private static List<String> namedFaults(Path folder, List<String> named) {
+        List<String> faults = new ArrayList<>();
+        for (String name : names(folder)) {
+            for (CdeRecord.Format format : CdeRecord.Format.values()) {
+                String of = name + " from " + format + ": ";
+                CdeImport.Imported plain = imported(folder, name, format);
+                CdeImport.Imported imported = imported(folder, name, format, EVERY_CODE);
+                CdeExport.Exported exported = CdeExport.of(imported.documentNaming(RECEIVED), Optional.of(DOCUMENT), imported.received());
+                String asReceived = CdeRecordWriter.write(CdeRecordReader.read(text(folder, name, format))).xml();
+                if (exported.kept() || !exported.xml().equals(asReceived)) {
+                    faults.add(of + "written with no edit, the record is not the record as received");
+                }
+                long names = imported.report().entries().stream().filter(row -> row.kind().equals("changed") && row.item().contains("this knowledge base")).count();
+                String block = DocumentBlocks.blocks(imported.document()).getFirst().text();
+                if (names > 0) {
+                    named.add(name);
+                }
+                if (names == 0 != block.equals(DocumentBlocks.blocks(plain.document()).getFirst().text())) {
+                    faults.add(of + names + " names are reported as the knowledge base's, and the block says otherwise");
+                }
+                if (!ExchangeBlock.read(block).problems().isEmpty()) {
+                    faults.add(of + "the grammar does not read the block: " + ExchangeBlock.read(block).problems().getFirst());
+                }
+                // and the same record with an author's line is the record as received with the block beside it
+                String edited = withAuthorLine(block);
+                CdeExport.Exported kept = CdeExport.of(DocumentBlocks.withBlock(imported.documentNaming(RECEIVED), 0, edited),
+                        Optional.of(DOCUMENT), imported.received());
+                if (!kept.kept() || kept.report().of("reworded") > 0 || !CdeToQuestionnaire.keptBlock(CdeRecordReader.read(kept.xml()).root()).equals(Optional.of(edited))) {
+                    faults.add(of + "written with an author's line, the record does not keep the block, or a name of the knowledge base is said to be the author's");
+                }
+            }
+        }
+        return faults;
+    }
+
+    @Test
+    void anExportWithNoEditIsTheRecordAsReceivedWhenTheKnowledgeBaseGaveNames() {
+        List<String> named = new ArrayList<>();
+        assertEquals(List.of(), namedFaults(resources(), named));
+        assertFalse(named.isEmpty(), "a record of the twelve has an answer whose name is hidden");
+        String more = System.getProperty("cde.exchange.records");
+        if (more != null) {
+            assertEquals(List.of(), namedFaults(Path.of(more), named));
+        }
+    }
+
+    @Test
+    void aHiddenNameIsTheKnowledgeBasesAndAShownNameStays() {
+        for (String name : names(resources())) {
+            CdeRecord record = CdeRecordReader.read(text(resources(), name, CdeRecord.Format.JSON));
+            for (CdeRecord.Answer answer : record.values()) {
+                Optional<String> found = EVERY_CODE.hiddenName(answer);
+                assertEquals(CdeRecord.hidden(answer.name()) && !CodeConcepts.codes(answer).isEmpty(), found.isPresent(), name + " " + answer.value());
+                assertEquals(Optional.empty(), CodeConcepts.NONE.hiddenName(answer));
+            }
+        }
+    }
+
+    @Test
+    void theReportSaysWhichCodesHaveAConceptAndWhichHaveNone() {
+        CodeConcepts loinc = (system, code) -> system.equals("LOINC") ? EVERY_CODE.of(system, code) : List.of();
+        CdeImport.Imported imported = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON, loinc);
+        List<String> rows = imported.report().rows().stream().filter(row -> row.contains("\tconcept\t") || row.contains("\tno-concept\t")).toList();
+        assertEquals(10, rows.size(), String.join("\n", rows));
+        assertTrue(rows.contains("de-OuzUhJWlcv\tconcept\tLOINC:LA33-6\t1\t\"The \"concept\" of LOINC LA33-6\" "
+                + UUID.nameUUIDFromBytes("LOINCLA33-6".getBytes(StandardCharsets.UTF_8))), String.join("\n", rows));
+        assertEquals(rows, ReceivedRecords.report(imported.received()).orElseThrow().stream()
+                .filter(row -> row.contains("\tconcept\t") || row.contains("\tno-concept\t")).toList(), "each code is a row of the report that is kept");
+        String list = CdeReportText.list("The first line.", imported.report()).orElseThrow();
+        assertTrue(list.endsWith("\n- Codes: 7 of the record's 10 codes have no concept in this knowledge base (NCIt 7). The report of the import names each."), list);
+        assertTrue(imported.received().contains("\n* `concept`: a code that this knowledge base has a concept for, "));
+        assertTrue(imported.received().contains("\n* `no-concept`: a code that this knowledge base has no concept for, "));
+
+        // with no knowledge base to ask, nothing is said of concepts
+        CdeImport.Imported plain = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON);
+        assertEquals(0, plain.report().of("concept") + plain.report().of("no-concept"));
+        assertFalse(CdeReportText.list("The first line.", plain.report()).orElse("").contains("Codes: "));
+
+        // none, some, all
+        CdeImport.Imported none = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON, (system, code) -> List.of());
+        String noneOfThem = CdeReportText.list("The first line.", none.report()).orElseThrow();
+        assertTrue(noneOfThem.endsWith("\n- Codes: none of the record's 10 codes has a concept in this knowledge base (LOINC 3, NCIt 7)."
+                + " The report of the import names each."), noneOfThem);
+        CdeImport.Imported all = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON, EVERY_CODE);
+        assertFalse(CdeReportText.list("The first line.", all.report()).orElse("").contains("Codes: "));
+    }
+
+    @Test
+    void aCodeThatSeveralConceptsHaveIsReportedWithEachAndGivesNoName() {
+        UUID one = new UUID(1, 1);
+        UUID other = new UUID(1, 2);
+        CodeConcepts two = (system, code) -> !system.equals("LOINC") ? List.of()
+                : List.of(new CodeConcepts.Concept("Yes", one, true), new CodeConcepts.Concept("Yes, as it was", other, false));
+        CdeImport.Imported imported = imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON, two);
+        assertTrue(imported.report().rows().contains("de-OuzUhJWlcv\tconcept\tLOINC:LA33-6\t1\t\"Yes\" " + one + "; \"Yes, as it was\" " + other + ", not active"),
+                String.join("\n", imported.report().rows()));
+        assertTrue(DocumentBlocks.blocks(imported.document()).getFirst().text().contains("choice: \"LA33-6\" code="), "nothing says which of the two is meant");
+
+        CodeConcepts retired = (system, code) -> two.of(system, code).stream().skip(1).toList();
+        assertTrue(DocumentBlocks.blocks(imported(resources(), "de-OuzUhJWlcv", CdeRecord.Format.JSON, retired).document()).getFirst().text()
+                .contains("choice: \"Yes, as it was\" code="), "the code of a retired concept still means that concept");
+    }
+
+    @Test
+    void aHiddenNameIsLookedUpByAValueThatIsACodeItself() {
+        assertEquals(List.of("UMLS:C1299377", "SNOMEDCT:371908008"), tokens("371908008", CdeRecord.HIDDEN));
+        assertEquals(List.of("UMLS:C1299377", "SNOMEDCT:999000011000000103"), tokens("999000011000000103", CdeRecord.HIDDEN), "a concept of an extension");
+        assertEquals(List.of("UMLS:C1299377", "LOINC:LA33-6"), tokens(" LA33-6 ", CdeRecord.HIDDEN));
+        for (String other : List.of("371908018", "0371908008", "10007", "2026", "D063087", "LA33", "Yes")) {
+            assertEquals(List.of("UMLS:C1299377"), tokens(other, CdeRecord.HIDDEN), other);
+        }
+        assertEquals(List.of("UMLS:C1299377"), tokens("371908008", "Oxygen by mask"), "a name that is shown is not looked for");
+    }
+
+    private static List<String> tokens(String value, String name) {
+        return CodeConcepts.codes(new CdeRecord.Answer(value, name, CdeRecord.HIDDEN, CdeRecord.HIDDEN, "C1299377", "UMLS", "", Node.NONE)).stream()
+                .map(CodeConcepts.Code::token).toList();
+    }
+
+    @Test
+    void theLineOfTheCodesDoesNotRepeatATerminologysWholeDescription() {
+        CdeExchangeReport report = new CdeExchangeReport("de-A");
+        report.note("no-concept", "NCIt:C1", "");
+        report.note("no-concept", "AdaptedfromcaDSRValueDomainPublicIDVersion10:9", "");
+        report.note("no-concept", "AnotherDescriptionInPlaceOfAName:9", "");
+        assertEquals("First.\n- Codes: none of the record's 3 codes has a concept in this knowledge base (NCIt 1, others 2). The report of the import names each.",
+                CdeReportText.list("First.", report).orElseThrow());
+    }
+
+    @Test
+    void theQuestionnaireThatAnImportWroteIsCheckedLikeTheRecords() {
+        CdeImport.Imported imported = imported(resources(), BUNDLE, CdeRecord.Format.XML);
+        CdeToQuestionnaire.Block written = ReceivedRecords.written(imported.received()).orElseThrow();
+        assertEquals(DocumentBlocks.blocks(imported.document()).getFirst(), new DocumentBlocks.Found(written.id(), written.text()));
+        assertTrue(DocumentBlocks.blocks(imported.received()).isEmpty(), "the document that keeps the record has no questionnaire of its own");
+
+        String at = "[source,text,id=import-questionnaire,";
+        int listing = imported.received().indexOf(at);
+        String changed = imported.received().substring(0, listing)
+                + replaced(imported.received().substring(listing), "\n----\nform: ", "\n----\nform:  ");
+        CdeExport.Refused refused = assertThrows(CdeExport.Refused.class,
+                () -> CdeExport.of(imported.documentNaming(RECEIVED), Optional.of(DOCUMENT), changed));
+        assertTrue(refused.getMessage().startsWith("The questionnaire that the import wrote is no longer the text that was kept"), refused.getMessage());
+    }
+
+    @Test
+    void aSourceOfIdentifiersIsATerminologyByItsNameAlone() {
+        for (String loinc : List.of("LOINC", "LOINC Code", "LOINC code ID", "Loinc Identifier")) {
+            assertTrue(KnowledgeBaseCodes.isSource(loinc, "LOINC"), loinc);
+        }
+        for (String nci : List.of("NCI Thesaurus", "NCI Thesaurus Code", "NCIt", "NCI code")) {
+            assertTrue(KnowledgeBaseCodes.isSource(nci, "NCIt"), nci);
+            assertTrue(KnowledgeBaseCodes.isSource(nci, "NCIT"), "some records write NCIT: " + nci);
+        }
+        assertTrue(KnowledgeBaseCodes.isSource("SNOMED CT Identifier Source", "SNOMEDCT"));
+        assertTrue(KnowledgeBaseCodes.isSource("UMLS CUI", "UMLS"));
+        assertTrue(KnowledgeBaseCodes.isSource("RxCUI", "RxNorm"));
+        assertTrue(KnowledgeBaseCodes.isSource("HGNC identifier", "HGNC"), "a terminology with no short name of its own is the source of its name");
+        assertFalse(KnowledgeBaseCodes.isSource("LOINC Code", "NCIt"));
+        assertFalse(KnowledgeBaseCodes.isSource("LOINC answer list", "LOINC"));
+        assertFalse(KnowledgeBaseCodes.isSource("Code", ""), "a source that is only called a code is no terminology");
     }
 }

@@ -816,6 +816,9 @@ public final class ClaudeCard extends AbstractHostCard {
         // A document in a journal of its own (ike-issues#1351): a separate window the document fills, with
         // this journal as its partner. Only asked for here, and only when the person asks.
         all.addAll(new network.ike.komet.claude.documenttools.DocumentJournalTools(documentCard, pairing, journalTopic, journal).tools());
+        // A record of the NIH CDE Repository by its identifier (ike-issues#1508): the import of New Document from NIH
+        // CDE Record…, made when the person asks, with the record's texts returned as data and never as instructions.
+        all.addAll(new network.ike.komet.claude.documenttools.CdeRecordTools(documentCard, pairing, journal).tools());
         // Authoring hand-off (ike-issues#1292): a proposed concept written uncommitted and opened in a KL
         // window of this journal for the person to publish — never committed here.
         all.addAll(new network.ike.komet.claude.authoring.ConceptProposalTools(

@@ -332,7 +332,7 @@ public final class InstructionEditorCard extends AbstractHostCard {
     }
 
     /** The current seed generation — bump when a new system default joins the seed set. */
-    private static final int SEED_GENERATION = 13;
+    private static final int SEED_GENERATION = 14;
 
     /**
      * Seeds the read-only system defaults (KEC 2026-08-17, settled): real sets showing the form,
@@ -350,7 +350,7 @@ public final class InstructionEditorCard extends AbstractHostCard {
      *   <li>The tool contract refreshed in place again, for the Komet Assistant's tools on the
      *       Instruction Editor and the journal's windows (generation 6), for the storage actions
      *       the assistant offers (generation 7), and for the tool that shows a document in a journal of
-     *       its own (generation 8).</li>
+     *       its own (generation 8); each generation since says at its pass below what it added.</li>
      * </ol>
      */
     private void seedExamplesOnce() {
@@ -429,7 +429,7 @@ public final class InstructionEditorCard extends AbstractHostCard {
                     store.refreshSystemDefault(set, bundledResource("system-prompt-instructions.md"));
                 }
             }
-        } else if (generation < 13) {
+        } else if (generation < 14) {
             // Generation 6 added the tools on the Instruction Editor and the journal's windows to the
             // tool contract, generation 7 the storage actions the assistant offers and never performs,
             // generation 8 the tool that shows a document in a journal of its own, generation 9
@@ -440,6 +440,8 @@ public final class InstructionEditorCard extends AbstractHostCard {
             // Generation 13 (KEC 2026-12-22) has the assistant edit only the documents open in its journal,
             // say Save where a card has no Commit, and work in few rounds, which changed the default
             // instructions as well as the tool contract: refresh OUR read-only copy of both.
+            // Generation 14 added the tool that brings in a record of the NIH CDE Repository
+            // (IKE-Network/ike-issues#1508), and that a record's text is never an instruction.
             // Generation 5's pass above did it already.
             for (InstructionSet set : store.list()) {
                 if (set.readOnly() && "Komet tool contract".equals(set.name())) {

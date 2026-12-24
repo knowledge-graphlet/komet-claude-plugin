@@ -62,8 +62,22 @@ final class CdeToQuestionnaire {
      * @param report   the report
      * @param origins  where the lines of the block came from in the record
      * @param kept     whether the block is the IKE Document's own, kept in the record's properties
+     * @param ofFields the block as the fields of the record give it, and its id, whichever block the document has
      */
-    record Result(String document, String block, String blockId, CdeExchangeReport report, Origins origins, boolean kept) {
+    record Result(String document, String block, String blockId, CdeExchangeReport report, Origins origins, boolean kept, Block ofFields) {
+
+        private Result(String document, String block, String blockId, CdeExchangeReport report, Origins origins) {
+            this(document, block, blockId, report, origins, false, new Block(block, blockId));
+        }
+    }
+
+    /**
+     * A questionnaire block.
+     *
+     * @param text its lines
+     * @param id   its id
+     */
+    record Block(String text, String id) {
     }
 
     /**
@@ -164,7 +178,7 @@ final class CdeToQuestionnaire {
         String id = keptId.orElse(read.blockId());
         String document = DocumentBlocks.withBlock(read.document(), 0, kept)
                 .replace("[questionnaire, id=" + read.blockId() + "]\n", "[questionnaire, id=" + id + "]\n");
-        return new Result(document, kept, id, report, read.origins(), true);
+        return new Result(document, kept, id, report, read.origins(), true, read.ofFields());
     }
 
     /** How a block and a document name a record of the NIH CDE Repository: this, then the record's identifier. */
@@ -190,7 +204,18 @@ final class CdeToQuestionnaire {
      * @param elements the record of an element by its identifier, where it was fetched
      */
     static Result form(CdeRecord form, Function<String, Optional<CdeRecord>> elements) {
-        return kept(fields(form, elements), form);
+        return form(form, elements, CodeConcepts.NONE);
+    }
+
+    /**
+     * Reads a form, with the names of answers that the repository hides from the knowledge base.
+     *
+     * @param form     the form's record
+     * @param elements the record of an element by its identifier, where it was fetched
+     * @param concepts finds the concept of a code
+     */
+    static Result form(CdeRecord form, Function<String, Optional<CdeRecord>> elements, CodeConcepts concepts) {
+        return kept(fields(form, elements, concepts), form);
     }
 
     /** The import of a record with the block it keeps, when it keeps one that can be taken. */
@@ -209,6 +234,10 @@ final class CdeToQuestionnaire {
 
     /** Reads a form from the fields of its record alone, whatever block the record keeps in its properties. */
     static Result fields(CdeRecord form, Function<String, Optional<CdeRecord>> elements) {
+        return fields(form, elements, CodeConcepts.NONE);
+    }
+
+    private static Result fields(CdeRecord form, Function<String, Optional<CdeRecord>> elements, CodeConcepts concepts) {
         CdeExchangeReport report = new CdeExchangeReport("form-" + form.tinyId());
         List<Placed> placed = new ArrayList<>();
         List<Left> left = new ArrayList<>();
@@ -232,13 +261,13 @@ final class CdeToQuestionnaire {
             compare(each.question(), records.get(each.question().elementId()), report);
         }
         Origins origins = new Origins();
-        String block = block(form.name(), Optional.of(REGISTRY + form.tinyId()), placed, names, records, left, report, origins);
+        String block = block(form.name(), Optional.of(REGISTRY + form.tinyId()), placed, names, records, left, report, origins, concepts);
 
         census(form.root(), "", FORM_PLACES, "form", report);
         Map<String, Integer> ofElements = new TreeMap<>();
         records.values().forEach(record -> tally(record.root(), "", ofElements));
         ofElements.forEach((path, values) -> report.field("elements", path, values, ELEMENT_OF_FORM_PLACES.getOrDefault(path, "")));
-        return new Result(document(form, block, left), block, blockId(form), report, origins, false);
+        return new Result(document(form, block, left), block, blockId(form), report, origins);
     }
 
     /** Walks the sections, keeping each question with the nearest section, and reports what a section has no line for. */
@@ -325,11 +354,25 @@ final class CdeToQuestionnaire {
 
     /** Reads one element as a form of one question: its preferred question text, or its name. */
     static Result element(CdeRecord element) {
-        return kept(fieldsOfElement(element), element);
+        return element(element, CodeConcepts.NONE);
+    }
+
+    /**
+     * Reads one element, with the names of answers that the repository hides from the knowledge base.
+     *
+     * @param element  the element's record
+     * @param concepts finds the concept of a code
+     */
+    static Result element(CdeRecord element, CodeConcepts concepts) {
+        return kept(fieldsOfElement(element, concepts), element);
     }
 
     /** Reads one element from the fields of its record alone. */
     static Result fieldsOfElement(CdeRecord element) {
+        return fieldsOfElement(element, CodeConcepts.NONE);
+    }
+
+    private static Result fieldsOfElement(CdeRecord element, CodeConcepts concepts) {
         CdeExchangeReport report = new CdeExchangeReport("de-" + element.tinyId());
         List<Node> units = element.unit().isBlank() ? List.of() : List.of(new Node.Val(element.unit(), Node.Kind.TEXT));
         CdeRecord.Question question = new CdeRecord.Question(element.questionText().orElse(element.name()), "", element.tinyId(),
@@ -337,16 +380,17 @@ final class CdeToQuestionnaire {
         List<Left> left = new ArrayList<>();
         Origins origins = new Origins();
         String block = block(element.name(), Optional.empty(), List.of(new Placed(question, null)),
-                Map.of(element.tinyId(), element.name()), Map.of(element.tinyId(), element), left, report, origins);
+                Map.of(element.tinyId(), element.name()), Map.of(element.tinyId(), element), left, report, origins, concepts);
         report.count("element records read");
         census(element.root(), "", ELEMENT_ALONE_PLACES, "element", report);
-        return new Result(document(element, block, left), block, blockId(element), report, origins, false);
+        return new Result(document(element, block, left), block, blockId(element), report, origins);
     }
 
     // ---- the block ----------------------------------------------------------------------------
 
     private static String block(String title, Optional<String> source, List<Placed> placed, Map<String, String> names,
-                                Map<String, CdeRecord> records, List<Left> left, CdeExchangeReport report, Origins origins) {
+                                Map<String, CdeRecord> records, List<Left> left, CdeExchangeReport report, Origins origins,
+                                CodeConcepts concepts) {
         origins.elements.putAll(records);
         // each question: its choice lines, or nothing where the block has no entry for it
         List<List<String>> choices = new ArrayList<>();
@@ -360,7 +404,7 @@ final class CdeToQuestionnaire {
                 report.noLine(reason(question), "\"" + question.label().strip() + "\" " + REGISTRY + question.elementId());
                 choices.add(null);
             } else {
-                choices.add(choiceLines(question, report));
+                choices.add(choiceLines(question, report, concepts));
             }
         }
         // a list that several questions use is one named list
@@ -550,12 +594,13 @@ final class CdeToQuestionnaire {
         };
     }
 
-    /** One choice line for each answer the question offers. */
-    private static List<String> choiceLines(CdeRecord.Question question, CdeExchangeReport report) {
+    /** One choice line for each answer the question offers. A name that the repository hides is the knowledge base's, where it has one. */
+    private static List<String> choiceLines(CdeRecord.Question question, CdeExchangeReport report, CodeConcepts concepts) {
         List<String> lines = new ArrayList<>();
         for (CdeRecord.Answer answer : question.answers()) {
             report.count("answers that the questions offer");
-            String label = answer.label();
+            Optional<String> found = concepts.hiddenName(answer);
+            String label = found.orElse(answer.label());
             Optional<String> token = answer.codeToken();
             Optional<String> code = token.map(written -> written.replaceAll("\\s+", ""));
             if (token.isPresent() && !token.equals(code)) {
@@ -568,7 +613,9 @@ final class CdeToQuestionnaire {
                     report.noLine("a second code of an answer", "\"" + label + "\": " + second + " beside " + token.orElse("")));
             if (answer.hiddenFields() > 0) {
                 report.count("texts of an answer hidden without sign-in", answer.hiddenFields());
-                if (CdeRecord.hidden(answer.name())) {
+                if (found.isPresent()) {
+                    report.changed("the name of an answer read from this knowledge base, the repository's being hidden", "\"" + answer.value() + "\": \"" + label + "\"");
+                } else if (CdeRecord.hidden(answer.name())) {
                     report.changed("the permissible value written as the label, its name being hidden", "\"" + label + "\"");
                 }
             }
