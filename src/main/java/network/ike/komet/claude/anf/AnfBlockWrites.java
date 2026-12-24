@@ -25,6 +25,7 @@ import dev.ikm.tinkar.entity.graph.DiTreeEntity;
 import network.ike.komet.claude.tools.GraphTools;
 
 import java.util.List;
+import network.ike.komet.document.StructuredBlockKind.Written;
 
 /**
  * Writes the statement an {@code anf} block states as a statement of its block, uncommitted
@@ -49,9 +50,10 @@ public final class AnfBlockWrites {
      * @param block the nid of the block's element semantic
      * @param view  the view the block's identifiers are read under
      * @param edit  whose change it is, in which module and on which path
-     * @return a sentence for the person
+     * @return what the write came to, with a sentence for the person; blocked when an edit of the
+     *         block's statement by someone else is pending
      */
-    public static String write(List<String> lines, String id, long block, ViewCalculator view, EditCoordinate edit) {
+    public static Written write(List<String> lines, String id, long block, ViewCalculator view, EditCoordinate edit) {
         String name = id.isEmpty() ? "The statement" : "The statement " + id;
         AnfStatement statement;
         DiTreeEntity tree;
@@ -65,23 +67,29 @@ public final class AnfBlockWrites {
                 return GraphTools.resolveConcept(identifier, view);
             });
             if (statement == null) {
-                return name + " was not written: the block names no statement type.";
+                return Written.of(name + " was not written: the block names no statement type.");
             }
             tree = AnfProjection.toTree(statement);
         } catch (RuntimeException e) {
-            return name + " was not written: " + e.getMessage();
+            return Written.of(name + " was not written: " + e.getMessage());
         }
         List<Long> statements = EntityService.get().semanticsForComponentOfPattern(block, KometPattern.ANF_STATEMENT_PATTERN.nid())
                 .toList().stream().filter(semantic -> AnfStatementWrites.head(semantic, view).isPresent())
                 .map(semantic -> semantic.nid()).toList();
         if (statements.size() > 1) {
-            return name + " was not written: its block holds " + statements.size()
-                    + " statements, and a block's text states one; edit them one by one.";
+            return Written.of(name + " was not written: its block holds " + statements.size()
+                    + " statements, and a block's text states one; edit them one by one.");
         }
         KometActionInput input = statements.isEmpty() ? AddAnfStatement.input(block, tree)
                 : EditAnfStatement.input(statements.getFirst(), tree);
+        // Read before the write: whether an edit of the statement by someone else stands in the way of this one.
+        boolean held = !statements.isEmpty() && EditAnfStatement.heldByAnother(statements.getFirst(), view, edit);
         KometActionResult result = statements.isEmpty() ? new AddAnfStatement().perform(input, view, edit)
                 : new EditAnfStatement().perform(input, view, edit);
-        return result.completed() ? name + ": " + result.message() : name + " was not written: " + result.message();
+        if (result.completed()) {
+            return Written.of(name + ": " + result.message());
+        }
+        String refused = name + " was not written: " + result.message();
+        return held ? Written.blocked(refused) : Written.of(refused);
     }
 }

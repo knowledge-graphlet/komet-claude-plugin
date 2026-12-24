@@ -167,7 +167,7 @@ class QuestionnaireAnswersIT {
     private String write(StoredBlock block, String set) {
         StructuredBlockKind kind = StructuredBlocks.kindOf(block).orElseThrow();
         return kind.write(StructuredBlockKind.Source.of("[questionnaire-answers,id=first-patient]\n----\n" + set + "----\n"),
-                block.nid(), Optional.empty(), view, edit).orElseThrow();
+                block.nid(), Optional.empty(), view, edit).orElseThrow().message();
     }
 
     @Test

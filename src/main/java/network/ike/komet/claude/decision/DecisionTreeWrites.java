@@ -79,10 +79,36 @@ public final class DecisionTreeWrites {
     private DecisionTreeWrites() {
     }
 
-    /** What a write did: the tree semantic's public id when one was written, and a sentence for the person. */
-    public record Written(Optional<PublicId> tree, String message) {
+    /**
+     * What a write did.
+     *
+     * @param tree    the tree semantic's public id when one was written
+     * @param message a sentence for the person
+     * @param blocked whether a version someone else has pending kept the tree from being written
+     */
+    public record Written(Optional<PublicId> tree, String message, boolean blocked) {
+
+        /**
+         * A write that no one else's pending version stood in the way of.
+         *
+         * @param tree the tree semantic's public id when one was written
+         * @param message a sentence for the person
+         */
+        public Written(Optional<PublicId> tree, String message) {
+            this(tree, message, false);
+        }
+
         static Written refused(String message) {
             return new Written(Optional.empty(), message);
+        }
+
+        static Written blocked(String message) {
+            return new Written(Optional.empty(), message, true);
+        }
+
+        /** @return this, as what writing a block's knowledge came to */
+        public network.ike.komet.document.StructuredBlockKind.Written ofBlock() {
+            return new network.ike.komet.document.StructuredBlockKind.Written(message, blocked);
         }
     }
 
@@ -242,7 +268,7 @@ public final class DecisionTreeWrites {
                     Lists.immutable.of(tree.source()), view, edit, what, context.shared());
             if (versioned.refusal().isPresent()) {
                 writer.rollback();
-                return Written.refused(versioned.refusal().get());
+                return versioned.blocked() ? Written.blocked(versioned.refusal().get()) : Written.refused(versioned.refusal().get());
             }
             return new Written(Optional.of(semantic), (versioned.replacedPending()
                     ? "Rewrote the " + what + " of " + name + " in its uncommitted version"

@@ -175,7 +175,7 @@ class QuestionnaireWritesIT {
     }
 
     private String write(long block, String content) {
-        return QuestionnaireWrites.write(content, "trial", block, view, edit);
+        return QuestionnaireWrites.write(content, "trial", block, view, edit).message();
     }
 
     /** The statement of an entry, as the store has it. */
@@ -452,7 +452,9 @@ class QuestionnaireWritesIT {
         EditCoordinateRecord assistant = EditCoordinateRecord.make(KometConcept.KOMET_ASSISTANT.nid(),
                 edit.getDefaultModuleNid(), edit.getDefaultPathNid());
 
-        String said = QuestionnaireWrites.write(form("No", null), "trial", block, view, assistant);
+        network.ike.komet.document.StructuredBlockKind.Written written = QuestionnaireWrites.write(form("No", null), "trial", block, view, assistant);
+        String said = written.message();
+        assertTrue(written.blocked(), "left as it is for someone else's pending edit: the person is told, not only the status line");
 
         assertTrue(said.startsWith("The questionnaire trial: its statements already agree with its answers. The statement of first"
                 + " was left as it is: an edit of it by "), said);

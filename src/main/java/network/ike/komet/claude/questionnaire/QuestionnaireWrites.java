@@ -51,6 +51,7 @@ import network.ike.komet.document.DocumentPairing;
 import network.ike.komet.document.GitDocumentMaterializer;
 import network.ike.komet.document.LocalConcepts;
 import network.ike.komet.document.StampNames;
+import network.ike.komet.document.StructuredBlockKind.Written;
 import network.ike.komet.document.VertexReader;
 import org.eclipse.collections.api.factory.Lists;
 
@@ -197,9 +198,10 @@ public final class QuestionnaireWrites {
      * @param block   the nid of the block's element semantic
      * @param view    the view the block's identifiers are read under
      * @param edit    whose change it is, and on which path
-     * @return a sentence for the person
+     * @return what the write came to, with a sentence for the person; blocked when a pending change the writer may not
+     *         replace left a statement as it is
      */
-    public static String write(String content, String id, long block, ViewCalculator view, EditCoordinate edit) {
+    public static Written write(String content, String id, long block, ViewCalculator view, EditCoordinate edit) {
         return writeNamed(id.isEmpty() ? "The questionnaire" : "The questionnaire " + id, content, block, view, edit);
     }
 
@@ -215,26 +217,29 @@ public final class QuestionnaireWrites {
      * @param block   the nid of the element semantic of the block the statements are about
      * @param view    the view the content's identifiers are read under
      * @param edit    whose change it is, and on which path
-     * @return a sentence for the person
+     * @return what the write came to, with a sentence for the person; blocked when a pending change the writer may not
+     *         replace left a statement as it is
      */
-    public static String writeNamed(String name, String content, long block, ViewCalculator view, EditCoordinate edit) {
+    public static Written writeNamed(String name, String content, long block, ViewCalculator view, EditCoordinate edit) {
         if (!(EntityHandle.get(block).orNull() instanceof SemanticEntity<?> element)
                 || element.patternNid() != KometPattern.DOCUMENT_BLOCK_PATTERN.nid()
                 && !VertexReader.isDocumentPattern(element.patternNid())) {
-            return name + " wrote no statement: it is not a block of a document.";
+            return Written.of(name + " wrote no statement: it is not a block of a document.");
         }
         boolean document = VertexReader.isDocumentPattern(element.patternNid());
         Optional<SemanticEntityVersion> blockHead = head(element, document, view);
         if (blockHead.isEmpty()) {
-            return name + " wrote no statement: no version of its block is visible in this view.";
+            return Written.of(name + " wrote no statement: no version of its block is visible in this view.");
         }
         Form form = QuestionnaireExpansions.expand(QuestionnaireText.parse(content), view);
         if (form.items().isEmpty() && !form.problems().isEmpty()) {
-            return name + " wrote no statement: " + form.problems().getFirst() + ".";
+            return Written.of(name + " wrote no statement: " + form.problems().getFirst() + ".");
         }
         int written = 0;
         int retired = 0;
         List<String> refused = new ArrayList<>();
+        // whether a pending change the writer may not replace left a statement as it is
+        boolean blocked = false;
         Set<Long> ofEntries = new HashSet<>();
         for (Entry entry : form.entries()) {
             // the entry's own statement, stated or not, then each further statement its answer states, then each
@@ -296,6 +301,7 @@ public final class QuestionnaireWrites {
                         ofEntries.add(EntityService.get().nidForPublicId(statement));
                     }
                 } catch (Refusal refusal) {
+                    blocked = true;
                     refused.add("the statement of " + of + " was left as it is: " + refusal.getMessage());
                 }
             }
@@ -321,10 +327,11 @@ public final class QuestionnaireWrites {
                     retired++;
                 }
             } catch (Refusal refusal) {
+                blocked = true;
                 refused.add("a statement the answers no longer state was left as it is: " + refusal.getMessage());
             }
         }
-        return sentence(name, written, retired, refused);
+        return new Written(sentence(name, written, retired, refused), blocked);
     }
 
     /**

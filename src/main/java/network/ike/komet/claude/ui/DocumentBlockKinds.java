@@ -220,13 +220,13 @@ public final class DocumentBlockKinds {
 
         /** A block with a body of its own, as the assistant's replies state one, is written as its tree. */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             if (GraphletModelText.modelReference(info(source.parameters())).isPresent()) {
                 return Optional.empty();
             }
             return Optional.of(network.ike.komet.claude.decision.DecisionTreeWrites
                     .write(info(source.parameters()), source.content(), view, edit, StructuredBlocks.context(block, content(previous)),
-                            ModelDocument.of(block, view)).message());
+                            ModelDocument.of(block, view)).ofBlock());
         }
     }
 
@@ -298,10 +298,10 @@ public final class DocumentBlockKinds {
          * scale. The text, which is the canonical form, is saved regardless.
          */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             return Optional.of(network.ike.komet.claude.decision.DecisionTreeWrites
                     .write(info(source.parameters()), source.content(), view, edit, StructuredBlocks.context(block, content(previous)),
-                            ModelDocument.of(block, view)).message());
+                            ModelDocument.of(block, view)).ofBlock());
         }
     }
 
@@ -365,9 +365,9 @@ public final class DocumentBlockKinds {
 
         /** The complex concept: its first version, as Propose writes it, then versions of its specification. */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             return Optional.of(network.ike.komet.claude.complexconcept.ComplexConceptWrites
-                    .write(source.content(), view, edit, StructuredBlocks.context(block, content(previous))).message());
+                    .write(source.content(), view, edit, StructuredBlocks.context(block, content(previous))).ofBlock());
         }
 
         /**
@@ -493,7 +493,7 @@ public final class DocumentBlockKinds {
          * that only marks an element of the prose, with no content, states none.
          */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             if (source.content().isBlank()) {
                 return Optional.empty();
             }
@@ -559,7 +559,7 @@ public final class DocumentBlockKinds {
 
         /** The statements the answers state: each answered entry's own, and each further statement of its answer. */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             if (source.content().isBlank()) {
                 return Optional.empty();
             }
@@ -630,7 +630,7 @@ public final class DocumentBlockKinds {
          * is written, and nothing retired, while the knowledge base lacks the questionnaire.
          */
         @Override
-        public Optional<String> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
+        public Optional<Written> write(Source source, long block, Optional<String> previous, ViewCalculator view, dev.ikm.tinkar.coordinate.edit.EditCoordinate edit) {
             if (source.content().isBlank()) {
                 return Optional.empty();
             }
@@ -640,7 +640,7 @@ public final class DocumentBlockKinds {
             String name = id.isEmpty() ? "The set of answers" : "The set of answers " + id;
             Optional<QuestionnairePlaces.Found> found = QuestionnairePlaces.STORE.questionnaireOf(answers, java.util.OptionalLong.of(block));
             if (found.isEmpty()) {
-                return Optional.of(name + " wrote no statement: the questionnaire it answers is not in this knowledge base.");
+                return Optional.of(Written.of(name + " wrote no statement: the questionnaire it answers is not in this knowledge base."));
             }
             return Optional.of(network.ike.komet.claude.questionnaire.QuestionnaireWrites.writeNamed(name,
                     network.ike.komet.claude.questionnaire.QuestionnaireAnswers.merge(found.get().content(), answers).content(),

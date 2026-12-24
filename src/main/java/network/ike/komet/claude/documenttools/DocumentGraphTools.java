@@ -21,6 +21,7 @@ import network.ike.komet.document.CommitSummaries;
 import network.ike.komet.document.DeleteDocumentBlock;
 import network.ike.komet.document.DocumentAssembly;
 import network.ike.komet.document.DocumentCommit;
+import network.ike.komet.document.BlockKnowledge;
 import network.ike.komet.document.DocumentEditor;
 import network.ike.komet.document.DocumentLibrary;
 import network.ike.komet.document.DocumentNarratives;
@@ -867,7 +868,7 @@ public final class DocumentGraphTools {
                             + ". It is pending under " + StampNames.name(v, edit.getAuthorNidForChanges())
                             + (opened.card() != null ? "; the card shows it with the edited badge" : "; open the document in an IKE Document card to see it")
                             + ". " + keeping(opened, "withdraws it")
-                            + stated(opened.anchor(), node.block().nid(), previous, text, v, edit);
+                            + stated(opened, node.block().nid(), previous, text, v, edit);
                 });
     }
 
@@ -940,6 +941,7 @@ public final class DocumentGraphTools {
                     }
                     List<String> done = new ArrayList<>();
                     StringBuilder wrote = new StringBuilder();
+                    List<StructuredBlockKind.Written> written = new ArrayList<>();
                     boolean structured = false;
                     String stopped = null;
                     for (Planned one : planned) {
@@ -957,9 +959,13 @@ public final class DocumentGraphTools {
                             structured = true;
                             Optional<String> previous = Optional.of(one.node().lines().stream().map(GitDocumentMaterializer.StoredLine::text)
                                     .collect(java.util.stream.Collectors.joining("\n")));
-                            kind.get().write(source, one.node().block().nid(), previous, v, edit).ifPresent(w -> wrote.append(' ').append(w));
+                            BlockKnowledge.write(opened.anchor(), kind.get(), source, one.node().block().nid(), previous, v, edit).ifPresent(w -> {
+                                wrote.append(' ').append(told(w));
+                                written.add(w);
+                            });
                         }
                     }
+                    tellBlocked(opened, written);
                     if (done.isEmpty()) {
                         return "Not proposed: " + stopped;
                     }
@@ -1094,7 +1100,7 @@ public final class DocumentGraphTools {
                             + (opened.card() != null ? "; the card shows the new block with the edited mark" : "; open the document in an IKE Document card to see it")
                             + ". " + keeping(opened, "withdraws it") + " The blocks after it "
                             + "have moved, so read their paths again before you edit by them."
-                            + newBlock(opened, graph).map(block -> stated(opened.anchor(), block, Optional.empty(), text, v, edit)).orElse("");
+                            + newBlock(opened, graph).map(block -> stated(opened, block, Optional.empty(), text, v, edit)).orElse("");
                 });
     }
 
@@ -1109,14 +1115,62 @@ public final class DocumentGraphTools {
      * written as an uncommitted version, and the findings on the document's structured blocks,
      * read together, in the words the transcript's correction turn uses. Empty for a plain block.
      */
-    private static String stated(PublicId anchor, long block, Optional<String> previous, String text, ViewCalculator view, EditCoordinateRecord edit) {
+    private static String stated(Opened opened, long block, Optional<String> previous, String text, ViewCalculator view, EditCoordinateRecord edit) {
         StructuredBlockKind.Source source = StructuredBlockKind.Source.of(text.strip());
         Optional<StructuredBlockKind> kind = StructuredBlocks.style(source.parameters()).flatMap(StructuredBlocks::kindFor);
         if (kind.isEmpty()) {
             return "";
         }
-        String wrote = kind.get().write(source, block, previous, view, edit).map(w -> " " + w).orElse("");
-        return wrote + "\n\n" + DocumentFindings.of(load(anchor), view).orElse("Komet read the document's structured blocks clean.");
+        Optional<StructuredBlockKind.Written> written = BlockKnowledge.write(opened.anchor(), kind.get(), source, block, previous, view, edit);
+        written.ifPresent(w -> tellBlocked(opened, List.of(w)));
+        return written.map(w -> " " + told(w)).orElse("")
+                + "\n\n" + DocumentFindings.of(load(opened.anchor()), view).orElse("Komet read the document's structured blocks clean.");
+    }
+
+    /**
+     * What the model is told after a block's text was proposed while a change someone else has
+     * pending kept what it states out of the knowledge base. Without it a reply has said that
+     * nothing was proposed, while the card showed the edit pending.
+     */
+    static final String BLOCKED_TO_MODEL = "The block\u2019s text is pending in the document all the same, so the document now says"
+            + " what the knowledge base does not. Tell the person both: the text edit is pending, and what it states was not written."
+            + " Once the person has published or discarded the change in the way, in Unpublished changes, proposing the same text"
+            + " for the block again writes what it states.";
+
+    /**
+     * A write's sentence in the words the model is answered with.
+     *
+     * @param written what writing a block's knowledge came to
+     * @return its sentence, followed for a blocked write by what that leaves and what to tell the person
+     */
+    static String told(StructuredBlockKind.Written written) {
+        return written.blocked() ? written.message() + " " + BLOCKED_TO_MODEL : written.message();
+    }
+
+    /**
+     * Tells the person, not only the model, when a block's text was proposed while a change
+     * someone else has pending kept what it states out of the knowledge base
+     * (IKE-Network/ike-issues#1501): on the document's card when it is shown, and in Warnings and
+     * Errors either way. The blocks of one proposal are told together.
+     */
+    private static void tellBlocked(Opened opened, List<StructuredBlockKind.Written> written) {
+        List<String> blocked = written.stream().filter(StructuredBlockKind.Written::blocked)
+                .map(StructuredBlockKind.Written::message).toList();
+        if (blocked.isEmpty()) {
+            return;
+        }
+        StampedDocumentCard card = opened.card();
+        try {
+            javafx.application.Platform.runLater(() -> {
+                if (card != null) {
+                    card.tellBlocked(written);
+                } else {
+                    BlockKnowledge.tellBlocked(null, blocked);
+                }
+            });
+        } catch (IllegalStateException toolkitNotRunning) {
+            BlockKnowledge.tellBlocked(null, blocked);   // headless: the lines alone
+        }
     }
 
     // ── create_document ───────────────────────────────────────────────────────

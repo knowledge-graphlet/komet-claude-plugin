@@ -73,10 +73,32 @@ public final class ComplexConceptWrites {
      * @param concept the complex concept's public id when the knowledge base has it as the block states it
      * @param changed whether this write changed the knowledge base; false when it had the concept so already
      * @param message a sentence for the person
+     * @param blocked whether a version someone else has pending kept the specification from being written
      */
-    public record Written(Optional<PublicId> concept, boolean changed, String message) {
+    public record Written(Optional<PublicId> concept, boolean changed, String message, boolean blocked) {
+
+        /**
+         * A write that no one else's pending version stood in the way of.
+         *
+         * @param concept the complex concept's public id when the knowledge base has it as the block states it
+         * @param changed whether this write changed the knowledge base
+         * @param message a sentence for the person
+         */
+        public Written(Optional<PublicId> concept, boolean changed, String message) {
+            this(concept, changed, message, false);
+        }
+
         static Written refused(String message) {
             return new Written(Optional.empty(), false, message);
+        }
+
+        static Written blocked(String message) {
+            return new Written(Optional.empty(), false, message, true);
+        }
+
+        /** @return this, as what writing a block's knowledge came to */
+        public network.ike.komet.document.StructuredBlockKind.Written ofBlock() {
+            return new network.ike.komet.document.StructuredBlockKind.Written(message, blocked);
         }
 
         /** @return whether anything was written */
@@ -187,7 +209,7 @@ public final class ComplexConceptWrites {
                     KometPattern.COMPLEX_CONCEPT_PATTERN.nid(), Lists.immutable.of(specification), view, edit, "specification", context.shared());
             if (versioned.refusal().isPresent()) {
                 writer.rollback();
-                return Written.refused(versioned.refusal().get());
+                return versioned.blocked() ? Written.blocked(versioned.refusal().get()) : Written.refused(versioned.refusal().get());
             }
             return new Written(Optional.of(complexConcept), true, (versioned.replacedPending()
                     ? "Rewrote the specification of " + name + " in its uncommitted version"

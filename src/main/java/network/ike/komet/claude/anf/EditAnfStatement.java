@@ -81,6 +81,35 @@ public final class EditAnfStatement implements KometAction {
                 EntityProxy.Semantic.make(statement), Lists.immutable.of(tree));
     }
 
+    /**
+     * Whether an edit of a statement by someone else is pending, which this action refuses to
+     * write over: a change is never made on top of a change nobody has settled, unless the
+     * statement is of a block on a paired document, whose two authors share one pending edit.
+     *
+     * @param record the statement
+     * @param head   its latest version
+     * @param edit   whose change it would be
+     * @return whether the head is uncommitted, by another author, on a document that is not paired
+     */
+    static boolean heldByAnother(SemanticRecord record, SemanticEntityVersion head, EditCoordinate edit) {
+        return head.uncommitted() && head.stamp().authorNid() != edit.getAuthorNidForChanges()
+                && !DocumentPairing.pairedBlock(record.referencedComponentNid());
+    }
+
+    /**
+     * As {@link #heldByAnother(SemanticRecord, SemanticEntityVersion, EditCoordinate)}, for a
+     * statement by its nid, read under a view.
+     *
+     * @param statement the statement's nid
+     * @param view      the view its latest version is read under
+     * @param edit      whose change it would be
+     * @return whether an edit of it by someone else is pending
+     */
+    public static boolean heldByAnother(long statement, ViewCalculator view, EditCoordinate edit) {
+        return EntityHandle.get(statement).orNull() instanceof SemanticRecord record
+                && AnfStatementWrites.head(record, view).filter(head -> heldByAnother(record, head, edit)).isPresent();
+    }
+
     @Override
     public KometActionResult perform(KometActionInput input, ViewCalculator view, EditCoordinate edit) {
         if (!EntityFacade.same(input.action(), concept())) {
@@ -108,7 +137,7 @@ public final class EditAnfStatement implements KometAction {
         Optional<Transaction> pending = Optional.empty();
         if (head.uncommitted()) {
             long pendingAuthor = head.stamp().authorNid();
-            if (pendingAuthor != edit.getAuthorNidForChanges() && !DocumentPairing.pairedBlock(record.referencedComponentNid())) {
+            if (heldByAnother(record, head, edit)) {
                 return KometActionResult.refused(input, "An edit of this statement by "
                         + StampNames.name(view, pendingAuthor)
                         + " is pending; it is committed or cancelled before anyone else edits the statement.");

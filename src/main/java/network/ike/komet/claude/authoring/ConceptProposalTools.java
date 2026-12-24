@@ -626,15 +626,21 @@ public final class ConceptProposalTools {
         return note.isEmpty() ? null : note.toString();
     }
 
-    /** Runs the work on the JavaFX application thread and waits for it. */
+    /**
+     * Runs the work on the JavaFX application thread and waits for it. What the calling thread
+     * has listening for the components its work adds to transactions hears the work there too
+     * ({@link dev.ikm.tinkar.entity.transaction.Transaction#heardWith}): a document block's
+     * write is one piece of work, whichever thread makes it.
+     */
     public static <T> T onFxThread(Supplier<T> work) {
         if (Platform.isFxApplicationThread()) {
             return work.get();
         }
+        Supplier<T> heard = dev.ikm.tinkar.entity.transaction.Transaction.heardWith(work);
         CompletableFuture<T> result = new CompletableFuture<>();
         Platform.runLater(() -> {
             try {
-                result.complete(work.get());
+                result.complete(heard.get());
             } catch (Throwable t) {
                 result.completeExceptionally(t);
             }
