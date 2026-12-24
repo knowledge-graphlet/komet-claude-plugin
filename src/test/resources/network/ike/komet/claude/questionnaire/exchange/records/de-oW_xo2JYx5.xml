@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>Project 5</name>
+	</stewardOrg>
+	<createdBy>
+		<username>NIH CDE Repository Team</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+		<concepts>
+			<name>SARS Coronavirus 2</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C169076</originId>
+		</concepts>
+		<concepts>
+			<name>Test</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C47891</originId>
+		</concepts>
+		<concepts>
+			<name>Overall</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C25605</originId>
+		</concepts>
+		<concepts>
+			<name>Outcome</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C20200</originId>
+		</concepts>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Value List</datatype>
+		<permissibleValues>
+			<permissibleValue>Positive for SARS</permissibleValue>
+			<valueMeaningDefinition>An indication that SARS coronavirus 2 has been detected in a sample. C171647</valueMeaningDefinition>
+			<conceptId>C171647</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Negative for SARS</permissibleValue>
+			<valueMeaningDefinition>An indication that SARS coronavirus 2 has not been detected in a sample. C176688</valueMeaningDefinition>
+			<conceptId>C176688</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Pending</permissibleValue>
+			<valueMeaningDefinition>Not yet decided or settled; awaiting conclusion or confirmation. C53470</valueMeaningDefinition>
+			<conceptId>C53470</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Unknown</permissibleValue>
+			<valueMeaningDefinition>Not known, observed, recorded; or reported as unknown by the data contributor. C17998</valueMeaningDefinition>
+			<conceptId>C17998</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>oW_xo2JYx5</tinyId>
+	<designations>
+		<designation>SARS-CoV-2 Test Overall Result</designation>
+		<sources>Project 5</sources>
+	</designations>
+	<designations>
+		<designation>If tested, what was the result?</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>Project 5</sources>
+	</designations>
+	<definitions>
+		<definition>The outcome of the SARS-CoV-2 test.</definition>
+		<sources>Project 5</sources>
+	</definitions>
+	<sources>
+		<sourceName>Project 5</sourceName>
+		<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	</sources>
+	<created>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</created>
+	<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	<changeNote>Update Name Source</changeNote>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Org Approve</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>Project 5</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Tier 1</name>
+			</elements>
+			<name>Project 5 (COVID-19)</name>
+		</elements>
+	</classification>
+	<properties>
+		<key>Tags/Keywords</key>
+		<value>COVID Specific, Diagnosis, SARS Coronavirus 2 Test</value>
+		<source>Project 5</source>
+	</properties>
+	<properties>
+		<key>Project 5 Source</key>
+		<value>NIH, CDC, FDA</value>
+		<source>Project 5</source>
+	</properties>
+	<archived>false</archived>
+	<views>4221</views>
+	<__v>32186</__v>
+	<partOfBundles>FJKBiPuDC</partOfBundles>
+</dataElement>

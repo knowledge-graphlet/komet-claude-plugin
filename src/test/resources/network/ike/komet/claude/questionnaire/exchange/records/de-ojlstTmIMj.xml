@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>Project 5</name>
+	</stewardOrg>
+	<createdBy>
+		<username>NIH CDE Repository Team</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+		<concepts>
+			<name>SARS Coronavirus 2</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C169076</originId>
+		</concepts>
+		<concepts>
+			<name>Test</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C47891</originId>
+		</concepts>
+		<concepts>
+			<name>Type</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C25284</originId>
+		</concepts>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Value List</datatype>
+		<permissibleValues>
+			<permissibleValue>CoV-2 RT PCR</permissibleValue>
+			<valueMeaningDefinition>A positive-sense single-stranded RNA virus in the genus Betacoronavirus. It is the causative agent of the 2019-2020 severe acute respiratory syndrome outbreak.:A laboratory procedure in which an RNA strand is first transcribed into a DNA complement and then subjected to PCR amplification. Transcribing an RNA strand into a DNA complement is termed reverse transcription and is done by the enzyme reverse transcriptase. C169076:C18136</valueMeaningDefinition>
+			<conceptId>C169076:C18136</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS-Cov-2 RNA level Quantitative</permissibleValue>
+			<valueMeaningDefinition>The determination of the amount of SARS-CoV-2 RNA in a sample. C171531</valueMeaningDefinition>
+			<conceptId>C171531</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS-CoV-2 RNA detection Qualitative</permissibleValue>
+			<valueMeaningDefinition>Any antibody that recognizes the severe acute respiratory syndrome 2 virus.:A type of evaluation that is primarily descriptive and interpretative, and may or may not lend itself to quantification. Mainly concerned with the properties, the state, and the character (i.e., the nature) of phenomena. It implies an emphasis on processes and meanings that are rigorously examined, but not measured in terms of quantity, amount, or frequency. (www.unfpa.org/monitoring/toolkit/glossary.pdf and Nonprofit Good Practice Guide Glossary) C173464:C49143</valueMeaningDefinition>
+			<conceptId>C173464:C49143</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS-CoV-2 viral load</permissibleValue>
+			<valueMeaningDefinition>A positive-sense single-stranded RNA virus in the genus Betacoronavirus. It is the causative agent of the 2019-2020 severe acute respiratory syndrome outbreak.:A measurement of the total number of viral particles of a pre-specified virus in a specimen. C169076:C174331</valueMeaningDefinition>
+			<conceptId>C169076:C174331</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS-COV-2 Rapid Antigen</permissibleValue>
+			<valueMeaningDefinition>A positive-sense single-stranded RNA virus in the genus Betacoronavirus. It is the causative agent of the 2019-2020 severe acute respiratory syndrome outbreak.:An immunoassay that can quickly detect the presence of specific antigens in a sample and return results during a patient visit. C169076:C53465</valueMeaningDefinition>
+			<conceptId>C169076:C53465</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS CoV-2 IgM (Antibody)</permissibleValue>
+			<valueMeaningDefinition>The protein on surface of target cells specific for binding IGF. There are two types of IGF receptor, one of which closely resembles the insulin receptor. C17530</valueMeaningDefinition>
+			<conceptId>C171530</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>IgG or Neutralizing Antibody/Serologic</permissibleValue>
+			<valueMeaningDefinition>The determination of the amount of SARS-CoV-2 IgG antibody in a sample.:An article used to connect words, phrases, or clauses representing alternatives; used to connect alternative terms for the same thing; used in correlation; used to correct or rephrase what was previously said; otherwise.:The determination of the amount of SARS-CoV-2 neutralizing antibody in a biological sample. C171528:C37998:C174329</valueMeaningDefinition>
+			<conceptId>C171528:C37998:C174329</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>SARS CoV-2 Antigen</permissibleValue>
+			<valueMeaningDefinition>The determination of the amount of SARS-CoV-2 antigen in a biological sample. C176327</valueMeaningDefinition>
+			<conceptId>C176327</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Serum cytokine</permissibleValue>
+			<valueMeaningDefinition>The clear portion of the blood that remains after the removal of the blood cells and the clotting proteins.:A class of soluble glycoproteins which act nonenzymatically through specific receptors to regulate immune responses. Cytokines are derived from both immune and non-immune cells and are intercellular mediators that differ from hormones in that they are produced by a number of tissue or cell types rather than by specialized glands.:Annotation used to indicate the size or magnitude of something that was determined by comparison to a standard. C13325:C20464:C25209</valueMeaningDefinition>
+			<conceptId>C13325:C20464:C25209</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Other, Specify</permissibleValue>
+			<valueMeaningDefinition>A directive to specify when the listed responses are not sufficient. C157101</valueMeaningDefinition>
+			<conceptId>C157101</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>ojlstTmIMj</tinyId>
+	<designations>
+		<designation>SARS-CoV-2 Test Type</designation>
+		<sources>Project 5</sources>
+	</designations>
+	<designations>
+		<designation>What test was performed?</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>Project 5</sources>
+	</designations>
+	<definitions>
+		<definition>The type of SARS-CoV2 test that was administered.</definition>
+		<sources>Project 5</sources>
+	</definitions>
+	<sources>
+		<sourceName>Project 5</sourceName>
+		<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	</sources>
+	<created>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</created>
+	<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	<changeNote>Update Name Source</changeNote>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Org Approve</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>Project 5</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Tier 1</name>
+			</elements>
+			<name>Project 5 (COVID-19)</name>
+		</elements>
+	</classification>
+	<properties>
+		<key>Tags/Keywords</key>
+		<value>COVID Specific, Diagnosis, SARS Coronavirus 2 Test</value>
+		<source>Project 5</source>
+	</properties>
+	<properties>
+		<key>Project 5 Source</key>
+		<value>Project 5 WG2</value>
+		<source>Project 5</source>
+	</properties>
+	<archived>false</archived>
+	<views>4269</views>
+	<__v>32186</__v>
+	<partOfBundles>FJKBiPuDC</partOfBundles>
+</dataElement>

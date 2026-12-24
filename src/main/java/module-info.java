@@ -63,6 +63,8 @@ module komet.claude {
 
     // Hand-rolled Anthropic Messages client.
     requires java.net.http;
+    // The reader of a record of the NIH CDE Repository as XML (network.ike.komet.claude.questionnaire.exchange).
+    requires java.xml;
 
     // Problem reports (Help > Report a Problem… and Reported Problems): the tools draft into the window of the
     // shared desktop library and read the reports it lists. The library is in Komet's runtime, never staged here.
@@ -261,6 +263,12 @@ module komet.claude {
                  network.ike.komet.claude.complexconcept.model.ComplexConceptIdentityTable,
                  network.ike.komet.claude.decision.DecisionTreeIdentityTable,
                  network.ike.komet.claude.conceptset.model.ConceptSetSpecificationIdentityTable;
+
+    // The exchange of an IKE Document with a record of the NIH CDE Repository: New Document from NIH CDE Record…
+    // in the Documents tray, and Export NIH CDE XML… in the document card's More menu.
+    provides network.ike.komet.document.DocumentCommand
+            with network.ike.komet.claude.questionnaire.exchange.CdeImportCommand,
+                 network.ike.komet.claude.questionnaire.exchange.CdeExportCommand;
 
     // Evrete accesses the rule class via MethodHandles. Like komet/rules (an
     // `open module`), the rule package must be opened UNQUALIFIED — a qualified

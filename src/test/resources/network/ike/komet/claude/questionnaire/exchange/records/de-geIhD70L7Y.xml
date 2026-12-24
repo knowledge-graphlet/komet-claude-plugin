@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>Project 5</name>
+	</stewardOrg>
+	<createdBy>
+		<username>NIH CDE Repository Team</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+		<concepts>
+			<name>SARS Coronavirus 2</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C169076</originId>
+		</concepts>
+		<concepts>
+			<name>Test</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C47891</originId>
+		</concepts>
+		<concepts>
+			<name>Administered</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C25382</originId>
+		</concepts>
+		<concepts>
+			<name>Date and Time</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C37939</originId>
+		</concepts>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Date</datatype>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>geIhD70L7Y</tinyId>
+	<designations>
+		<designation>SARS-CoV-2 Test Date and Time</designation>
+		<sources>Project 5</sources>
+	</designations>
+	<designations>
+		<designation>What was the date and time that the test was administered?</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>Project 5</sources>
+	</designations>
+	<definitions>
+		<definition>The date and time the COVID-19 test was administered.</definition>
+		<sources>Project 5</sources>
+	</definitions>
+	<sources>
+		<sourceName>Project 5</sourceName>
+		<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	</sources>
+	<created>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</created>
+	<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	<changeNote>Update Name Source</changeNote>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Org Approve</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>Project 5</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Tier 1</name>
+			</elements>
+			<name>Project 5 (COVID-19)</name>
+		</elements>
+	</classification>
+	<properties>
+		<key>Tags/Keywords</key>
+		<value>COVID Specific, Diagnosis, SARS Coronavirus 2 Test</value>
+		<source>Project 5</source>
+	</properties>
+	<properties>
+		<key>Project 5 Source</key>
+		<value>Project 5 WG2</value>
+		<source>Project 5</source>
+	</properties>
+	<archived>false</archived>
+	<views>4194</views>
+	<__v>32185</__v>
+	<partOfBundles>FJKBiPuDC</partOfBundles>
+</dataElement>

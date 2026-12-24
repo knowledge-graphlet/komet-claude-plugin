@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>NIEHS</name>
+	</stewardOrg>
+	<createdBy>
+		<username>rtaylor</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Date</datatype>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<partOfBundles>F_Xb68hfW</partOfBundles>
+	<partOfBundles>kc47jSm4nx</partOfBundles>
+	<partOfBundles>WxuHCDq_MA</partOfBundles>
+	<partOfBundles>qq6bZeCLp9</partOfBundles>
+	<partOfBundles>v0aOIAWDLP</partOfBundles>
+	<partOfBundles>cuQQTxUlRU3</partOfBundles>
+	<partOfBundles>VlFWWMSnnhi</partOfBundles>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>BSeZ6eUzit</tinyId>
+	<designations>
+		<designation>Assessment Date</designation>
+		<sources>NIEHS</sources>
+	</designations>
+	<designations>
+		<designation>Date of assessment</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>NIEHS</sources>
+	</designations>
+	<definitions>
+		<definition>Date on which the assessment was performed.</definition>
+		<sources>NIEHS</sources>
+	</definitions>
+	<sources>
+		<sourceName>International Myositis Assessment and Clinical Studies (IMACS) Group Outcomes Repository Codebook https://www.niehs.nih.gov/research/resources/imacs/othertools</sourceName>
+	</sources>
+	<sources>
+		<sourceName>NIEHS</sourceName>
+		<imported>Fri Nov 06 2026 15:47:19 GMT-0500 (Eastern Standard Time)</imported>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Not Endorsed</administrativeStatus>
+		<datatype>Date</datatype>
+	</sources>
+	<origin>International Myositis Assessment and Clinical Studies (IMACS) Group Outcomes Repository Codebook https://www.niehs.nih.gov/research/resources/imacs/othertools</origin>
+	<created>Fri Nov 06 2026 15:47:23 GMT-0500 (Eastern Standard Time)</created>
+	<imported>Fri Nov 06 2026 15:47:23 GMT-0500 (Eastern Standard Time)</imported>
+	<version>1</version>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Not Endorsed</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>NIEHS</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Stanford Health Assessment Questionnaire (HAQ)</name>
+			</elements>
+			<name>Myositis</name>
+		</elements>
+	</classification>
+	<properties>
+		<key>Question Order</key>
+		<value>2.3</value>
+		<source>NIEHS</source>
+	</properties>
+	<ids>
+		<source>NIEHS</source>
+		<id>assessment_date</id>
+	</ids>
+	<archived>false</archived>
+	<views>18</views>
+	<__v>745</__v>
+</dataElement>

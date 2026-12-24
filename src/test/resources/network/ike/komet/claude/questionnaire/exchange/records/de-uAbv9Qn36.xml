@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>Project 5</name>
+	</stewardOrg>
+	<createdBy>
+		<username>NIH CDE Repository Team</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+		<concepts>
+			<name>SARS Coronavirus 2</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C169076</originId>
+		</concepts>
+		<concepts>
+			<name>Test</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C47891</originId>
+		</concepts>
+		<concepts>
+			<name>COVID-19 Infection</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C171133</originId>
+		</concepts>
+		<concepts>
+			<name>Detection</name>
+			<origin>NCI Thesaurus</origin>
+			<originId>C16210</originId>
+		</concepts>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Value List</datatype>
+		<permissibleValues>
+			<permissibleValue>Detected</permissibleValue>
+			<valueMeaningDefinition>The activity of perceiving, discerning, discovering or identifying. C16210</valueMeaningDefinition>
+			<conceptId>C16210</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Not Detected</permissibleValue>
+			<valueMeaningDefinition>An operation in which a term denies or inverts the meaning of another term or construction.:The activity of perceiving, discerning, discovering or identifying. C25594:C16210</valueMeaningDefinition>
+			<conceptId>C25594:C16210</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Indeterminate</permissibleValue>
+			<valueMeaningDefinition>Cannot distinguish between two or more possible values in the current context. C48658</valueMeaningDefinition>
+			<conceptId>C48658</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Pending</permissibleValue>
+			<valueMeaningDefinition>Not yet decided or settled; awaiting conclusion or confirmation. C53470</valueMeaningDefinition>
+			<conceptId>C53470</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Not Done</permissibleValue>
+			<valueMeaningDefinition>Indicates a task, process or examination that has either not been initiated or not been completed. C49484</valueMeaningDefinition>
+			<conceptId>C49484</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>Unknown</permissibleValue>
+			<valueMeaningDefinition>Not known, observed, recorded; or reported as unknown by the data contributor. C17998</valueMeaningDefinition>
+			<conceptId>C17998</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+		<permissibleValues>
+			<permissibleValue>N/A or Not reported</permissibleValue>
+			<valueMeaningDefinition>Determination of a value is not relevant in the current context.:An article used to connect words, phrases, or clauses representing alternatives; used to connect alternative terms for the same thing; used in correlation; used to correct or rephrase what was previously said; otherwise.:Not provided or available. C48660:C37998:C43234(Primary)</valueMeaningDefinition>
+			<conceptId>C48660:C37998:C43234(Primary)</conceptId>
+			<conceptSource>NCI Thesaurus</conceptSource>
+		</permissibleValues>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>uAbv9Qn36</tinyId>
+	<designations>
+		<designation>SARS-CoV-2 Test COVID-19 Infection Detection</designation>
+		<sources>Project 5</sources>
+	</designations>
+	<designations>
+		<designation>For each test, what was the result:</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>Project 5</sources>
+	</designations>
+	<definitions>
+		<definition>The result of the COVID-19 test.</definition>
+		<sources>Project 5</sources>
+	</definitions>
+	<sources>
+		<sourceName>Project 5</sourceName>
+		<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	</sources>
+	<created>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</created>
+	<imported>Tue Mar 29 2022 11:13:59 GMT-0400 (Eastern Daylight Time)</imported>
+	<changeNote>Update Name Source</changeNote>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Org Approve</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>Project 5</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Tier 1</name>
+			</elements>
+			<name>Project 5 (COVID-19)</name>
+		</elements>
+	</classification>
+	<properties>
+		<key>Tags/Keywords</key>
+		<value>COVID Specific, Diagnosis, SARS Coronavirus 2 Test</value>
+		<source>Project 5</source>
+	</properties>
+	<properties>
+		<key>Project 5 Source</key>
+		<value>Project 5 WG2</value>
+		<source>Project 5</source>
+	</properties>
+	<archived>false</archived>
+	<views>4230</views>
+	<__v>32186</__v>
+	<partOfBundles>FJKBiPuDC</partOfBundles>
+</dataElement>

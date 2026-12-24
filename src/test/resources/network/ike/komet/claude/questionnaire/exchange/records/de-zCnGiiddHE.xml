@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dataElement>
+	<stewardOrg>
+		<name>NIEHS</name>
+	</stewardOrg>
+	<createdBy>
+		<username>rtaylor</username>
+	</createdBy>
+	<property>
+	</property>
+	<dataElementConcept>
+	</dataElementConcept>
+	<objectClass>
+	</objectClass>
+	<valueDomain>
+		<datatype>Number</datatype>
+		<datatypeNumber>
+			<minValue>0</minValue>
+			<maxValue>80</maxValue>
+		</datatypeNumber>
+	</valueDomain>
+	<elementType>cde</elementType>
+	<partOfBundles>kc47jSm4nx</partOfBundles>
+	<nihEndorsed>true</nihEndorsed>
+	<tinyId>zCnGiiddHE</tinyId>
+	<designations>
+		<designation>MMT8 Total Score</designation>
+		<sources>NIEHS</sources>
+	</designations>
+	<designations>
+		<designation>MMT8 score (0-80)</designation>
+		<tags>Preferred Question Text</tags>
+		<sources>NIEHS</sources>
+	</designations>
+	<definitions>
+		<definition>The sum of all right-sided and axial manual muscle testing scores for the following eight muscle groups: neck flexors, deltoid middle, biceps brachii, gluteus maximus, gluteus medius, quadriceps, wrist extensors, and ankle dorsiflexors. This score has a minimum value of 0 and a maximum value of 80.</definition>
+		<sources>NIEHS</sources>
+	</definitions>
+	<sources>
+		<sourceName>Manual Muscle Testing 8</sourceName>
+	</sources>
+	<sources>
+		<sourceName>NIEHS</sourceName>
+		<imported>Fri Nov 06 2026 15:47:19 GMT-0500 (Eastern Standard Time)</imported>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Not Endorsed</administrativeStatus>
+		<datatype>Number</datatype>
+	</sources>
+	<origin>Manual Muscle Testing 8</origin>
+	<created>Fri Nov 06 2026 15:47:28 GMT-0500 (Eastern Standard Time)</created>
+	<imported>Fri Nov 06 2026 15:47:28 GMT-0500 (Eastern Standard Time)</imported>
+	<version>1</version>
+	<registrationState>
+		<registrationStatus>Qualified</registrationStatus>
+		<administrativeStatus>Not Endorsed</administrativeStatus>
+	</registrationState>
+	<classification>
+		<stewardOrg>
+			<name>NIEHS</name>
+		</stewardOrg>
+		<elements>
+			<elements>
+				<name>Manual Muscle Testing 8 (MMT8)</name>
+			</elements>
+			<name>Myositis</name>
+		</elements>
+	</classification>
+	<referenceDocuments>
+		<document>PMID:20391500</document>
+		<source>NIEHS</source>
+	</referenceDocuments>
+	<referenceDocuments>
+		<document>PMID:19074186</document>
+		<source>NIEHS</source>
+	</referenceDocuments>
+	<referenceDocuments>
+		<document>PMID:22588740</document>
+		<source>NIEHS</source>
+	</referenceDocuments>
+	<properties>
+		<key>Tags/Keywords</key>
+		<value>Myositis, Juvenile Myositis, Dermatomyositis, Polymyositis, Overlap myositis, Systemic autoimmune rheumatic diseases, Muscle disease, Muscle strength assessment, Kendall scale</value>
+		<source>NIEHS</source>
+	</properties>
+	<ids>
+		<source>NIEHS</source>
+		<id>mmt8_total_score</id>
+	</ids>
+	<archived>false</archived>
+	<views>0</views>
+	<__v>744</__v>
+</dataElement>
