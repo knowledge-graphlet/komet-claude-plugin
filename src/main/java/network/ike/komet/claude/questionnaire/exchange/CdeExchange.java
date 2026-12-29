@@ -30,12 +30,11 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +46,8 @@ import java.util.regex.Pattern;
  * <p><em>Bringing a record in</em> makes two documents, each saved only in this knowledge base:
  * the IKE Document with the record's questionnaire block, and a document that keeps the record as
  * it was received, which the first names by its public id (decision 3). Nothing else is written:
- * no concept, no statement, and nothing that is shared.
+ * no concept, no statement, and nothing that is shared. A record that is here already is compared
+ * instead, and makes two documents more only when it differs from what was received.
  *
  * <p><em>Exporting</em> writes the record of an IKE Document as NLM's XML. It starts from the
  * record as received and adds only what {@link CdeExport} says (decisions 4 and 10).
@@ -175,19 +175,38 @@ public final class CdeExchange {
 
     // ── bringing a record in ──────────────────────────────────────────────────
 
+    /** Which of the ways an import can go it went. In the first two it made two documents, and in the others none. */
+    public enum Outcome {
+        /** No document here could be compared with the record: it was brought in. */
+        NEW,
+        /** The record was here, and what was received now differs: it was brought in as a second pair of documents. */
+        DIFFERS,
+        /** The record was here, every record of it was compared, and nothing differs: the document that was here is given. */
+        NOTHING_DIFFERS,
+        /** The record was here, and it or a part of it was not fetched or is gone: the document that was here is given. */
+        NOT_COMPARED;
+
+        /** @return whether two documents were made */
+        public boolean made() {
+            return this == NEW || this == DIFFERS;
+        }
+    }
+
     /**
-     * What bringing a record in made.
+     * What bringing a record in made, or the document of it that was here.
      *
+     * @param outcome       which of the two it is, and why
      * @param document      the anchor of the IKE Document
      * @param title         its title
      * @param received      the anchor of the document that keeps the record as received
      * @param receivedTitle that document's title
      * @param sentence      what was done, for the status line
-     * @param list          what the author should know of, a line to a part, for Warnings and Errors; empty when there is nothing
-     * @param report        the whole report
+     * @param list          what the author should know of the import, a line to a part, for Warnings and Errors; empty when there is nothing
+     * @param differences   what differs from the record as it was received before, a line to a difference, for Warnings and Errors; empty when
+     *                      there is nothing to list
      */
-    public record Brought(PublicId document, String title, PublicId received, String receivedTitle, String sentence, Optional<String> list,
-                          CdeExchangeReport report) {
+    public record Brought(Outcome outcome, PublicId document, String title, PublicId received, String receivedTitle, String sentence,
+                          Optional<String> list, Optional<String> differences) {
     }
 
     /**
@@ -195,72 +214,132 @@ public final class CdeExchange {
      * and makes the two documents. Takes as long as the repository takes to answer, so call it off
      * the JavaFX thread.
      *
+     * <p>A record that is in this knowledge base already is compared first (ruled by KEC on
+     * 2026-12-29). When nothing differs from what was received then, no document is made, and the
+     * one that is here is given, with whatever its author changed in it. When something differs, two
+     * documents are made as for a new record, and those that were here are not touched. When a
+     * record of it is not fetched, no document is made either, and the sentence says that it was
+     * not compared: that is never given as a record in which nothing differs.
+     *
      * <p>The elements of a form that is read from a file are read from files beside it, named as
      * the repository's identifiers, {@code de-<identifier>.json} or {@code .xml}; an element with
      * no such file is fetched.
      *
      * @param asked which record
      * @param edit  the edit coordinate of the person, who is the author of the two documents
-     * @return what was made
-     * @throws NotDone when the record is not fetched or read, when it is refused, and in a knowledge base kept only
-     *                 in memory, with nothing written; and when the knowledge base does not give the record back as
-     *                 received, with the document that keeps the record written and no IKE Document, as the message says
+     * @return what was made, or the document that was here
+     * @throws NotDone when a record that is not here is not fetched or read, when it is refused, and in a knowledge
+     *                 base kept only in memory, with nothing written; and when the knowledge base does not give the
+     *                 record back as received, with the document that keeps the record written and no IKE Document,
+     *                 as the message says
      */
     public static Brought bring(Asked asked, EditCoordinate edit) {
+        try (HttpClient http = CdeFetch.client()) {
+            return bring(asked, (kind, id) -> CdeFetch.fetch(http, kind, id), edit);
+        }
+    }
+
+    /**
+     * As {@link #bring(Asked, EditCoordinate)}, with another way to get a record than from the repository, as a test has.
+     *
+     * @param repository a record by its kind and its identifier; empty when there is no such record
+     */
+    static Brought bring(Asked asked, BiFunction<CdeRecord.Kind, String, Optional<CdeImport.Source>> repository, EditCoordinate edit) {
         KeptHereDocuments.refusedHere().ifPresent(reason -> {
             throw new NotDone(reason);
         });
-        Map<String, String> notFetched = new LinkedHashMap<>();
-        int[] beside = new int[1];
-        int[] fetched = new int[1];
-        CdeImport.Imported imported;
-        try (HttpClient http = CdeFetch.client()) {
-            Function<String, Optional<CdeImport.Source>> fetch = id -> {
-                try {
-                    Optional<CdeImport.Source> element = CdeFetch.element(http, id);
-                    fetched[0] += element.isPresent() ? 1 : 0;
-                    return element;
-                } catch (CdeFetch.NotFetched failure) {
-                    notFetched.put(id, failure.getMessage());
-                    return Optional.empty();
-                }
-            };
-            CdeImport.Source source;
-            Function<String, Optional<CdeImport.Source>> elements;
-            switch (asked) {
-                case Identifier(String id) -> {
-                    source = CdeFetch.record(http, id);
-                    elements = fetch;
-                }
-                case RecordFile(Path file) -> {
-                    source = read(file).orElseThrow(() -> new NotDone("There is no file at " + file + "."));
-                    Path folder = file.toAbsolutePath().getParent();
-                    boolean xmlFirst = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".xml");
-                    elements = id -> {
-                        Optional<CdeImport.Source> found = besideFile(folder, id, xmlFirst);
-                        beside[0] += found.isPresent() ? 1 : 0;
-                        return found.isPresent() ? found : fetch.apply(id);
-                    };
-                }
+        RecordTexts texts = switch (asked) {
+            case Identifier(String id) -> RecordTexts.fetched(id, repository);
+            case RecordFile(Path file) -> {
+                CdeImport.Source source = read(file).orElseThrow(() -> new NotDone("There is no file at " + file + "."));
+                Path folder = file.toAbsolutePath().getParent();
+                boolean xmlFirst = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".xml");
+                yield RecordTexts.ofFile(source, id -> besideFile(folder, id, xmlFirst), repository);
             }
-            // where each element's record came from is known once the import has asked for them all, and is in the
-            // report before the report is kept in the document
-            imported = CdeImport.of(source, elements, new KnowledgeBaseCodes(Calculators.View.Default()), Instant.now(), report -> {
-                if (beside[0] > 0) {
-                    report.count("element records read from files beside the form", beside[0]);
-                }
-                if (fetched[0] > 0) {
-                    report.count("element records fetched from the NIH CDE Repository", fetched[0]);
-                }
-                notFetched.forEach((id, why) -> report.note("not-read", "the record of an element that could not be fetched",
-                        CdeToQuestionnaire.REGISTRY + id + ": " + why));
-            });
+        };
+        RecordsHere here = texts.id().map(id -> RecordsHere.of(id, texts.kind())).orElse(RecordsHere.NONE);
+        if (!here.pairs().isEmpty()) {
+            return again(texts, here, edit);
+        }
+        try {
+            CdeImport.Imported imported = imported(texts, texts.record());
+            String notCounted = CdeReportText.notCounted(here);
+            return keep(imported, Outcome.NEW, sentence -> notCounted.isEmpty() ? sentence : sentence + " " + notCounted, Optional.empty(), edit);
         } catch (CdeFetch.NotFetched failure) {
             throw new NotDone(failure.getMessage());
         } catch (CdeImport.Refused refused) {
             throw new NotDone(refused.getMessage(), refused.report());
         }
-        return keep(imported, edit);
+    }
+
+    /** The two documents of an import as text; nothing is written. */
+    private static CdeImport.Imported imported(RecordTexts texts, CdeImport.Source record) {
+        // where each element's record came from is known once the import has asked for them all, and is in the
+        // report before the report is kept in the document
+        return CdeImport.of(record, texts::element, new KnowledgeBaseCodes(Calculators.View.Default()), Instant.now(), texts::count);
+    }
+
+    /**
+     * An import of a record that is here already. It is compared with the pair received last, and,
+     * when it differs from that one, with those received before it, so that a record that went back
+     * to what it was, or an older file of it, does not make one pair more each time.
+     */
+    private static Brought again(RecordTexts texts, RecordsHere here, EditCoordinate edit) {
+        RecordsHere.Pair last = here.pairs().getFirst();
+        CdeChanges changes;
+        try {
+            changes = changes(texts, last);
+        } catch (CdeFetch.NotFetched failure) {
+            return opened(last, Outcome.NOT_COMPARED, CdeReportText.openedNotCompared(last.title(), failure.getMessage()), Optional.empty());
+        }
+        if (changes.nothingDiffers()) {
+            return opened(last, changes, texts);
+        }
+        boolean gone = changes.records().getFirst().state() == CdeChanges.State.GONE;
+        if (gone || changes.differences() == 0 || !changes.in(CdeChanges.State.NOT_FETCHED).isEmpty()) {
+            return opened(last, changes, texts);
+        }
+        for (RecordsHere.Pair earlier : here.pairs().subList(1, here.pairs().size())) {
+            CdeChanges since = changes(texts, earlier);
+            if (since.nothingDiffers()) {
+                return opened(earlier, since, texts);
+            }
+        }
+        CdeImport.Imported imported;
+        try {
+            // the text that was compared, which is had already
+            CdeRecord.Kind kind = changes.records().getFirst().name().startsWith("form-") ? CdeRecord.Kind.FORM : CdeRecord.Kind.ELEMENT;
+            imported = imported(texts, texts.of(kind, texts.id().orElseThrow()).orElseThrow());
+        } catch (CdeImport.Refused refused) {
+            throw new NotDone(refused.getMessage() + " " + last.title() + ", which was made from this record before, is as it was.", refused.report());
+        }
+        if (!texts.missing().isEmpty()) {
+            return opened(last, changes, texts);
+        }
+        String title = last.title();
+        return keep(imported, Outcome.DIFFERS, sentence -> CdeReportText.second(title, changes, texts.fileName(), sentence),
+                CdeReportText.differences(changes, texts.fileName()), edit);
+    }
+
+    /** What differs between a pair that is here and the record as it is given now, with the questionnaire that a file's record keeps. */
+    private static CdeChanges changes(RecordTexts texts, RecordsHere.Pair pair) {
+        String id = texts.id().orElseThrow();
+        CdeChanges changes = CdeChanges.since(CdeToQuestionnaire.REGISTRY + id, pair.text(), texts::of);
+        return texts.questionnaire().filter(kept -> !pair.has(kept, id)).map(kept -> changes.with(new CdeComparison.Difference(
+                "the questionnaire of an IKE Document that the record keeps", "not the one of the document here", "", ""))).orElse(changes);
+    }
+
+    private static Brought opened(RecordsHere.Pair pair, CdeChanges changes, RecordTexts texts) {
+        return opened(pair, changes.nothingDiffers() ? Outcome.NOTHING_DIFFERS : Outcome.NOT_COMPARED,
+                CdeReportText.opened(pair.title(), changes, texts.fileName(), pair.notRead(), texts.missing()),
+                CdeReportText.differences(changes, texts.fileName()));
+    }
+
+    /** Gives the document that is here. Nothing is written. */
+    private static Brought opened(RecordsHere.Pair pair, Outcome outcome, String sentence, Optional<String> differences) {
+        LOG.info("{}\n{}", sentence, differences.orElse("nothing to list"));
+        return new Brought(outcome, pair.document(), pair.title(), pair.received(), KeptHereDocuments.titleOf(pair.received()), sentence,
+                Optional.empty(), differences);
     }
 
     /** The record of an element in a file beside a form's file, by the name the repository's identifier gives it. */
@@ -302,8 +381,11 @@ public final class CdeExchange {
      * Makes the two documents of an import in the knowledge base: first the document that keeps the
      * record as received, the questionnaire as the import wrote it and the report of the import,
      * which is read back and compared with what was received, written and reported, then the IKE Document, which names the first by its public id.
+     *
+     * @param said makes the sentence for the status line of the import's own sentence
      */
-    private static Brought keep(CdeImport.Imported imported, EditCoordinate edit) {
+    private static Brought keep(CdeImport.Imported imported, Outcome outcome, UnaryOperator<String> said, Optional<String> differences,
+                                EditCoordinate edit) {
         KeptHereDocuments.Made received;
         KeptHereDocuments.Made document;
         try {
@@ -328,11 +410,11 @@ public final class CdeExchange {
             throw new NotDone(refused.getMessage());
         }
         Optional<String> writtenFrom = imported.writtenFrom().flatMap(KeptHereDocuments::find).map(KeptHereDocuments::titleOf);
-        String sentence = CdeReportText.brought(imported, writtenFrom);
+        String sentence = said.apply(CdeReportText.brought(imported, writtenFrom));
         LOG.info("{}\n{}", sentence, String.join("\n", imported.report().rows()));
-        return new Brought(document.anchor(), document.title(), received.anchor(), received.title(), sentence,
+        return new Brought(outcome, document.anchor(), document.title(), received.anchor(), received.title(), sentence,
                 CdeReportText.list(imported.title() + " (" + imported.record() + "), brought in from the NIH CDE Repository's record.", imported.report()),
-                imported.report());
+                differences);
     }
 
     /** A text's lines, with no empty line for a line break at its end. */

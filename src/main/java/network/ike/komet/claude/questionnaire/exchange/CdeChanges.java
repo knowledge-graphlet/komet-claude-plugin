@@ -27,7 +27,8 @@ import java.util.function.Function;
 /**
  * What the NIH CDE Repository has changed in the records of an IKE Document since they were
  * received: the record the document was made from and the record of each element that was kept
- * with it, each compared with the record the repository gives now ({@link CdeComparison}).
+ * with it, each compared with the record the repository gives now ({@link CdeComparison}). An
+ * import from a file compares with the file's record in the same way.
  *
  * <p>Four answers are kept apart, for they are not the same: a record is as it was received, it
  * differs, the repository no longer has it, or it was not fetched. Of a record that was not
@@ -73,6 +74,24 @@ record CdeChanges(String title, String record, Optional<Instant> received, List<
     /** @return the records that stand so */
     List<One> in(State state) {
         return records.stream().filter(one -> one.state() == state).toList();
+    }
+
+    /** @return whether every record was compared and none differs: the only answer that says nothing has changed */
+    boolean nothingDiffers() {
+        return in(State.SAME).size() == records.size();
+    }
+
+    /**
+     * @param difference one more difference of the document's own record, that a comparison of the records' fields does not find
+     * @return these changes with it; the questionnaire of an import now is then another
+     */
+    CdeChanges with(CdeComparison.Difference difference) {
+        One own = records.getFirst();
+        List<CdeComparison.Difference> differences = new ArrayList<>(own.differences());
+        differences.add(difference);
+        List<One> all = new ArrayList<>(records);
+        all.set(0, new One(own.name(), State.DIFFERS, differences, own.hidden(), own.changed(), own.reason()));
+        return new CdeChanges(title, record, received, all, sameBlock.map(same -> false));
     }
 
     /** @return how many differences there are, of all the records */
@@ -145,17 +164,23 @@ record CdeChanges(String title, String record, Optional<Instant> received, List<
         try {
             now = CdeRecordReader.read(source.text());
         } catch (RuntimeException notRead) {
-            throw new CdeFetch.NotFetched("What the NIH CDE Repository gave at " + source.from() + " is not a record that can be read.");
+            throw new CdeFetch.NotFetched(gave(source) + " is not a record that can be read.");
         }
         if (now.kind() != asked.kind() || !now.tinyId().equals(asked.tinyId())) {
-            throw new CdeFetch.NotFetched("What the NIH CDE Repository gave at " + source.from() + " is another record.");
+            throw new CdeFetch.NotFetched(gave(source) + " is another record.");
         }
-        return now;
+        return asTheRepositoryGaveIt(now);
+    }
+
+    /** A text that was fetched, or one that an import read from a file, as the subject of a sentence. */
+    private static String gave(CdeImport.Source source) {
+        return (source.from().startsWith("https://") ? "What the NIH CDE Repository gave at " : "What is in the file ") + source.from();
     }
 
     /**
-     * A record without what an IKE Document's export added to it. A record that was brought in
-     * from an exported file keeps the questionnaire and its ids, which the repository never had.
+     * A record without what an IKE Document's export added to it. An exported file keeps the
+     * questionnaire and its ids, which the repository never had, whether the record was brought in
+     * from that file or is compared with it.
      */
     private static CdeRecord asTheRepositoryGaveIt(CdeRecord kept) {
         CdeRecord record = new CdeRecord(kept.kind(), kept.format(), kept.root().copy(), kept.unknownLists());

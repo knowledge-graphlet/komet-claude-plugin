@@ -24,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 /**
  * Fetches a record of the NIH CDE Repository by its identifier, as JSON, which is the fuller of
@@ -76,32 +77,20 @@ final class CdeFetch {
     }
 
     /**
-     * Fetches the record of an identifier: the form of that identifier, or else the data element.
+     * The record of an identifier: the form of that identifier, or else the data element.
      *
-     * @param http the client
-     * @param id   the identifier
+     * @param repository a record by its kind and its identifier, as {@link #fetch} gives it
+     * @param id         the identifier
      * @return the record's text and the address it came from
      * @throws NotFetched when the repository has no record of the identifier, or does not answer with one
      */
-    static CdeImport.Source record(HttpClient http, String id) {
+    static CdeImport.Source record(BiFunction<CdeRecord.Kind, String, Optional<CdeImport.Source>> repository, String id) {
         if (!ReceivedRecords.isIdentifier(id)) {
             throw new NotFetched("\"" + CdeToQuestionnaire.oneLine(id) + "\" is not an identifier of the NIH CDE Repository:"
                     + " one is letters, digits, hyphens and underscores, as FJKBiPuDC.");
         }
-        return fetch(http, CdeRecord.Kind.FORM, id).or(() -> fetch(http, CdeRecord.Kind.ELEMENT, id)).orElseThrow(() -> new NotFetched(
+        return repository.apply(CdeRecord.Kind.FORM, id).or(() -> repository.apply(CdeRecord.Kind.ELEMENT, id)).orElseThrow(() -> new NotFetched(
                 "The NIH CDE Repository has no form and no data element with the identifier " + id + "."));
-    }
-
-    /**
-     * Fetches the record of a data element.
-     *
-     * @param http the client
-     * @param id   the element's identifier
-     * @return the record's text and the address it came from; empty when the repository has no such element
-     * @throws NotFetched when the repository does not answer with a record
-     */
-    static Optional<CdeImport.Source> element(HttpClient http, String id) {
-        return ReceivedRecords.isIdentifier(id) ? fetch(http, CdeRecord.Kind.ELEMENT, id) : Optional.empty();
     }
 
     /** One request; empty when the repository answers that it has no such record. */

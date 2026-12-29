@@ -204,6 +204,87 @@ final class CdeReportText {
         return sentence.toString();
     }
 
+    // ---- the import of a record that is here already --------------------------------------------
+
+    /** Of the documents here that were made from the record, those that an import does not count as here, and why; empty when there are none. */
+    static String notCounted(RecordsHere here) {
+        List<String> said = new ArrayList<>();
+        if (here.notComparable().size() == 1) {
+            said.add(here.notComparable().getFirst() + ", made from this record before, was not compared: the document that keeps its record as received"
+                    + " is not here, or was changed.");
+        } else if (!here.notComparable().isEmpty()) {
+            said.add(here.notComparable().size() + " documents made from this record before were not compared: the documents that keep their record as"
+                    + " received are not here, or were changed.");
+        }
+        if (here.inTrash() > 0) {
+            said.add(many(here.inTrash(), "document") + " made from this record before " + (here.inTrash() == 1 ? "is" : "are") + " in the Trash.");
+        }
+        return String.join(" ", said);
+    }
+
+    private static String opened(String title) {
+        return "This record was here already, so no document was made, and " + title + " is opened as it is.";
+    }
+
+    /**
+     * The sentence of an import that opened the document that was here, with nothing known of the record now.
+     *
+     * @param title  the title of the document
+     * @param reason why the record was not fetched
+     * @return the sentence
+     */
+    static String openedNotCompared(String title, String reason) {
+        return opened(title) + " It was not compared, so whether the record has changed is not known. " + reason;
+    }
+
+    /**
+     * The sentence of an import that opened the document that was here, after the comparison. That
+     * nothing differs is said only when every record was compared.
+     *
+     * @param title   the title of the document
+     * @param changes what the comparison found
+     * @param file    the name of the file the record was read from; empty for a record of the repository
+     * @param notRead how many elements' records could not be read when the document was made, and are not here
+     * @param missing the elements that the record asks now and whose record could not be fetched, each with the reason
+     * @return the sentence
+     */
+    static String opened(String title, CdeChanges changes, Optional<String> file, long notRead, Map<String, String> missing) {
+        StringBuilder sentence = new StringBuilder(opened(title));
+        boolean fetched = changes.in(CdeChanges.State.NOT_FETCHED).isEmpty();
+        if (!fetched) {
+            sentence.append(" It was not compared in full.");
+        }
+        sentence.append(' ').append(compared(changes, file, false));
+        if (changes.differences() > 0 && !fetched) {
+            sentence.append(" New documents are made of it only when every record of it can be fetched.");
+        }
+        if (!missing.isEmpty()) {
+            sentence.append(" New documents were not made of it, for ").append(many(missing.size(), "element's record", "elements' records"))
+                    .append(" could not be fetched. ").append(missing.values().iterator().next());
+        }
+        if (changes.nothingDiffers() && notRead > 0) {
+            boolean one = notRead == 1;
+            sentence.append(' ').append(many((int) notRead, "element's record", "elements' records")).append(" could not be read when it was brought in, and ")
+                    .append(one ? "is" : "are").append(" not here. To have ").append(one ? "it" : "them")
+                    .append(", move this document to the Trash and bring the record in again.");
+        }
+        return sentence.toString();
+    }
+
+    /**
+     * The sentence of an import that made a second pair of documents, for what was received differs from the pair that was here.
+     *
+     * @param title   the title of the document that was here
+     * @param changes what the comparison found
+     * @param file    the name of the file the record was read from; empty for a record of the repository
+     * @param brought the sentence of the import
+     * @return the sentence
+     */
+    static String second(String title, CdeChanges changes, Optional<String> file, String brought) {
+        return "This record was here already, and differs from what was received then, so two new documents were made beside " + title
+                + ", which is as it was. " + compared(changes, file, true) + " " + brought;
+    }
+
     // ---- the comparison with the record as it is now --------------------------------------------
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
@@ -220,6 +301,12 @@ final class CdeReportText {
      * @return the sentence
      */
     static String compared(CdeChanges changes) {
+        return compared(changes, Optional.empty(), false);
+    }
+
+    /** As {@link #compared(CdeChanges)}, for a record that may be a file's, and after an import that wrote the records as they are now. */
+    private static String compared(CdeChanges changes, Optional<String> file, boolean written) {
+        String where = file.map(name -> "in the file " + name).orElse("at the NIH CDE Repository");
         String named = changes.title() + " (" + changes.record() + ")";
         String received = "received" + changes.received().map(at -> " on " + day(at)).orElse("");
         int records = changes.records().size();
@@ -236,10 +323,11 @@ final class CdeReportText {
         }
         if (differing > 0) {
             String differences = many(changes.differences(), "difference") + (records == 1 ? "." : ", in " + differing + " of the " + many(compared, "record") + " compared.");
-            said.add(ownGone ? "Its elements have " + differences : named + " differs at the NIH CDE Repository from the record " + received + ": " + differences);
-            changes.sameBlock().ifPresent(same -> said.add(same ? "An import now would write the same questionnaire." : "An import now would write another questionnaire."));
+            said.add(ownGone ? "Its elements have " + differences : named + " differs " + where + " from the record " + received + ": " + differences);
+            changes.sameBlock().ifPresent(same -> said.add((written ? "The record now gives " : "An import now would write ")
+                    + (same ? "the same" : "another") + " questionnaire."));
         } else if (!ownGone && compared == records) {
-            said.add("Nothing differs: " + named + " at the NIH CDE Repository is as it was " + received + (records == 1 ? "."
+            said.add("Nothing differs: " + named + " " + where + " is as it was " + received + (records == 1 ? "."
                     : elements == 1 ? ", and so is the record of its data element." : ", and so are the records of its " + elements + " data elements."));
         } else if (compared > 0) {
             said.add((ownGone ? "" : named + ": ") + (ownGone ? "No" : "no") + " difference in the " + many(compared, "record") + " that could be compared.");
@@ -256,7 +344,7 @@ final class CdeReportText {
             said.add(many(changes.hidden(), "text") + (one ? " is" : " are") + " not compared: the repository shows "
                     + (one ? "it" : "them") + " only to a reader who is signed in.");
         }
-        return String.join(" ", said) + (differences(changes).isPresent() ? SEE_LIST : "");
+        return String.join(" ", said) + (differences(changes, file).isPresent() ? SEE_LIST : "");
     }
 
     /**
@@ -266,6 +354,11 @@ final class CdeReportText {
      * @return the list, a line to a part; empty when there is nothing to list
      */
     static Optional<String> differences(CdeChanges changes) {
+        return differences(changes, Optional.empty());
+    }
+
+    /** As {@link #differences(CdeChanges)}, for a record that may be a file's. */
+    static Optional<String> differences(CdeChanges changes, Optional<String> file) {
         List<String> lines = new ArrayList<>();
         for (CdeChanges.One one : changes.records()) {
             boolean form = one.name().startsWith("form-");
@@ -281,7 +374,8 @@ final class CdeReportText {
             }
         }
         return lines.isEmpty() ? Optional.empty() : Optional.of(list(changes.title() + " (" + changes.record() + "), as received"
-                + changes.received().map(at -> " on " + day(at)).orElse("") + " and as the NIH CDE Repository has it now. Neither document was changed.", lines, DIFFERENCES));
+                + changes.received().map(at -> " on " + day(at)).orElse("") + " and as the " + file.map(name -> "file " + name + " has it").orElse("NIH CDE Repository has it now")
+                + ". Neither document was changed.", lines, DIFFERENCES));
     }
 
     /** A first sentence and the lines beneath it, at most so many of them. */

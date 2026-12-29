@@ -463,6 +463,14 @@ final class ReceivedRecords {
     }
 
     /**
+     * @param header the lines of a document's header
+     * @return whether the document is one that keeps records as received, and not one made from a record
+     */
+    static boolean keepsRecords(String header) {
+        return DocumentBlocks.attribute(header, RECEIVED_ATTRIBUTE).isPresent();
+    }
+
+    /**
      * @param document the document's text
      * @return when the records were received; empty when the document does not say
      */

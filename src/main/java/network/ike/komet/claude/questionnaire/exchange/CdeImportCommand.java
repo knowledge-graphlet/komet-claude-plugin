@@ -35,10 +35,13 @@ import java.util.concurrent.CompletableFuture;
  * <em>New Document from NIH CDE Record…</em> in the journal's Documents tray: asks for a record of
  * the NIH CDE Repository by its identifier or as a file, and makes an IKE Document of it with its
  * questionnaire block, and a second document that keeps the record as received
- * ({@link CdeExchange#bring}). Both are saved only in this knowledge base.
+ * ({@link CdeExchange#bring}). Both are saved only in this knowledge base. A record that is here
+ * already is compared instead: the document that is here opens as it is when nothing differs, or
+ * when the record could not be fetched, which the status line says.
  *
- * <p>What the import left out or wrote in another way is a list in Warnings and Errors, and the
- * tray's status line says in a sentence what was made. A record that is not brought in is said in
+ * <p>What the import left out or wrote in another way is a list in Warnings and Errors, and so is
+ * what differs from the record as it was received before; the tray's status line says in a
+ * sentence what was made, or that nothing was. A record that is not brought in is said in
  * a toast and in the same list.
  */
 public final class CdeImportCommand implements DocumentCommand {
@@ -47,7 +50,7 @@ public final class CdeImportCommand implements DocumentCommand {
     public static final String ID = "cdeNewDocumentFromRecord";
 
     /** The title of what the command says in Warnings and Errors. */
-    public static final String TITLE = "NIH CDE record brought in";
+    static final String TITLE = "NIH CDE record brought in";
 
     /** The title of what it says there when a record is not brought in. */
     static final String NOT_DONE = "NIH CDE record not brought in";
@@ -76,7 +79,8 @@ public final class CdeImportCommand implements DocumentCommand {
     @Override
     public String tooltip() {
         return "Fetch a record of the NIH CDE Repository by its identifier, or read one from a file, and make an IKE Document of it"
-                + " with its questionnaire. The record as received is kept in a second document";
+                + " with its questionnaire. The record as received is kept in a second document. For a record that is here already,"
+                + " open its document and compare the record; make new documents only when the record has changed";
     }
 
     @Override
@@ -108,9 +112,21 @@ public final class CdeImportCommand implements DocumentCommand {
                 CdeExportCommand.notDone(context, NOT_DONE, failure);
                 return;
             }
-            brought.list().ifPresent(list -> AlertStreams.getRoot().dispatch(AlertObject.makeAdvisory(TITLE, list)));
+            toWarningsAndErrors(brought);
             context.made(brought.document(), brought.title(), brought.sentence());
         }));
+    }
+
+    /**
+     * Lists in Warnings and Errors what the author should know of an import, and what differs from
+     * the record as it was received before. The differences go last, since the newest stands first
+     * there. Call on the JavaFX thread.
+     *
+     * @param brought what the import gave
+     */
+    public static void toWarningsAndErrors(CdeExchange.Brought brought) {
+        brought.list().ifPresent(list -> AlertStreams.getRoot().dispatch(AlertObject.makeAdvisory(TITLE, list)));
+        brought.differences().ifPresent(list -> AlertStreams.getRoot().dispatch(AlertObject.makeAdvisory(CdeCompareCommand.TITLE, list)));
     }
 
     /**
