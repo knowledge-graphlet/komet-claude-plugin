@@ -35,7 +35,10 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.StackPane;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.ConceptProposalTools;
@@ -339,6 +342,54 @@ class InstructionEditorToolsIT {
     }
 
     @Test
+    void saveAsAsksOverItsCardAndSavesTheCopy() {
+        InstructionEditorCard card = openEditor();
+        InstructionSet set = createSet(card.tile(), "Discharge summaries");
+        onFx(() -> card.showSet(set));
+        putInScene(card);
+
+        press(card, "Save as…");
+
+        assertTrue(onFx(card.alerts()::isAsking), "the question is open and nothing waits on it");
+        TextField title = onFx(() -> (TextField) card.fxObject().lookup("#instructionCopyTitle"));
+        assertEquals("Discharge summaries (copy)", onFx(title::getText));
+        onFx(() -> {
+            title.setText("");
+            return null;
+        });
+        assertTrue(onFx(() -> card.fxObject().lookup("#instructionSaveAsChoice1").isDisabled()), "a copy needs a title");
+        onFx(() -> {
+            title.setText("Discharge letters");
+            return null;
+        });
+        press(card, "#instructionSaveAsChoice1");
+
+        assertFalse(onFx(card.alerts()::isAsking));
+        assertEquals("Discharge letters", onFx(() -> card.shownSet().orElseThrow().name()));
+        assertTrue(setNames(card).containsAll(List.of("Discharge summaries", "Discharge letters")));
+    }
+
+    @Test
+    void saveAsMakesNoCopyWhenTheAssistantOpenedAnotherSetMeanwhile() {
+        InstructionEditorCard card = openEditor();
+        InstructionSet mine = createSet(card.tile(), "My notes");
+        InstructionSet other = createSet(card.tile(), "Discharge summaries");
+        onFx(() -> card.showSet(mine));
+        putInScene(card);
+        List<String> before = setNames(card);
+        press(card, "Save as…");
+
+        call("open_instruction_editor", Map.of("set", other.id()));       // works while the card asks
+        settle();
+        assertEquals(other.id(), onFx(() -> card.shownSet().orElseThrow().id()));
+        press(card, "#instructionSaveAsChoice1");
+
+        assertEquals(before, setNames(card), "the question was about another set");
+        assertTrue(onFx(() -> card.fxObject().lookupAll(".card-alert-note").stream().map(Label.class::cast)
+                .anyMatch(note -> note.getText().equals("Nothing was done. Another instruction set is open now."))));
+    }
+
+    @Test
     void openingAtASetFrontsTheEditorThatContainsIt() {
         String tile = closedEditor();
         InstructionSet set = createSet(tile, "Discharge summaries");
@@ -515,6 +566,34 @@ class InstructionEditorToolsIT {
             }
             throw new IllegalStateException("No field shows \"" + showing + "\"");
         });
+    }
+
+    /** Presses the card's button with the given text. */
+    /** Presses a button, by its words or, where the editor has the same words, by its id. */
+    private static void press(InstructionEditorCard card, String text) {
+        onFx(() -> {
+            card.fxObject().lookupAll(text.startsWith("#") ? text : ".button").stream().map(Button.class::cast)
+                    .filter(button -> text.startsWith("#") || text.equals(button.getText())).findFirst().orElseThrow().fire();
+            card.fxObject().applyCss();                            // what the press drew can be looked up
+            card.fxObject().layout();
+            return null;
+        });
+        settle();
+    }
+
+    /** Draws the card, with no window: what is looked up by its style or its id is there only then. */
+    private static void putInScene(InstructionEditorCard card) {
+        onFx(() -> {
+            StackPane root = new StackPane(card.fxObject());
+            new Scene(root, 700, 600);
+            root.applyCss();
+            root.layout();
+            return null;
+        });
+    }
+
+    private List<String> setNames(InstructionEditorCard card) {
+        return new InstructionSets(cardNode(card.tile())).list().stream().map(InstructionSet::name).toList();
     }
 
     /** Lets the pulses the journal and the card queue run. */

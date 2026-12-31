@@ -17,6 +17,9 @@ package network.ike.komet.claude.instructions;
 
 import dev.ikm.komet.layout.KlArea;
 import dev.ikm.komet.layout.KlMenuIcons;
+import dev.ikm.komet.layout.alert.KlCardAlert;
+import dev.ikm.komet.layout.alert.KlCardAlerts;
+import dev.ikm.komet.layout.alert.StillFits;
 import dev.ikm.komet.layout.area.AreaGridSettings;
 import dev.ikm.komet.layout.preferences.KlPreferencesFactory;
 import dev.ikm.komet.layout_engine.blueprint.CardBlueprint;
@@ -1547,34 +1550,40 @@ public final class InstructionEditorCard extends AbstractHostCard {
     }
 
     /**
-     * Saves a copy under a managed title: proposed as "<name> (copy)", user-confirmed, and
-     * made unique against this tile's registrations — the explicit path off a read-only
-     * system default, and a general duplicate gesture.
+     * Asks for the title of a copy, proposed as "<name> (copy)", and saves the copy under it: the explicit
+     * path off a read-only system default, and a general duplicate gesture. The question is over this card
+     * only, so the assistant's tools can open another set here before the answer; the copy is then not made.
      */
     private void saveAsCopy() {
         if (active == null) {
             return;
         }
-        javafx.scene.control.TextInputDialog dialog =
-                new javafx.scene.control.TextInputDialog(uniqueTitle(
-                        (nameField.getText() == null || nameField.getText().isBlank()
-                                ? "Untitled" : nameField.getText().strip()) + " (copy)"));
-        dialog.setTitle("Save as");
-        dialog.setHeaderText("Save a copy under a new title.");
-        Optional<String> result = dialog.showAndWait();
-        if (result.isEmpty() || result.get().isBlank()) {
-            return;
-        }
-        store.create(uniqueTitle(result.get().strip()),
+        TextField title = new TextField(uniqueTitle(
+                (nameField.getText() == null || nameField.getText().isBlank()
+                        ? "Untitled" : nameField.getText().strip()) + " (copy)"));
+        title.setId("instructionCopyTitle");
+        alerts().show(KlCardAlert
+                .question("Save a copy under a new title.", StillFits.unchanged(
+                        () -> active == null ? null : active.id(), "Another instruction set is open now."))
+                .id("instructionSaveAs")
+                .field("Title", title)
+                .choice("Save", KlCardAlert.filled(title), () -> saveCopyAs(title.getText().strip()))
+                .build());
+    }
+
+    /** Saves what the editor shows as a new set, under a title made unique against this tile's registrations. */
+    private void saveCopyAs(String title) {
+        store.create(uniqueTitle(title),
                         descriptionText(),
                         categoryBox.getValue() == null ? InstructionCategory.SKILL
                                 : categoryBox.getValue(),
                         bodyPane.getText())
-                .ifPresent(copy -> {
+                .ifPresentOrElse(copy -> {
                     // The copy carries the drafted changes; the source set's review ends.
                     endReview(draftingSession(active.id()));
                     refreshSets(copy);
-                });
+                    alerts().note(KlCardAlerts.Note.SUCCESS, "Saved as “" + copy.name() + "”.");
+                }, () -> alerts().note(KlCardAlerts.Note.ERROR, "The copy was not saved."));
     }
 
     /** The title, suffixed (2), (3), … until it collides with no registered set's name. */
