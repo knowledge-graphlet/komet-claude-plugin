@@ -39,6 +39,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 import network.ike.komet.claude.HeadlessFx;
 import network.ike.komet.claude.anthropic.AnthropicTool;
 import network.ike.komet.claude.authoring.ConceptProposalTools;
@@ -92,7 +93,10 @@ class InstructionEditorToolsIT {
     private final List<OpenWindow> workspace = new CopyOnWriteArrayList<>();
     private final List<MakeCardWindowEvent> asked = new CopyOnWriteArrayList<>();
     private final List<AbstractHostCard> shown = new CopyOnWriteArrayList<>();
+    private final List<Stage> windows = new CopyOnWriteArrayList<>();
     private Map<String, AnthropicTool> tools;
+    /** What the JavaFX thread threw where no caller hears it, as in a listener: a test is not green with one. */
+    private final List<Throwable> uncaught = new CopyOnWriteArrayList<>();
 
     /** What the journal does with the gestures: front an open card, or restore and show a closed tile. */
     private final Subscriber<MakeCardWindowEvent> journalSubscriber = event -> {
@@ -126,6 +130,7 @@ class InstructionEditorToolsIT {
         } catch (RuntimeException | Error noToolkit) {
             Assumptions.abort("no JavaFX toolkit here: " + noToolkit);
         }
+        Platform.setImplicitExit(false);                            // a test's window closes before the next one opens
         assertTrue(PB_STARTER_DATA.exists(), "Starter data must be present at " + PB_STARTER_DATA.getAbsolutePath());
         PrimitiveData.selectControllerByName("Load Memory-Only 64-bit Store");
         PrimitiveData.start();
@@ -145,6 +150,11 @@ class InstructionEditorToolsIT {
         workspace.clear();
         asked.clear();
         shown.clear();
+        uncaught.clear();
+        onFx(() -> {
+            Thread.currentThread().setUncaughtExceptionHandler((thread, thrown) -> uncaught.add(thrown));
+            return null;
+        });
         listingRegistration = JournalWindows.register(topic, this::listing);
         EvtBusFactory.getDefaultEvtBus().subscribe(topic, MakeCardWindowEvent.class, journalSubscriber);
         tools = new HashMap<>();
@@ -157,7 +167,10 @@ class InstructionEditorToolsIT {
         EvtBusFactory.getDefaultEvtBus().unsubscribe(topic, MakeCardWindowEvent.class, journalSubscriber);
         listingRegistration.run();
         onFx(() -> {
+            windows.forEach(Stage::close);
+            windows.clear();
             shown.forEach(AbstractHostCard::knowledgeLayoutUnbind);
+            Thread.currentThread().setUncaughtExceptionHandler(null);
             return null;
         });
         // The sets' Markdown files are the editor's own, beside the preferences: removing the node
@@ -176,6 +189,7 @@ class InstructionEditorToolsIT {
         } catch (Exception neverWritten) {
             // a node never flushed has no folder to delete
         }
+        assertEquals(List.of(), uncaught, "the JavaFX thread threw");
     }
 
     @Test
@@ -346,7 +360,7 @@ class InstructionEditorToolsIT {
         InstructionEditorCard card = openEditor();
         InstructionSet set = createSet(card.tile(), "Discharge summaries");
         onFx(() -> card.showSet(set));
-        putInScene(card);
+        putInWindow(card);
 
         press(card, "Save as…");
 
@@ -375,7 +389,7 @@ class InstructionEditorToolsIT {
         InstructionSet mine = createSet(card.tile(), "My notes");
         InstructionSet other = createSet(card.tile(), "Discharge summaries");
         onFx(() -> card.showSet(mine));
-        putInScene(card);
+        putInWindow(card);
         List<String> before = setNames(card);
         press(card, "Save as…");
 
@@ -568,7 +582,6 @@ class InstructionEditorToolsIT {
         });
     }
 
-    /** Presses the card's button with the given text. */
     /** Presses a button, by its words or, where the editor has the same words, by its id. */
     private static void press(InstructionEditorCard card, String text) {
         onFx(() -> {
@@ -581,11 +594,17 @@ class InstructionEditorToolsIT {
         settle();
     }
 
-    /** Draws the card, with no window: what is looked up by its style or its id is there only then. */
-    private static void putInScene(InstructionEditorCard card) {
+    /**
+     * Draws the card in a window. What is looked up by its style or its id is there only then, and the
+     * editor asks where its text is on the screen, which has no answer without a window.
+     */
+    private void putInWindow(InstructionEditorCard card) {
         onFx(() -> {
             StackPane root = new StackPane(card.fxObject());
-            new Scene(root, 700, 600);
+            Stage window = new Stage();
+            window.setScene(new Scene(root, 700, 600));
+            window.show();
+            windows.add(window);
             root.applyCss();
             root.layout();
             return null;
