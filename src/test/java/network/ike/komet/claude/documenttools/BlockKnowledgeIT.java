@@ -335,6 +335,39 @@ class BlockKnowledgeIT {
         DocumentEditor.pending(anchor).ifPresent(Transaction::cancel);
     }
 
+    /**
+     * A block's text at each commit is read back, the latest first, and what its write left
+     * unpublished is known to be its own, also after the document's edit was saved: by these a
+     * kind tells whether a repair revises what the block stated before a mistake.
+     */
+    @Test
+    void theTextsABlockHadAndTheVersionsItWroteAreKnown() throws Exception {
+        PublicId anchor = document("texts");
+        StoredBlock block = block(anchor, Block.Kind.OPEN, "[anf");
+        assertEquals(1, StructuredBlocks.committedTexts(block.nid()).count());
+
+        saveAndState(anchor, block, "clinical site inspection", "site visit", edit);
+        long statement = statements(block.nid()).getFirst();
+        PublicId written = PrimitiveData.publicId(statement);
+        assertEquals(1, StructuredBlocks.committedTexts(block.nid()).count(), "an edit that is not saved is no commit");
+        assertTrue(BlockKnowledge.wrote(block.nid(), written));
+        DocumentEditor.pending(anchor).orElseThrow().commit();
+        Thread.sleep(5);                                                   // the next commit is at a later time
+        saveAndState(anchor, block, "site visit", "site inspection visit", edit);
+        DocumentEditor.pending(anchor).orElseThrow().commit();
+
+        List<String> texts = StructuredBlocks.committedTexts(block.nid()).toList();
+        assertEquals(3, texts.size(), texts.toString());
+        assertTrue(texts.get(0).contains("candidate[site inspection visit]"), texts.get(0));
+        assertTrue(texts.get(1).contains("candidate[site visit]"), texts.get(1));
+        assertTrue(texts.get(2).contains("candidate[clinical site inspection]"), texts.get(2));
+        assertTrue(BlockKnowledge.wrote(block.nid(), written), "saved, and the statement not published");
+        assertFalse(BlockKnowledge.wrote(block(anchor, Block.Kind.LISTING, "[complex-concept").nid(), written), "another block did not write it");
+
+        Transaction.forVersion(pending(statement).orElseThrow()).orElseThrow().commit();
+        assertFalse(BlockKnowledge.wrote(block.nid(), written), "a published version is nobody's edit");
+    }
+
     /** Saves the block with one phrase changed and writes what it states, as the card's Save does. */
     private Optional<StructuredBlockKind.Written> saveAndState(PublicId anchor, StoredBlock stale, String from, String to,
                                                                EditCoordinateRecord as) {
